@@ -327,6 +327,11 @@ SkinSpec ParseObject(const JsonObject& object) {
     spec.author = Label(root.Text(L"author"));
     spec.longhair = root.Choice(L"body", bodies);
     spec.ears = root.Choice(L"ears", ears, std::optional{Ears::Plain});
+    if (spec.longhair && spec.ears == Ears::Folded) spec.ears = Ears::Plain;
+    if (const auto tail = root.Lookup(L"huntTail");
+        tail && tail.ValueType() == JsonValueType::String && tail.GetString() == L"gentle") {
+        spec.huntTail = HuntTail::Gentle;
+    }
     spec.roundFace = root.Choice(L"face", faces, std::optional{false});
     spec.faceOutlineWidth = static_cast<float>(std::clamp(root.Number(L"faceOutlineWidth", 1), 0.5, 2.0));
     spec.eyeShine = static_cast<float>(std::clamp(root.Number(L"eyeShine", 0), 0.0, 1.0));

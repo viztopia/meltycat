@@ -54,6 +54,11 @@ if /i "%~1"=="--test" (
        build\cat.obj build\skin_spec.obj /link /MACHINE:X64 /SUBSYSTEM:CONSOLE gdiplus.lib windowsapp.lib
     if errorlevel 1 goto failed
     build\windows-accessories.exe || goto failed
+    cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-hunt-tail.exe tests\windows-hunt-tail.cpp ^
+       build\animation.obj build\cat.obj build\skin_spec.obj build\skin_library.obj build\meltycat.res ^
+       /link /MACHINE:X64 /SUBSYSTEM:CONSOLE gdiplus.lib shell32.lib ole32.lib advapi32.lib windowsapp.lib
+    if errorlevel 1 goto failed
+    build\windows-hunt-tail.exe || goto failed
     cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-tripod-paws.exe tests\windows-tripod-paws.cpp ^
        build\cat.obj build\skin_spec.obj build\skin_library.obj build\meltycat.res ^
        /link /MACHINE:X64 /SUBSYSTEM:CONSOLE gdiplus.lib shell32.lib ole32.lib advapi32.lib windowsapp.lib

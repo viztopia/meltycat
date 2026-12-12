@@ -189,7 +189,9 @@ void DrawLonghairTail(Graphics& g, const TailPoints& spine, bool inward, const S
     g.Restore(state);
 }
 
-TailPoints TailSpine(const Pose& pose, bool longhair) {
+} // namespace
+
+TailPoints TailSpine(const Pose& pose, bool longhair, bool gentle) {
     const float step = (longhair ? 68.0f : 59.0f) / tailSegments;
     const float restingAngle = pose.tailDirection < 0 ? 0.86f : 0.22f;
     constexpr float raisedAngle = 1.77f;
@@ -203,8 +205,8 @@ TailPoints TailSpine(const Pose& pose, bool longhair) {
         normalAngle += pose.tailWave * 0.75f * std::pow(u, 0.7f) * std::sin(pose.tailWavePhase - 6.5f * u);
         const float tip = std::max(0.0f, (u - 0.65f) / 0.35f);
         const float straightAngle = raisedAngle - 0.22f * (1.0f - blend);
-        // Lift the short tail along a curve from the base so it does not straighten into a rigid line.
-        float angle = blend * normalAngle * (1.0f - pose.brace) + (0.72f + 1.16f * u) * pose.brace;
+        const float raised = gentle ? 0.72f + 1.16f * u : straightAngle;
+        float angle = blend * normalAngle * (1.0f - pose.brace) + raised * pose.brace;
         if (longhair) {
             const float turn = u * u * (3.0f - 2.0f * u);
             const float asleep = 0.07f + 0.49f * turn;
@@ -221,6 +223,8 @@ TailPoints TailSpine(const Pose& pose, bool longhair) {
 
     return points;
 }
+
+namespace {
 
 void DrawTail(Graphics& g, const TailPoints& points, bool inward, const SkinSpec& skin, float brace) {
     if (skin.longhair) {
@@ -388,12 +392,6 @@ PointF EarPoint(float side, float x, float y, float twitch) {
 
 void LonghairEarOutline(GraphicsPath& ear, float side, float twitch, Ears ears) {
     const auto p = [side, twitch](float x, float y) { return EarPoint(side, x * side, y, twitch); };
-    if (ears == Ears::Folded) {
-        Outline(ear, {p(12, -20), p(15, -25), p(21, -33), p(28, -33),
-                      p(36, -33), p(37, -25), p(32, -17),
-                      p(28, -12), p(19, -14), p(12, -20)});
-        return;
-    }
     if (ears == Ears::Tufted) {
         Outline(ear, {p(10, -20), p(14, -27), p(23, -35), p(26, -39),
                       p(27, -41), p(28, -43), p(28, -45),
@@ -587,17 +585,13 @@ void DrawHead(Graphics& g, const Pose& pose, const SkinSpec& skin, float lift,
     if (longhair) DrawOutline(g, face, skin.faceOutline, skin.faceOutlineWidth);
     else DrawFurOutline(g, face, skin);
 
-    if (skin.ears == Ears::Folded) {
+    if (!longhair && skin.ears == Ears::Folded) {
         const auto creaseState = g.Save();
-        if (!longhair) g.SetClip(&face, CombineModeIntersect);
+        g.SetClip(&face, CombineModeIntersect);
         for (float side : {-1.0f, 1.0f}) {
-            const float offset = !longhair && side < 0 ? -3.0f : 0.0f;
+            const float offset = side < 0 ? -3.0f : 0.0f;
             const auto p = [&](float x, float y) { return EarPoint(side, side * (x + offset), y, pose.earTwitch); };
-            if (longhair) {
-                Stroke(g, {p(16, -25), p(20, -17), p(27, -16), p(28, -24)}, skin.crease, 1.4f);
-            } else {
-                Stroke(g, {p(15, -23), p(18, -19), p(24, -17), p(28, -23)}, skin.crease, 1.2f);
-            }
+            Stroke(g, {p(15, -23), p(18, -19), p(24, -17), p(28, -23)}, skin.crease, 1.2f);
         }
         g.Restore(creaseState);
     }
@@ -930,7 +924,7 @@ void Draw(Graphics& g, const Pose& pose, const SkinSpec& skin, float headroom) {
     const float upperBodyBrace = UpperBodyBrace(pose, headroom);
     GraphicsPath body, farPaw;
     BodyOutline(body, upperBodyBrace, skin);
-    const auto spine = TailSpine(pose, skin.longhair);
+    const auto spine = TailSpine(pose, skin.longhair, skin.huntTail == HuntTail::Gentle);
     DrawTail(g, spine, pose.tailDirection < 0, skin, upperBodyBrace);
     const PawPress farFoot({70, 90}, -1.0f, pose.brace);
     const auto [farTuck, nearTuck] = PawTucks(pose, skin);

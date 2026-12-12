@@ -686,7 +686,8 @@ struct App {
             return poofs.empty() && !presence.Settling() ? noPerchInterval : frameInterval;
         }
 
-        const auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose);
+        const auto& skin = trayMenu.ActiveSkin();
+        const auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
         const bool arriving = arrival.has_value();
         BYTE opacity = 255;
         if (arrival) {
@@ -705,7 +706,6 @@ struct App {
         const bool resting = pose.alert == 0 && pose.eyeOpen == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 &&
                              pose.earTwitch == 0 && pose.squint == 0 && pose.petSymbolCount == 0 &&
                              pose.grooveNod == 0 && pose.grooveTilt == 0;
-        const auto& skin = trayMenu.ActiveSkin();
         if (!arriving && resting && samePlacement && displayed->resting && displayed->skin == skin &&
             !guestChanged &&
             pose.pawTuckLeft == displayed->pose.pawTuckLeft && pose.pawTuckRight == displayed->pose.pawTuckRight) {
