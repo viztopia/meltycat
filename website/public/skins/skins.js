@@ -182,7 +182,8 @@ async function loadItems() {
       }))).filter(i => i && !Wardrobe.ITEMS.some(b => b.id === i.id));
     }
   } catch (e) {}
-  LIB = [...BUILT, ...gallery];
+  // Newest first, as the cats are; items from the same day keep their order.
+  LIB = [...BUILT, ...gallery].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
 const SLOT_NAME = T.slots;
 const MAX = Wardrobe.MAX_WORN, RANGES = Wardrobe.RANGES;

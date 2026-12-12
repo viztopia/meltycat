@@ -242,9 +242,13 @@ function drawTerm(now) {
 
 // The crab sneaks along the window's top edge, freezes while the cat peeks, and flees when it springs up.
 // The cat takes the same requests the app's Encounters give it.
+// d is the crab's right edge, in cat units in from the window's right edge. The cat's box starts 152 units in (#cat is
+// 224 wide and hangs 72 past the edge); like the app's crab (nearDistance −11), it creeps 11 units into the box's empty left.
+const CRAB_NEAR = 152 - 11;
+const crabPeeks = start => [.62, .3].map(f => CRAB_NEAR + (start - CRAB_NEAR) * f);
 function startNight() {
   const startD = win.clientWidth / k - 152 + 4;
-  night = {d: startD, start: startD, walk: 0, phase: 'wait', at: performance.now(), peeks: [startD * .62, startD * .3], age: 0, pop: 0, flee: false};
+  night = {d: startD, start: startD, walk: 0, phase: 'wait', at: performance.now(), peeks: crabPeeks(startD), age: 0, pop: 0, flee: false};
 }
 function endNight() {
   night = null;
@@ -260,7 +264,7 @@ function stepNight(now, dt) {
     const step = 13 * dt;
     n.d -= step; n.walk += step * .9;
     if (n.peeks.length && n.d <= n.peeks[0]) { n.peeks.shift(); n.phase = 'peek'; n.at = now; }
-    else if (n.d <= 24) { n.phase = 'spring'; n.at = now; }
+    else if (n.d <= CRAB_NEAR) { n.phase = 'spring'; n.at = now; }
   } else if (n.phase === 'peek') {
     // The page's peek is shorter than a real held breath, so the bubble runs 1.6 times as fast to reach full size.
     n.age = 1.6 * t;
@@ -274,7 +278,7 @@ function stepNight(now, dt) {
     n.d += step; n.walk += step * .9;
     if (n.d >= n.start) { n.phase = 'rest'; n.at = now; }
   } else if (n.phase === 'rest' && t > 3.2) {
-    n.flee = false; n.d = n.start; n.peeks = [n.start * .62, n.start * .3]; n.phase = 'sneak'; n.at = now;
+    n.flee = false; n.d = n.start; n.peeks = crabPeeks(n.start); n.phase = 'sneak'; n.at = now;
   }
   const x = win.clientWidth - (n.d + 30) * k, edge = Math.min(1, (n.start - n.d) / 14);
   crab.style.opacity = n.phase === 'wait' || n.phase === 'rest' ? 0 : Math.max(0, edge).toFixed(2);
