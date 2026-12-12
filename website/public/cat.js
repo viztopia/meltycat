@@ -280,7 +280,7 @@ const marksOf = (spec, parts) => spec.marks.filter(m => parts.includes(m.part));
 // Tail
 
 // The tail's centre line, base to tip, in cat units.
-function tailSpine(pose, longhair) {
+function tailSpine(pose, longhair, gentle) {
   const step = (longhair ? 68 : 59) / tailSegments;
   const restingAngle = pose.tailDirection < 0 ? 0.86 : 0.22;
   const raisedAngle = 1.77;
@@ -293,8 +293,9 @@ function tailSpine(pose, longhair) {
       + 7.3 * pose.curl * u * Math.sqrt(u) + wave;
     const tip = Math.max(0, (u - 0.65) / 0.35);
     const straightAngle = raisedAngle - 0.22 * (1 - blend);
-    // Lift the short tail along a curve from the base so it does not straighten into a rigid line.
-    let angle = blend * normalAngle * (1 - pose.brace) + (0.72 + 1.16 * u) * pose.brace;
+    // A gentle short tail rises in a hook from the base instead of straightening.
+    const raised = gentle ? 0.72 + 1.16 * u : straightAngle;
+    let angle = blend * normalAngle * (1 - pose.brace) + raised * pose.brace;
     if (longhair) {
       const turn = u * u * (3 - 2 * u);
       const asleep = 0.07 + 0.49 * turn, awake = 0.62 + 2.34 * turn;
@@ -311,7 +312,7 @@ function tailSpine(pose, longhair) {
 
 function drawTail(g, pose, spec, brace) {
   const longhair = spec.isLonghair;
-  const points = tailSpine(pose, longhair);
+  const points = tailSpine(pose, longhair, spec.huntTail === 'gentle');
   if (longhair) {
     drawLonghairTail(g, points, pose.tailDirection < 0, spec, brace);
     return;
@@ -488,15 +489,11 @@ function drawHead(g, pose, spec, lift) {
 
   if (spec.ears === 'folded') {
     g.save();
-    if (!spec.isLonghair) clipTo(g, silhouette);
+    clipTo(g, silhouette);
     for (const side of [-1, 1]) {
-      const offset = !spec.isLonghair && side < 0 ? -3 : 0;
+      const offset = side < 0 ? -3 : 0;
       const p = (x, y) => earPoint(side, side * (x + offset), y, pose.earTwitch);
-      if (spec.isLonghair) {
-        stroke(g, [p(16, -25), p(20, -17), p(27, -16), p(28, -24)], spec.crease, 1.4);
-      } else {
-        stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2);
-      }
+      stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2);
     }
     g.restore();
   }
@@ -602,11 +599,6 @@ function shorthairHeadOutline(pose, settle, ears) {
 
 function longhairEarOutline(side, twitch, ears) {
   const p = (x, y) => earPoint(side, x * side, y, twitch);
-  if (ears === 'folded') {
-    return outline([p(12, -20), p(15, -25), p(21, -33), p(28, -33),
-      p(36, -33), p(37, -25), p(32, -17),
-      p(28, -12), p(19, -14), p(12, -20)]);
-  }
   if (ears === 'tufted') {
     return outline([p(10, -20), p(14, -27), p(23, -35), p(26, -39),
       p(27, -41), p(28, -43), p(28, -45),
@@ -1150,7 +1142,7 @@ class Animation {
     return letterCode(chatterWords[this.chatterWord][this.chatterLetter]);
   }
 
-  sample(now, cursor, tailDirection, newPerch) {
+  sample(now, cursor, tailDirection, newPerch, huntTail = 'sharp') {
     const elapsed = this.lastFrame === null ? 0 : now - this.lastFrame;
     const dt = Math.min(elapsed, 0.08);
     this.lastFrame = now;
@@ -1216,8 +1208,9 @@ class Animation {
     this.catLooking = this.alert > 0.05 || this.peek > 0.05;
     this.attentionOnGuest = guest !== null;
     this.bracedAtGuest = guest !== null && this.guestLevel === 2 && this.brace >= 1;
-    this.tailTipPhase = smoothBrace > 0 ? (this.tailTipPhase + dt * (5 + 15 * smoothBrace)) % (2 * Math.PI) : 0;
-    const tailTwitch = 0.36 * smoothBrace * (0.45 + 0.55 * smoothBrace) * Math.sin(this.tailTipPhase);
+    const gentle = huntTail === 'gentle';
+    this.tailTipPhase = smoothBrace > 0 ? (this.tailTipPhase + dt * (5 + (gentle ? 15 : 34) * smoothBrace)) % (2 * Math.PI) : 0;
+    const tailTwitch = (gentle ? 0.36 : 0.62) * smoothBrace * (0.45 + 0.55 * smoothBrace) * Math.sin(this.tailTipPhase);
 
     this.chatter = approach(this.chatter, chattering ? 1 : 0, dt / (chattering ? 0.16 : 0.23));
     let chatterCode = '';
@@ -1570,6 +1563,7 @@ function parseSkin(text) {
   if (bodyName === null) throw new Error('body: required (shorthair or longhair)');
   const body = f.choice(bodyName, ['shorthair', 'longhair'], 'body');
   const earsName = f.string('ears'), faceName = f.string('face');
+  const earShape = earsName === null ? 'plain' : f.choice(earsName, ['plain', 'tufted', 'folded'], 'ears');
   const width = f.number('faceOutlineWidth'), shine = f.number('eyeShine');
   const missing = (f.array('missingFrontPaws') ?? []).map((item, index) => {
     if (item !== 'left' && item !== 'right') throw new Error(`missingFrontPaws[${index}]: expected "left" or "right"`);
@@ -1591,7 +1585,10 @@ function parseSkin(text) {
     name: [...name].slice(0, 40).join(''),
     author: [...(f.string('author') ?? '').trim()].slice(0, 40).join(''),
     body,
-    ears: earsName === null ? 'plain' : f.choice(earsName, ['plain', 'tufted', 'folded'], 'ears'),
+    // Folded ears are drawn for the shorthair only so far; a longhair asking for them keeps plain ones.
+    ears: body === 'longhair' && earShape === 'folded' ? 'plain' : earShape,
+    // Lenient so a value added later still loads here, as the default.
+    huntTail: root.huntTail === 'gentle' ? 'gentle' : 'sharp',
     face: faceName === null ? 'fluffy' : f.choice(faceName, ['fluffy', 'round'], 'face'),
     faceOutlineWidth: width === null ? 1 : Math.min(Math.max(width, 0.5), 2),
     eyeShine: shine === null ? 0 : Math.min(Math.max(shine, 0), 1),
@@ -1667,5 +1664,5 @@ function parseSkin(text) {
   return spec;
 }
 
-return {GEO, newPose, draw, drawTrayIcon, hitsPettingArea, Animation, Groove, parseSkin, parsePath, timing: A};
+return {GEO, newPose, draw, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
 })();

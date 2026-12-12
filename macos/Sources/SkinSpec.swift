@@ -7,12 +7,15 @@ struct SkinSpec {
     enum Body: String { case shorthair, longhair }
     enum Ears: String { case plain, tufted, folded }
     enum Face: String { case fluffy, round }
+    // How the tail moves while the cat hunts: sharp twitches fast at the tip, gentle flicks slowly in a hook.
+    enum HuntTail: String { case sharp, gentle }
 
     var name: String
     var author: String
     var body: Body
     var ears: Ears
     var face: Face
+    var huntTail: HuntTail
     var coat: Argb
     var faceColor: Argb
     var ear: Argb
@@ -173,7 +176,11 @@ extension SkinSpec {
         author = String((try fields.string("author") ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         guard let bodyName = try fields.string("body") else { throw SkinError("body: required (shorthair or longhair)") }
         body = try fields.choice(Body(rawValue: bodyName), "body", bodyName)
-        ears = try fields.string("ears").map { try fields.choice(Ears(rawValue: $0), "ears", $0) } ?? .plain
+        let earShape = try fields.string("ears").map { try fields.choice(Ears(rawValue: $0), "ears", $0) } ?? .plain
+        // Folded ears are drawn for the shorthair only so far; a longhair asking for them keeps plain ones.
+        ears = body == .longhair && earShape == .folded ? .plain : earShape
+        // Lenient so a value added later still loads here, as the default.
+        huntTail = (root["huntTail"] as? String).flatMap(HuntTail.init) ?? .sharp
         face = try fields.string("face").map { try fields.choice(Face(rawValue: $0), "face", $0) } ?? .fluffy
         faceOutlineWidth = (try fields.number("faceOutlineWidth")).map { min(max($0, 0.5), 2) } ?? 1
         eyeShine = (try fields.number("eyeShine")).map { min(max($0, 0), 1) } ?? 0

@@ -647,7 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let placement = perch.placement
         let pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
-                                    tailDirection: placement.tailDirection, newPerch: newPerch)
+                                    tailDirection: placement.tailDirection, newPerch: newPerch, huntTail: spec.huntTail)
         let resting = pose.alert == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 && pose.earTwitch == 0
             && pose.squint == 0 && pose.petSymbolCount == 0 && pose.grooveNod == 0 && pose.grooveTilt == 0
         // True through the frame that lands the cat in its exact pose, which must be drawn.

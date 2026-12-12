@@ -2,9 +2,10 @@
  "format": "meltycat-skin",
  "formatVersion": 1,
  "name": "Scottish Fold",
- "author": "meltycat",
+ "author": "lhcalibur",
  "body": "shorthair",
  "ears": "folded",
+ "huntTail": "gentle",
  "palette": {
   "coat": "#848B9A",
   "outline": "#616979",
