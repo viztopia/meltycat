@@ -53,6 +53,7 @@ struct Pose {
 };
 
 bool HitsPettingArea(Gdiplus::PointF cursor, const Pose& pose, const SkinSpec& skin, float headroom);
+std::array<Gdiplus::PointF, tailSegments + 1> TailSpine(const Pose& pose, bool longhair, bool gentle);
 void Draw(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin, float headroom);
 void DrawDreamOverlay(Gdiplus::Graphics& graphics, const Pose& pose);
 void DrawTrayIcon(Gdiplus::Graphics& graphics, const SkinSpec& skin);

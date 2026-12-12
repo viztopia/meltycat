@@ -16,10 +16,13 @@ public:
     enum class LifeState { Awake, Light, Deep };
     enum class Interruption { None, Hunt, Music };
 
+    Animation() = default;
+    explicit Animation(std::mt19937::result_type seed) : random_(seed) {}
+
     void Observe(Clock::time_point now, POINT cursor, std::optional<DWORD> inputTick, float scale, bool overCat,
                  bool windowChanged = false, bool sleepGame = false, bool music = false);
     Pose Sample(Clock::time_point now, Gdiplus::PointF cursor, float tailDirection, bool newPerch,
-                music::Motion groove = {});
+                music::Motion groove = {}, HuntTail huntTail = HuntTail::Sharp);
 
     void AttendGuest(Gdiplus::PointF target, GuestHuntLevel level);
     void DozeForGuest(bool peek, std::optional<Gdiplus::PointF> target = std::nullopt);
