@@ -420,7 +420,8 @@ final class Animation {
         return Self.morseLetters[Int(next[chatterLetter] - UInt8(ascii: "a"))]
     }
 
-    func sample(now: TimeInterval, cursor: CGPoint, tailDirection: CGFloat, newPerch: Bool) -> Pose {
+    func sample(now: TimeInterval, cursor: CGPoint, tailDirection: CGFloat, newPerch: Bool,
+                huntTail: SkinSpec.HuntTail = .sharp) -> Pose {
         let elapsed = lastFrame.map { CGFloat(now - $0) } ?? 0
         let dt = min(elapsed, 0.08)
         lastFrame = now
@@ -489,9 +490,10 @@ final class Animation {
         catLooking = alert > 0.05 || peek > 0.05
         attentionOnGuest = guest != nil
         bracedAtGuest = guest != nil && guestLevel == 2 && brace >= 1
+        let gentle = huntTail == .gentle
         tailTipPhase = smoothBrace > 0
-            ? fmod(tailTipPhase + dt * (5 + 34 * smoothBrace), 2 * .pi) : 0
-        let tailTwitch = 0.62 * smoothBrace * (0.45 + 0.55 * smoothBrace) * sin(tailTipPhase)
+            ? fmod(tailTipPhase + dt * (5 + (gentle ? 15 : 34) * smoothBrace), 2 * .pi) : 0
+        let tailTwitch = (gentle ? 0.36 : 0.62) * smoothBrace * (0.45 + 0.55 * smoothBrace) * sin(tailTipPhase)
 
         chatter = approach(chatter, chattering ? 1 : 0, dt / (chattering ? 0.16 : 0.23))
         var chatterCode = ""

@@ -83,7 +83,7 @@ a Santa hat, a scarf, round glasses, little wings, a bell on the tail. Then pres
 
 Made a cat or an accessory others would like? Press **Share** on the Skins page: a short form, or a prompt for your
 coding agent, adds it to [the gallery](https://github.com/viztopia/meltycat-cattery), and it shows up on the Skins
-page for everyone.
+page for everyone. New cats go there rather than into the app's built-in list.
 
 The skin format, accessories included, is described in [skins/AI-GUIDE.md](skins/AI-GUIDE.md).
 

@@ -76,7 +76,7 @@ MeltyCat 只在你的电脑上分析声音，不录音也不保存。在 macOS �
 
 ### 投稿
 
-做了一只别人也会喜欢的猫或配饰？在皮肤页面点**投稿**：填个表单，或者把提示词交给你的编程 Agent，它就会进[公共仓库](https://github.com/viztopia/meltycat-cattery)，出现在皮肤页面上，谁都能用。
+做了一只别人也会喜欢的猫或配饰？在皮肤页面点**投稿**：填个表单，或者把提示词交给你的编程 Agent，它就会进[公共仓库](https://github.com/viztopia/meltycat-cattery)，出现在皮肤页面上，谁都能用。新猫都收录在这里，不再加进 app 内置的列表。
 
 皮肤格式（包括配饰）见 [skins/AI-GUIDE.md](skins/AI-GUIDE.md)。
 

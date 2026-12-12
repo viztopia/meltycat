@@ -10,7 +10,10 @@ const T = {
   en: {
     slots: {head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', tail: 'Tail'},
     all: 'All', short: 'Shorthair', long: 'Longhair',
+    earShape: 'Ear shape', ears: {plain: 'Upright', folded: 'Folded', tufted: 'Tufted'},
+    huntTail: 'Tail when hunting', huntTails: {sharp: 'Sharp', gentle: 'Gentle'}, huntTailHint: 'Press Preview to see it move.',
     cantSave: "This cat can't be saved yet: ",
+    foldedNeeds: 'Folded ears need MeltyCat 0.6.4 or later; older versions cannot import this skin.',
     needs: 'Accessories show in MeltyCat 0.6 and later; older versions show the cat without them.',
     notSkin: "This file isn't a MeltyCat skin: ",
     wears: n => `wearing ${n}`,
@@ -77,7 +80,10 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
   'zh-CN': {
     slots: {head: '头顶', face: '脸部', neck: '脖子', back: '背上', tail: '尾巴'},
     all: '全部', short: '短毛', long: '长毛',
+    earShape: '耳形', ears: {plain: '立耳', folded: '折耳', tufted: '簇毛耳'},
+    huntTail: '捕猎时的尾巴', huntTails: {sharp: '利落', gentle: '悠闲'}, huntTailHint: '点「预览」看效果。',
     cantSave: '这只猫还存不了：',
+    foldedNeeds: '折耳要 MeltyCat 0.6.4 及以后才能导入，旧版本导入不了这份皮肤。',
     needs: '配饰要 MeltyCat 0.6 及以后才看得到，旧版本里猫会光着身子出现。',
     notSkin: '这个文件不是 MeltyCat 皮肤：',
     wears: n => `戴着 ${n} 件配饰`,
@@ -176,7 +182,8 @@ async function loadItems() {
       }))).filter(i => i && !Wardrobe.ITEMS.some(b => b.id === i.id));
     }
   } catch (e) {}
-  LIB = [...BUILT, ...gallery];
+  // Newest first, as the cats are; items from the same day keep their order.
+  LIB = [...BUILT, ...gallery].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
 const SLOT_NAME = T.slots;
 const MAX = Wardrobe.MAX_WORN, RANGES = Wardrobe.RANGES;
@@ -301,6 +308,7 @@ function output(forFile = true, st = state) {
   raw.formatVersion = 1;
   raw.marks = (raw.marks || []).filter((m, i) => !st.hidden.includes(i) && (raw.body === 'longhair' || !LONG_ONLY.includes(m.part)));
   if (raw.body === 'longhair' || st.hidden.includes('bands')) delete raw.tailBands;
+  if (raw.body === 'longhair' && raw.ears === 'folded') delete raw.ears;
   raw.accessories = [...ownOnly(raw.accessories), ...dressed(st.outfit)];
   if (!raw.accessories.length) delete raw.accessories;
   if (st.outfit.length) raw.outfit = st.outfit.map(({about, ...w}) => w); else delete raw.outfit;
@@ -348,7 +356,7 @@ function rebuild() {
   if (editing) snapTimer = setTimeout(checkpoint, 400);
   try { spec = MeltyCat.parseSkin(JSON.stringify(output(false))); specError = null; } catch (e) { specError = e.message; }
   drawn = '';
-  $('takeNote').textContent = specError ? T.cantSave + specError : '';
+  $('takeNote').textContent = specError ? T.cantSave + specError : !standIn() && spec?.ears === 'folded' ? T.foldedNeeds : '';
   $('takeNote').classList.toggle('bad', !!specError);
   $('download').disabled = $('copy').disabled = !!specError;
 }
@@ -717,6 +725,9 @@ function renderTune() {
   if (focus === 'cat' || !state.outfit[focus]) {
     focus = 'cat';
     const long = state.raw.body === 'longhair';
+    const earOptions = long ? ['plain', 'tufted'] : ['plain', 'folded'];
+    const huntTail = state.raw.huntTail === 'gentle' ? 'gentle' : 'sharp';
+    const ears = earOptions.includes(state.raw.ears) ? state.raw.ears : 'plain';
     // A shorthair's ears are part of its head, drawn in the coat colour; only a longhair has ear and face colours.
     const main = long ? ['coat', 'face', 'ear', 'tail', 'iris'] : ['coat', 'tail', 'iris'];
     const more = long ? ['ruff', 'pupil', 'eyelid', 'outline', 'faceOutline', 'ruffEdge', 'whisker', 'mouth'] : ['pupil', 'eyelid', 'outline', 'whisker', 'mouth'];
@@ -740,11 +751,15 @@ function renderTune() {
         <label class="field"><span>${T.catTags}</span><input data-cat="tags" value="${esc(state.tags || '')}" placeholder="${esc(T.tagsHint)}" maxlength="80"></label>
       </div>
       <div class="sec"><div class="seg" id="body" role="group" aria-label="${T.fur}"><button type="button" data-b="shorthair" aria-pressed="${!long}">${T.short}</button><button type="button" data-b="longhair" aria-pressed="${long}">${T.long}</button></div></div>
+      <div class="sec"><div class="seg" role="group" aria-label="${T.earShape}">${earOptions.map(value =>
+        `<button type="button" data-ears="${value}" aria-pressed="${value === ears}">${T.ears[value]}</button>`).join('')}</div></div>
       <div class="sec"><div class="swatches">${main.map(k => swatch(COLORS[k], currentColor(k), `data-k="${k}"`)).join('')}</div></div>
       <details class="sec" data-d="colors"><summary>${T.moreColors}</summary><div class="swatches">${more.map(k => swatch(COLORS[k], currentColor(k), `data-k="${k}"`)).join('')}</div></details>
       <details class="sec" data-d="marks"${marks.length || bands ? '' : ' hidden'}><summary>${T.marks(marks.length + (bands ? 1 : 0))}</summary><div class="marks">${
         marks.map(([m, i], k) => markRow(`data-m="${i}" aria-label="${T.mark(i + 1)}"`, m.color, `${PARTS[where(m)] || m.part} · ${nth[k]}`, i)).join('')}${
         bands ? markRow(`data-bands aria-label="${esc(T.bands)}"`, bands[0].color, T.bands, 'bands') : ''}</div></details>
+      <div class="sec tailrow"><span>${T.huntTail}</span><div class="seg" role="group" aria-label="${T.huntTail}">${['sharp', 'gentle'].map(value =>
+        `<button type="button" data-hunttail="${value}" aria-pressed="${value === huntTail}">${T.huntTails[value]}</button>`).join('')}</div><p class="hint2">${T.huntTailHint}</p></div>
       <div class="acts"><button type="button" class="pill ghost" data-copycat>${T.copyBare}</button><button type="button" class="pill ghost" data-savecat>${T.saveBare}</button></div>`;
     return;
   }
@@ -773,6 +788,23 @@ $('tunebox').addEventListener('click', e => {
   const t = e.target;
   const body = t.closest('[data-b]');
   if (body) { state.raw.body = body.dataset.b; refresh(); return; }
+  const tail = t.closest('[data-hunttail]');
+  if (tail) {
+    if (tail.dataset.hunttail === 'sharp') delete state.raw.huntTail;
+    else state.raw.huntTail = tail.dataset.hunttail;
+    if (poseMode !== 'hunt') document.querySelector('#poses [data-p="hunt"]').click();
+    refresh();
+    $('tunebox').querySelector(`[data-hunttail="${tail.dataset.hunttail}"]`).focus({preventScroll: true});
+    return;
+  }
+  const ears = t.closest('[data-ears]');
+  if (ears) {
+    if (ears.dataset.ears === 'plain') delete state.raw.ears;
+    else state.raw.ears = ears.dataset.ears;
+    refresh();
+    $('tunebox').querySelector(`[data-ears="${ears.dataset.ears}"]`).focus({preventScroll: true});
+    return;
+  }
   const eye = t.closest('[data-t]');
   if (eye) { const i = eye.dataset.t === 'bands' ? 'bands' : +eye.dataset.t; state.hidden = state.hidden.includes(i) ? state.hidden.filter(x => x !== i) : [...state.hidden, i]; refresh(); return; }
   const flat = t.closest('[data-flat]'), hat = flat && tuneOf(+flat.dataset.s);
@@ -1311,7 +1343,7 @@ function tick(ms) {
   else if (poseMode === 'hunt') anim.attendGuest({x: -30, y: 40 + (holding() ? 0 : 10 * Math.sin(now * 2.2))}, 2);
   if (poseMode === 'nod' && now >= nextBeat) { groove.add([now]); nextBeat = now + .5; }
   anim.groove = groove.update(now, poseMode === 'nod' ? 'nod' : 'off');
-  lastPose = anim.sample(now, here, 1, false);
+  lastPose = anim.sample(now, here, 1, false, shown()?.huntTail);
   // While editing, the tail holds one gentle bend too, so nothing on the cat moves but what you move.
   if (holding()) {
     Object.assign(lastPose, {swing: TUNE_SWING, curl: 0, tailTwitch: 0, tailWave: 0, tailWavePhase: 0});

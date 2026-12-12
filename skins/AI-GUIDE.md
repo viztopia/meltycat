@@ -30,7 +30,7 @@ anything you are not changing on purpose: they were tuned by hand.
 | `name` | yes | Shown in the menu, at most 40 characters |
 | `author` | no | At most 40 characters |
 | `body` | yes | `"shorthair"` or `"longhair"` |
-| `ears` | no | Longhair only: `"plain"` (default) or `"tufted"` (lynx tips, like a Maine Coon) |
+| `ears` | no | `"plain"` (default); `"folded"` (shorthair only: small ears folded forward, like a Scottish Fold; apps before 0.6.4 cannot load it); or `"tufted"` (longhair only: lynx tips, like a Maine Coon) |
 | `face` | no | Longhair only: `"fluffy"` (default; long cheek locks, like a Ragdoll) or `"round"` (full round cheeks, like a Siberian) |
 | `palette` | yes | Colours, below |
 | `marks` | no | Up to 200 marks, below |
@@ -39,6 +39,7 @@ anything you are not changing on purpose: they were tuned by hand.
 | `tailBands` | no | Shorthair only: stripes across the tail, below |
 | `faceOutlineWidth` | no | Longhair face edge width, 0.5 to 2, default 1 |
 | `eyeShine` | no | 0 to 1, a small glint in the pupils; default 0 |
+| `huntTail` | no | How the tail moves while the cat hunts: `"sharp"` (default; raised straight, the tip twitching fast) or `"gentle"` (a slow flick in a soft hook, for a calm cat). Apps before 0.6.4 ignore it |
 | `missingFrontPaws` | no | For a cat that is missing a front leg: `["left"]`, `["right"]` or `["left", "right"]`. Sides are the cat's own, as its owner would say them: its right front paw is drawn on the viewer's left, its left front paw on the viewer's right. Only use this when the user says so or the photo clearly shows it |
 
 Unknown fields are ignored. Numbers outside a range are clamped. A wrong type, a bad colour or a malformed path
@@ -62,7 +63,7 @@ Colours are `"#RRGGBB"` or `"#RRGGBBAA"` (AA is opacity, FF opaque).
 | `ruffEdge` | Longhair ruff edge | `outline` |
 | `faceOutline` | Longhair face edge | `outline` |
 | `whisker` | Whiskers | light grey on dark coats, warm grey on light coats |
-| `crease` | Lines between the toes | as whisker |
+| `crease` | Lines between the toes and along the ear folds | as whisker |
 | `mouth` | Inside of the mouth when it chatters | `#0E0C11` |
 
 Pick colours from the photo in good light, not from deep shadows or highlights. Outlines look best a little darker
@@ -92,7 +93,7 @@ patches at the edge of the face, such as cheeks.
 
 ### `ear` — the ears
 
-Same origin as the head, with each ear's tip folding when it twitches. On shorthair, ear marks use part `head`
+Same origin as the head, with each ear's tip moving when it twitches. Folded ears reach about y = −28. On shorthair, ear marks use part `head`
 (the ears are part of the head shape) and either `"side": "left"` with the left ear's coordinates or
 `"side": "right"`. On longhair, use part `ear` with `"mirror": true` and right-ear coordinates: the ear runs from
 its base (10, −20) to (29, −13) up to the tip near (28, −39), or (32, −47) when `tufted`.

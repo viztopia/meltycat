@@ -283,3 +283,6 @@ dialog.ask .acts{display:flex;gap:8px}
 .tunebox .field span{flex:none;width:5.5em;opacity:.6}
 .tunebox .field input{flex:1;min-width:0;padding:5px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:700;outline:1.5px dashed rgba(29,27,46,.35);outline-offset:-1.5px}
 .tunebox .field input:focus{outline:2px solid var(--ink)}
+.tailrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.tailrow>span{font-size:13px;font-weight:800;opacity:.6}
+.tailrow .hint2{flex-basis:100%}
