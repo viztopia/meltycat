@@ -541,7 +541,7 @@ enum CatRenderer {
     // MARK: Tail
 
     // The tail's centre line, base to tip, in cat units.
-    static func tailSpine(_ pose: Pose, longhair: Bool) -> [CGPoint] {
+    static func tailSpine(_ pose: Pose, longhair: Bool, gentle: Bool) -> [CGPoint] {
         let step: CGFloat = (longhair ? 68 : 59) / CGFloat(tailSegments)
         let restingAngle: CGFloat = pose.tailDirection < 0 ? 0.86 : 0.22
         let raisedAngle: CGFloat = 1.77
@@ -554,8 +554,9 @@ enum CatRenderer {
                 + 7.3 * pose.curl * u * u.squareRoot() + wave
             let tip = max(0, (u - 0.65) / 0.35)
             let straightAngle = raisedAngle - 0.22 * (1 - blend)
-            // Lift the short tail along a curve from the base so it does not straighten into a rigid line.
-            var angle = blend * normalAngle * (1 - pose.brace) + (0.72 + 1.16 * u) * pose.brace
+            // A gentle short tail rises in a hook from the base instead of straightening.
+            let raised = gentle ? 0.72 + 1.16 * u : straightAngle
+            var angle = blend * normalAngle * (1 - pose.brace) + raised * pose.brace
             if longhair {
                 let turn = u * u * (3 - 2 * u)
                 let asleep = 0.07 + 0.49 * turn
@@ -573,7 +574,7 @@ enum CatRenderer {
 
     private static func drawTail(_ g: CGContext, _ pose: Pose, _ spec: SkinSpec, _ brace: CGFloat) {
         let longhair = spec.isLonghair
-        let points = tailSpine(pose, longhair: longhair)
+        let points = tailSpine(pose, longhair: longhair, gentle: spec.huntTail == .gentle)
 
         if longhair {
             drawLonghairTail(g, points, inward: pose.tailDirection < 0, spec, brace)
@@ -757,15 +758,11 @@ enum CatRenderer {
         if spec.ears == .folded {
             g.saveGState()
             defer { g.restoreGState() }
-            if !spec.isLonghair { clip(g, to: silhouette) }
+            clip(g, to: silhouette)
             for side: CGFloat in [-1, 1] {
-                let offset: CGFloat = !spec.isLonghair && side < 0 ? -3 : 0
+                let offset: CGFloat = side < 0 ? -3 : 0
                 let p = { (x: CGFloat, y: CGFloat) in earPoint(side, side * (x + offset), y, pose.earTwitch) }
-                if spec.isLonghair {
-                    stroke(g, [p(16, -25), p(20, -17), p(27, -16), p(28, -24)], spec.crease, 1.4)
-                } else {
-                    stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2)
-                }
+                stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2)
             }
         }
         drawChatterMouth(g, gaze, pose, spec)
@@ -875,11 +872,6 @@ enum CatRenderer {
 
     private static func longhairEarOutline(_ side: CGFloat, _ twitch: CGFloat, _ ears: SkinSpec.Ears) -> CGMutablePath {
         let p = { (x: CGFloat, y: CGFloat) in earPoint(side, x * side, y, twitch) }
-        if ears == .folded {
-            return outline([p(12, -20), p(15, -25), p(21, -33), p(28, -33),
-                            p(36, -33), p(37, -25), p(32, -17),
-                            p(28, -12), p(19, -14), p(12, -20)])
-        }
         if ears == .tufted {
             return outline([p(10, -20), p(14, -27), p(23, -35), p(26, -39),
                             p(27, -41), p(28, -43), p(28, -45),
@@ -1157,7 +1149,8 @@ enum CatRenderer {
 
     // How far, in cat units, the tail or a Z still on screen has moved between two poses.
     static func ambientMovement(from a: Pose, to b: Pose, spec: SkinSpec) -> CGFloat {
-        let tail = zip(tailSpine(a, longhair: spec.isLonghair), tailSpine(b, longhair: spec.isLonghair))
+        let gentle = spec.huntTail == .gentle
+        let tail = zip(tailSpine(a, longhair: spec.isLonghair, gentle: gentle), tailSpine(b, longhair: spec.isLonghair, gentle: gentle))
             .map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
         let dreams = zip(dreamGlyphs(a), dreamGlyphs(b)).compactMap { pair -> CGFloat? in
             guard let p = pair.0, let q = pair.1 else { return nil }

@@ -97,6 +97,7 @@ struct Driver {
     var lastInput: Double = 0
     var cursor = CatRenderer.faceCenter
     var first = true
+    var huntTail = SkinSpec.HuntTail.sharp
 
     init(seed: UInt64) { animation = Animation(random: SplitMix64(state: seed)) }
 
@@ -105,7 +106,7 @@ struct Driver {
         if next != cursor || input { lastInput = time }
         cursor = next
         animation.observe(now: time, cursor: next, inputTime: lastInput, scale: 1, overCat: overCat)
-        let pose = animation.sample(now: time, cursor: next, tailDirection: 1, newPerch: first)
+        let pose = animation.sample(now: time, cursor: next, tailDirection: 1, newPerch: first, huntTail: huntTail)
         first = false
         return pose
     }
@@ -218,6 +219,23 @@ do {
     check(d.jiggle(0.5).last!.alert == 1, "and ordinary input wakes it again")
 }
 
+// Sustained hunting: a sharp tail (the default) twitches fast at the tip, a gentle one flicks slowly.
+do {
+    func fastestTip(_ huntTail: SkinSpec.HuntTail, longhair: Bool) -> CGFloat {
+        var d = Driver(seed: 11)
+        d.huntTail = huntTail
+        _ = d.jiggle(0.5)
+        let tips = d.shake(10).suffix(120).map {
+            CatRenderer.tailSpine($0, longhair: longhair, gentle: huntTail == .gentle).last!
+        }
+        return zip(tips, tips.dropFirst()).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
+    }
+    let sharp = fastestTip(.sharp, longhair: false), gentle = fastestTip(.gentle, longhair: false)
+    check(sharp > 2.4 && sharp > 1.5 * gentle, "a sharp tail tip twitches fast during sustained hunting (\(sharp) vs \(gentle))")
+    check(gentle > 0 && gentle < 2, "a gentle tail tip flicks slowly during sustained hunting (\(gentle))")
+    check(fastestTip(.gentle, longhair: true) < fastestTip(.sharp, longhair: true), "a gentle longhair tail flicks slower too")
+}
+
 do {
     var d = Driver(seed: 5)
     _ = d.still(1)
@@ -241,9 +259,6 @@ do {
     let levelThree = d.shake(9.5)
     check(levelThree.prefix(70).contains { $0.chatter > 0.9 }, "about 3.5 s more starts chattering (Level 3)")
     check(levelThree.last!.chatter > 0.9 && levelThree.last!.brace > 0.99, "keeps chattering while the shaking goes on")
-    let raisedTips = levelThree.suffix(120).map { CatRenderer.tailSpine($0, longhair: false).last! }
-    let fastestTip = zip(raisedTips, raisedTips.dropFirst()).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
-    check(fastestTip > 0 && fastestTip < 2, "the raised tail tip flicks gently during sustained hunting")
     var codes: [String] = []
     for pose in levelThree where codes.last != pose.chatterCode { codes.append(pose.chatterCode) }
     codes.removeAll { $0.isEmpty }
@@ -473,7 +488,7 @@ do {
 
 do {
     check(Skin.menuOrder.map(\.setting) == ["ragdoll", "ragdoll-mix", "maine-coon", "siberian", "orange-tabby", "black",
-                                           "li-hua", "classic-tuxedo", "tuxedo", "scottish-fold"], "menu order and saved values match Windows")
+                                           "li-hua", "classic-tuxedo", "tuxedo"], "menu order and saved values match Windows")
     check(Skin(setting: "tuxedo") == .uni && Skin(setting: "unknown") == nil, "legacy and unknown settings")
     check(Skin.menuOrder.filter(\.isLonghair) == [.ragdoll, .ragdollMix, .maineCoon, .siberian], "four longhair skins")
 
@@ -667,9 +682,13 @@ do {
 do {
     let width = CatGeometry.width, height = CatGeometry.height + 24
     var worst: [(String, Int)] = []
-    for skin in Skin.menuOrder {
+    let fixtures = BuiltinSkins.directory!.deletingLastPathComponent().appendingPathComponent("tests/skins")
+    let foldData = try? Data(contentsOf: fixtures.appendingPathComponent("scottish-fold.meltycat"))
+    guard let fold = foldData.flatMap({ try? SkinSpec.parse($0) }) else { fatalError("tests/skins/scottish-fold.meltycat") }
+    let skins = Skin.menuOrder.map { ($0.setting, BuiltinSkins.spec($0)) } + [("scottish-fold", fold)]
+    for (setting, spec) in skins {
         for (name, pose, headroom) in goldenPoses() {
-            let label = "\(skin.setting)-\(name)"
+            let label = "\(setting)-\(name)"
             guard let expected = goldenPixels(goldenDirectory.appendingPathComponent("\(label).png")) else {
                 check(false, "missing golden \(label)")
                 continue
@@ -680,7 +699,7 @@ do {
             context.translateBy(x: 0, y: CGFloat(height))
             context.scaleBy(x: 1, y: -1)
             context.translateBy(x: 0, y: headroom)
-            CatRenderer.draw(in: context, pose: pose, spec: BuiltinSkins.spec(skin), headroom: headroom)
+            CatRenderer.draw(in: context, pose: pose, spec: spec, headroom: headroom)
             let actual = UnsafeBufferPointer(start: context.data!.assumingMemoryBound(to: UInt8.self), count: width * height * 4)
             var differing = 0
             for i in stride(from: 0, to: actual.count, by: 4) {
@@ -713,6 +732,23 @@ do {
               "colours default sensibly")
     } else {
         check(false, "parses a minimal skin")
+    }
+    if case .success(let spec) = parse(minimal) { check(spec.huntTail == .sharp, "the hunting tail is sharp by default") }
+    for (value, expected) in [(#""sharp""#, SkinSpec.HuntTail.sharp), (#""gentle""#, .gentle), (#""wiggly""#, .sharp), ("3", .sharp)] {
+        let text = minimal.replacingOccurrences(of: #""body""#, with: #""huntTail": \#(value), "body""#)
+        if case .success(let spec) = parse(text) {
+            check(spec.huntTail == expected, "huntTail \(value) reads as \(expected)")
+        } else {
+            check(false, "huntTail \(value) is not an error: \(error(text))")
+        }
+    }
+    if case .success(let spec) = parse(edit([("shorthair", "longhair"), (#""body""#, #""ears": "folded", "body""#)])) {
+        check(spec.ears == .plain, "a longhair with folded ears is drawn with plain ones")
+    } else {
+        check(false, "a longhair with folded ears is not an error")
+    }
+    if case .success(let spec) = parse(edit([(#""body""#, #""ears": "folded", "body""#)])) {
+        check(spec.ears == .folded, "a shorthair keeps its folded ears")
     }
     for skin in Skin.menuOrder { _ = BuiltinSkins.spec(skin) }
     check(BuiltinSkins.spec(.ragdollMix).marks.count == 11 && BuiltinSkins.spec(.ragdoll).marks.count == 13
