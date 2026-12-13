@@ -15,6 +15,7 @@ namespace {
 
 using cat::Pose;
 using cat::SkinSpec;
+using winrt::Windows::Data::Json::JsonArray;
 using winrt::Windows::Data::Json::JsonObject;
 
 void Check(bool condition, std::string_view label, int& failures) {
@@ -31,6 +32,14 @@ std::vector<BYTE> Render(const Pose& pose, const SkinSpec& skin, int extraTop = 
     graphics.TranslateTransform(0, float(cat::topPadding + extraTop));
     cat::Draw(graphics, pose, skin, float(cat::topPadding));
     return pixels;
+}
+
+std::size_t CountChangedPixels(const std::vector<BYTE>& a, const std::vector<BYTE>& b) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < a.size(); i += 4) {
+        if (!std::equal(a.begin() + i, a.begin() + i + 4, b.begin() + i)) ++count;
+    }
+    return count;
 }
 
 auto RenderTrayIcon(const SkinSpec& skin) {
@@ -110,10 +119,14 @@ void CheckCache(cat::RasterCache& cache, const SkinSpec& spec, int& failures) {
     check(1, 24);
 }
 
-void CheckFixture(const char* filename, int& failures) {
+std::string ReadFixture(const char* filename) {
     const auto path = std::filesystem::path("tests/skins") / filename;
     std::ifstream file(path, std::ios::binary);
-    const std::string bytes(std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{});
+    return {std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+}
+
+void CheckFixture(const char* filename, int& failures) {
+    const auto bytes = ReadFixture(filename);
     std::wstring error;
     const auto skin = cat::ParseSkin(bytes, error);
     if (!skin) {
@@ -246,17 +259,10 @@ void CheckEyeLayers(int& failures) {
     const auto replacePixels = Render(pose, *replace);
     const auto redPixels = Render(pose, *redLast), bluePixels = Render(pose, *blueLast);
     const auto pixel = [](int x, int y) { return ((cat::topPadding + y) * cat::width + x) * 4; };
-    const auto changed = [](const auto& a, const auto& b) {
-        std::size_t count = 0;
-        for (std::size_t i = 0; i < a.size(); i += 4) {
-            if (!std::equal(a.begin() + i, a.begin() + i + 4, b.begin() + i)) ++count;
-        }
-        return count;
-    };
     const auto pupil = pixel(69, 52), overlayCenter = pixel(74, 47);
     Check(overPixels != defaultOpen && overPixels[pupil + 2] == defaultOpen[pupil + 2] &&
           replacePixels[pupil + 2] != defaultOpen[pupil + 2] &&
-          changed(overPixels, defaultOpen) < changed(replacePixels, defaultOpen),
+          CountChangedPixels(overPixels, defaultOpen) < CountChangedPixels(replacePixels, defaultOpen),
           "open overlay preserves the default eye", failures);
     Check(redPixels[pupil + 2] == replacePixels[pupil + 2] && bluePixels[pupil + 2] == replacePixels[pupil + 2] &&
           redPixels[overlayCenter + 2] > redPixels[overlayCenter] && bluePixels[overlayCenter] > bluePixels[overlayCenter + 2],
@@ -283,6 +289,116 @@ void CheckEyeLayers(int& failures) {
           "invalid eye layer, gradient or overlay flag", failures);
     cat::RasterCache cache;
     CheckCache(cache, *redLast, failures);
+}
+
+template <typename Shapes, typename MarkOf>
+void CheckSharedShapes(const JsonArray& raw, const Shapes& shapes, MarkOf markOf,
+                       const std::string& label, int& failures) {
+    Check(raw.Size() == shapes.size(), label + " count", failures);
+    for (unsigned int i = 0; i < raw.Size() && i < shapes.size(); ++i) {
+        const auto fields = raw.GetObjectAt(i);
+        const auto& mark = markOf(shapes[i]);
+        const auto at = label + '[' + std::to_string(i) + "] ";
+        const auto checkPaint = [&](const wchar_t* key, const std::optional<Gdiplus::Color>& actual,
+                                    std::string_view name) {
+            const auto expected = cat::ParsePaint(fields.GetNamedString(key, L""));
+            Check(expected.has_value() == actual.has_value() &&
+                  (!expected || expected->GetValue() == actual->GetValue()), at + std::string(name), failures);
+        };
+        checkPaint(L"fadeTo", mark.fadeTo, "fadeTo");
+        checkPaint(L"stroke", mark.stroke, "stroke");
+        const auto width = static_cast<float>(std::clamp(fields.GetNamedNumber(L"strokeWidth", 1), 0.1, 6.0));
+        Check(mark.strokeWidth == width, at + "strokeWidth", failures);
+        Check(mark.asleep.empty() != fields.HasKey(L"asleep") && mark.braced.empty() != fields.HasKey(L"braced"),
+              at + "morphs", failures);
+    }
+}
+
+std::size_t CountNearColor(const std::vector<BYTE>& pixels, Gdiplus::Color color) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        const int difference = std::abs(pixels[i] - color.GetB()) + std::abs(pixels[i + 1] - color.GetG()) +
+                               std::abs(pixels[i + 2] - color.GetR());
+        if (pixels[i + 3] > 250 && difference < 12) ++count;
+    }
+    return count;
+}
+
+void CheckSharedStyle(const char* filename, int& failures) {
+    const auto bytes = ReadFixture(filename);
+    std::wstring error;
+    const auto skin = cat::ParseSkin(bytes, error);
+    if (!skin) {
+        Check(false, filename, failures);
+        std::wcerr << error << L'\n';
+        return;
+    }
+    const std::string name = filename;
+    const auto raw = JsonObject::Parse(winrt::to_hstring(bytes));
+    const auto eyeLayers = raw.GetNamedArray(L"eyeLayers", JsonArray());
+    const auto nestedMark = [](const auto& shape) -> const auto& { return shape.mark; };
+    CheckSharedShapes(raw.GetNamedArray(L"marks", JsonArray()), skin->marks,
+                      [](const auto& mark) -> const auto& { return mark; }, name + " marks", failures);
+    CheckSharedShapes(raw.GetNamedArray(L"accessories", JsonArray()), skin->accessories,
+                      nestedMark, name + " accessories", failures);
+    CheckSharedShapes(eyeLayers, skin->eyeLayers, nestedMark, name + " eye layers", failures);
+    for (unsigned int i = 0; i < eyeLayers.Size() && i < skin->eyeLayers.size(); ++i) {
+        const auto fields = eyeLayers.GetObjectAt(i);
+        const auto& layer = skin->eyeLayers[i];
+        Check(layer.followPupil == fields.GetNamedBoolean(L"followPupil", false) &&
+              layer.closed == fields.GetNamedBoolean(L"closed", false) && layer.over == fields.GetNamedBoolean(L"over", false),
+              name + " eyeLayers[" + std::to_string(i) + "] flags", failures);
+    }
+
+    const Pose awake{{56, 53}, 0, 0, 1, 1, 1, 1, 0, 0};
+    const auto open = Render(awake, *skin);
+    if (name == "fades-outlines.meltycat") {
+        auto plain = *skin;
+        for (auto& mark : plain.marks) {
+            mark.fadeTo.reset();
+            mark.stroke.reset();
+        }
+        for (auto& accessory : plain.accessories) {
+            accessory.mark.fadeTo.reset();
+            accessory.mark.stroke.reset();
+        }
+        Check(open != Render(awake, plain), name + " draws fades and outlines", failures);
+    } else {
+        auto asleep = awake;
+        asleep.alert = asleep.eyeOpen = asleep.tailMotion = 0;
+        const auto shut = Render(asleep, *skin);
+        auto bare = *skin;
+        bare.eyeLayers.clear();
+        const auto bareOpen = Render(awake, bare), bareShut = Render(asleep, bare);
+        Check(open != bareOpen && shut != bareShut, name + " changes both eye states", failures);
+        const auto ownIris = CountNearColor(bareOpen, skin->iris);
+        if (name == "drawn-eyes.meltycat") {
+            Check(ownIris > 50 && CountNearColor(open, skin->iris) == 0, name + " replaces the default iris", failures);
+            auto still = *skin;
+            for (auto& layer : still.eyeLayers) layer.mark.asleep.clear();
+            Check(shut != Render(asleep, still), name + " morphs the closed eye while asleep", failures);
+        } else {
+            auto replacing = *skin;
+            for (auto& layer : replacing.eyeLayers) layer.over = false;
+            Check(ownIris > 50 && CountNearColor(open, skin->iris) * 10 >= ownIris * 7 &&
+                  CountNearColor(Render(awake, replacing), skin->iris) * 10 < ownIris,
+                  name + " preserves the default iris under overlays", failures);
+            // GDI+ blends most pixels of the thin lid line with the coat.
+            // Recolour the lid to detect its contribution even at those edges.
+            const auto lidCoverage = [&](SkinSpec variant, const std::vector<BYTE>& frame) {
+                variant.eyelid = Gdiplus::Color(255, 0, 255, 0);
+                return CountChangedPixels(frame, Render(asleep, variant));
+            };
+            const auto ownLid = lidCoverage(bare, bareShut);
+            const auto overlayLid = lidCoverage(*skin, shut);
+            const auto replacementLid = lidCoverage(replacing, Render(asleep, replacing));
+            Check(ownLid > 10 && overlayLid * 10 >= ownLid * 7 && replacementLid * 10 < ownLid,
+                  name + " preserves the default lid under overlays", failures);
+        }
+    }
+    cat::RasterCache cache;
+    CheckCache(cache, *skin, failures);
+    std::cout << "Checked " << filename << '\n';
 }
 
 void CheckStandaloneItems(int& failures) {
@@ -319,6 +435,9 @@ int main() {
     for (const auto* name : {"christmas-orange.meltycat", "little-gentleman.meltycat",
                              "marshmallow.meltycat", "accessory-edges.meltycat"}) {
         CheckFixture(name, failures);
+    }
+    for (const auto* name : {"fades-outlines.meltycat", "drawn-eyes.meltycat", "over-eyes.meltycat"}) {
+        CheckSharedStyle(name, failures);
     }
     Gdiplus::GdiplusShutdown(token);
     winrt::uninit_apartment();
