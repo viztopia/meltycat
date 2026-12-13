@@ -49,6 +49,15 @@ struct Mark {
     bool left;
     bool onHead = false;
     std::optional<Dome> dome = std::nullopt;
+    std::optional<Gdiplus::Color> fadeTo, stroke;
+    float strokeWidth = 1;
+};
+
+struct EyeLayer {
+    Mark mark;
+    bool followPupil;
+    bool closed;
+    bool over = false;
 };
 
 struct Accessory {
@@ -78,6 +87,7 @@ struct SkinSpec {
     Gdiplus::Color iris, pupil, eyelid, whisker, crease, mouth;
     float eyeShine = 0;
     std::vector<Mark> marks;
+    std::vector<EyeLayer> eyeLayers;
     std::vector<TailBand> tailBands;
     std::vector<Accessory> accessories;
 };
