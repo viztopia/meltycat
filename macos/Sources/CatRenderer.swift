@@ -52,15 +52,23 @@ struct Pose {
 extension Pose: Equatable {}
 
 // Components on GDI+'s 0-255 scale, so colours copy over from cat.cpp verbatim.
-struct Argb {
+struct Argb: Hashable {
     var a, r, g, b: CGFloat
 
     init(_ a: CGFloat, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat) {
         self.a = a; self.r = r; self.g = g; self.b = b
     }
 
+    // A skin with a few hundred shapes asks for the same few dozen colours every frame; making each anew was a few
+    // percent of drawing it. Drawing happens on the main thread only.
+    private static var made: [Argb: CGColor] = [:]
+
     var cg: CGColor {
-        CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a / 255)
+        if let color = Self.made[self] { return color }
+        if Self.made.count > 4096 { Self.made.removeAll() }
+        let color = CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a / 255)
+        Self.made[self] = color
+        return color
     }
 }
 
@@ -287,6 +295,10 @@ enum CatRenderer {
         let offset: CGPoint
         let colorSpace: CGColorSpace
         private(set) var renders = (body: 0, head: 0)
+        // Frames in which a part was painted straight onto the screen instead of from a kept picture.
+        private(set) var direct = (body: 0, head: 0)
+        // What each part showed when it was last painted directly: a picture is made only when it shows it again.
+        private var missed: [Part: (key: Key, headroom: CGFloat)] = [:]
         // Pixels resampled for the last moved part, and the size of a whole part image.
         private(set) var movedArea = 0
         private(set) var layerArea = 0
@@ -332,13 +344,28 @@ enum CatRenderer {
             let width = Int((rect.width * pixelScale + 2).rounded(.up))
             let height = Int((rect.height * pixelScale + 2).rounded(.up))
             let image: CGImage
+            // Painted straight onto the screen, moved as a kept picture would be.
+            func paintDirectly() {
+                g.saveGState()
+                g.concatenate(moved)
+                paint(g)
+                g.restoreGState()
+                if part == .body { direct.body += 1 } else { direct.head += 1 }
+            }
             if let kept = kept[part], kept.key == key, kept.headroom == headroom {
                 image = kept.image
             } else {
+                // While a part changes every frame (rising, following the pointer) a picture of it would be used
+                // once, and making one costs more than painting directly; it is made when the part holds still.
+                guard let last = missed[part], last.key == key, last.headroom == headroom else {
+                    missed[part] = (key, headroom)
+                    paintDirectly()
+                    return
+                }
                 guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                         space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                             | CGBitmapInfo.byteOrder32Little.rawValue) else {
-                    paint(g)
+                    paintDirectly()
                     return
                 }
                 c.translateBy(x: 0, y: CGFloat(height))
@@ -349,7 +376,7 @@ enum CatRenderer {
                 c.setShouldAntialias(true)
                 paint(c)
                 guard let made = c.makeImage() else {
-                    paint(g)
+                    paintDirectly()
                     return
                 }
                 image = made
@@ -478,7 +505,21 @@ enum CatRenderer {
         for mark in marks {
             // Mirrored marks draw the left copy first, as the hand-written skins did.
             for mirrored in mark.mirror ? [true, false] : [false] where include(mark, mirrored) {
-                fill(g, mark.color, markPath(mark, mirrored: mirrored, frame))
+                let path = markPath(mark, mirrored: mirrored, frame)
+                if let end = mark.fadeTo, path.boundingBox.height > 0.01 {
+                    // Top to bottom of every point, control points too, as the Windows and web renderers measure it.
+                    let box = path.boundingBox
+                    g.saveGState()
+                    clip(g, to: path)
+                    let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                              colors: [mark.color.cg, end.cg] as CFArray, locations: [0, 1])!
+                    g.drawLinearGradient(gradient, start: pt(0, box.minY), end: pt(0, box.maxY),
+                                         options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                    g.restoreGState()
+                } else {
+                    fill(g, mark.color, path)
+                }
+                if let ink = mark.stroke { strokePath(g, path, ink, mark.strokeWidth, cap: .round, join: .round) }
             }
         }
     }
@@ -798,16 +839,32 @@ enum CatRenderer {
                            tint(spec.eyelid.b, spec.iris.b))
             let lidWidth = radiusX * (0.77 + 0.23 * pose.alert)
             let lidCurve = 2.1 - 2.8 * pose.squint
-            stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
-                   lid, 1.35 + 0.4 * pose.squint)
+            if !spec.eyeLayers.contains(where: { $0.closed && !$0.over }) {
+                stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
+                       lid, 1.35 + 0.4 * pose.squint)
+            }
+            drawEyeLayers(g, spec, closed: true, settle: 1 - pose.alert, brace: pose.hunt) { _, p in
+                let u = side * p.x / 9.7
+                return pt(u * lidWidth, p.y + 0.75 * lidCurve * max(0, 1 - u * u))
+            }
             return
         }
         g.scaleBy(x: 1, y: pose.eyeOpen)
-        g.setFillColor(spec.iris.cg)
-        g.fillEllipse(in: CGRect(x: -radiusX, y: -radiusY, width: 2 * radiusX, height: 2 * radiusY))
-
         let pupilX = gaze.x * (2.1 - 1.0 * pose.hunt)
         let pupilY = gaze.y * (1.65 - 0.72 * pose.hunt)
+        let drawOpenLayers = {
+            drawEyeLayers(g, spec, closed: false, settle: 1 - pose.alert, brace: pose.hunt) { layer, p in
+                pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0),
+                   p.y * radiusY / 9.1 + (layer.followPupil ? pupilY : 0))
+            }
+        }
+        if spec.eyeLayers.contains(where: { !$0.closed && !$0.over }) {
+            drawOpenLayers()
+            return
+        }
+        defer { drawOpenLayers() }
+        g.setFillColor(spec.iris.cg)
+        g.fillEllipse(in: CGRect(x: -radiusX, y: -radiusY, width: 2 * radiusX, height: 2 * radiusY))
         let huntPupil = min(radiusX, radiusY) - hypot(pupilX, pupilY) - 1.65
         let slitX = radiusX * 0.24, slitY = radiusY * 0.72
         let pupilRadiusX = slitX + (huntPupil - slitX) * pose.hunt
@@ -821,6 +878,13 @@ enum CatRenderer {
             g.setFillColor(Argb((237 * shine).rounded(.down), 255, 255, 247).cg)
             g.fillEllipse(in: CGRect(x: pupilX - 0.47 * pupilRadiusX, y: pupilY - 0.56 * pupilRadiusY,
                                      width: size, height: size))
+        }
+    }
+
+    private static func drawEyeLayers(_ g: CGContext, _ spec: SkinSpec, closed: Bool, settle: CGFloat, brace: CGFloat,
+                                      place: @escaping (EyeLayer, CGPoint) -> CGPoint) {
+        for layer in spec.eyeLayers where layer.closed == closed {
+            drawMarks(g, [layer.mark], MarkFrame(settle: settle, brace: brace) { _, _, p in place(layer, p) })
         }
     }
 

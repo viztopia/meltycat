@@ -2,7 +2,8 @@ import CoreGraphics
 import Foundation
 
 // The cat drawn through its cached body and head must look as drawn directly, at the screen's pixel scale and at
-// any sub-pixel offset, and must reuse the cached parts while only the tail, Zs or hearts change.
+// any sub-pixel offset, and must reuse the cached parts while only the tail, Zs or hearts change. A part is kept as a
+// picture only once it shows the same thing two frames running; while it changes every frame it is drawn directly.
 func renderCacheTests() {
     let pixelScale: CGFloat = 2
     let offset = CGPoint(x: 37.3, y: 21.7)
@@ -54,8 +55,12 @@ func renderCacheTests() {
     let cache = CatRenderer.Layers(pixelScale: pixelScale, offset: catOrigin)
     var dozing = Driver(seed: 53)
     var still = dozing.still(12).last!
+    let redraws = { (cache.renders.body + cache.direct.body, cache.renders.head + cache.direct.head) }
     _ = frame { CatRenderer.draw(in: $0, pose: still, spec: spec, headroom: headroom, layers: cache) }
-    let renders = cache.renders
+    check(cache.renders == (0, 0) && cache.direct == (1, 1), "cache: a first frame is drawn directly, kept by nothing")
+    _ = frame { CatRenderer.draw(in: $0, pose: still, spec: spec, headroom: headroom, layers: cache) }
+    check(cache.renders == (1, 1) && cache.direct == (1, 1), "cache: the same frame again is kept")
+    let renders = cache.renders, drawn = redraws()
     for phase in 0..<10 {
         still.tailWave = 0.5
         still.tailWavePhase = CGFloat(phase) * 0.3
@@ -63,19 +68,37 @@ func renderCacheTests() {
         still.dreamAge = CGFloat(phase) * 0.1
         _ = frame { CatRenderer.draw(in: $0, pose: still, spec: spec, headroom: headroom, layers: cache) }
     }
-    check(cache.renders == renders, "cache: a swaying tail and floating Zs redraw neither body nor head")
+    check(cache.renders == renders && redraws() == drawn, "cache: a swaying tail and floating Zs redraw neither body nor head")
     still.eyeOpen = 0.6
     _ = frame { CatRenderer.draw(in: $0, pose: still, spec: spec, headroom: headroom, layers: cache) }
-    check(cache.renders.head == renders.head + 1 && cache.renders.body == renders.body,
-          "cache: opening the eyes redraws the head alone")
+    check(redraws().1 == drawn.1 + 1 && redraws().0 == drawn.0, "cache: opening the eyes redraws the head alone")
+    check(cache.renders == renders, "cache: a head seen once is drawn directly, not kept")
     still.brace = 0.5
     _ = frame { CatRenderer.draw(in: $0, pose: still, spec: spec, headroom: headroom, layers: cache) }
-    check(cache.renders.body == renders.body + 1, "cache: bracing redraws the body")
+    check(redraws().0 == drawn.0 + 1, "cache: bracing redraws the body")
+
+    // Following the pointer changes the head every frame and rising changes both: nothing is kept that is used once.
+    var pointer = Driver(seed: 59)
+    var follow = pointer.still(2).last!
+    let moving = CatRenderer.Layers(pixelScale: pixelScale, offset: catOrigin)
+    for step in 0..<10 {
+        follow.cursor = CGPoint(x: 20 + CGFloat(step) * 9, y: 40 + CGFloat(step) * 3)
+        follow.brace = CGFloat(step) / 9
+        _ = frame { CatRenderer.draw(in: $0, pose: follow, spec: spec, headroom: headroom, layers: moving) }
+    }
+    check(moving.renders == (0, 0) && moving.direct == (10, 10), "cache: a cat that changes every frame is drawn directly (\(moving.renders), \(moving.direct))")
 
     // Nodding to music moves and turns the head as a whole, so the cached head is moved, not redrawn.
     var awake = Driver(seed: 61)
     var grooving = awake.still(2).last!
     let groovy = CatRenderer.Layers(pixelScale: pixelScale, offset: catOrigin)
+    // Nodding from the first frame: drawn directly, the head still nods.
+    var first = grooving
+    first.grooveNod = 0.8; first.grooveTilt = -0.6
+    let nodDirect = frame { CatRenderer.draw(in: $0, pose: first, spec: spec, headroom: headroom) }
+    let nodFirst = frame { CatRenderer.draw(in: $0, pose: first, spec: spec, headroom: headroom, layers: groovy) }
+    check(groovy.direct.head == 1 && zip(nodDirect, nodFirst).allSatisfy { abs(Int($0) - Int($1)) <= 6 },
+          "cache: a nodding head drawn directly nods as it does without the cache")
     _ = frame { CatRenderer.draw(in: $0, pose: grooving, spec: spec, headroom: headroom, layers: groovy) }
     let before = groovy.renders
     var worst = 0, over = 0, channels = 0

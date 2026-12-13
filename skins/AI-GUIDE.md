@@ -12,8 +12,9 @@ screenshot of the preview, compare it with the photo and adjust.
 
 ## How a skin works
 
-The cat's shape, motion and face (eyes, whiskers, mouth) are fixed. A skin chooses one of two bodies, gives colours
-to the parts, and paints **marks**: filled vector shapes, written as SVG path data, that ride on a part of the body.
+The cat's shape, motion, whiskers and mouth are fixed. Its eyes are built in too, coloured by the palette, but a skin
+may draw its own (Eyes, below). A skin chooses one of two bodies, gives colours to the parts, and paints **marks**:
+filled vector shapes, written as SVG path data, that ride on a part of the body.
 Marks are clipped to their part, so a shape may overflow the part's edge; only the inside shows. Marks are painted
 in the order listed, later ones on top.
 
@@ -35,6 +36,7 @@ anything you are not changing on purpose: they were tuned by hand.
 | `palette` | yes | Colours, below |
 | `marks` | no | Up to 200 marks, below |
 | `accessories` | no | Up to 200 things the cat wears, below. Apps before 0.6 ignore them |
+| `eyeLayers` | no | Up to 32 shapes that draw the eyes, below. Apps before 0.7 ignore them and draw the built-in eyes |
 | `outfit` | no | Written by the Skins page on meltycat.app to remember what it dressed the cat in. Apps ignore it |
 | `tailBands` | no | Shorthair only: stripes across the tail, below |
 | `faceOutlineWidth` | no | Longhair face edge width, 0.5 to 2, default 1 |
@@ -141,17 +143,26 @@ rounded tip.
 | `side` | no | `ear` space without mirror: `"left"` or `"right"` (default) |
 | `braced` | no | Same commands as `path` with the points moved to where they sit when the cat raises its chest to hunt |
 | `asleep` | no | Same commands as `path` with the points moved to where they sit when the sleeping head rests on the ledge |
+| `fadeTo` | no | A second colour: the fill fades from `color` at the shape's top to this at its bottom |
+| `stroke` | no | An outline colour: a line along the shape's edge, drawn over its fill |
+| `strokeWidth` | no | The outline's width, 0.1 to 6, default 1 |
 
 `braced` matters for body, ruff and paw marks near the chest and shoulders: when the cat hunts it lifts its upper
 body. For a body point (x, y) the raised position is (x, y − 23 × clamp((129 − x) / 59) × clamp((79 − y) / 40)),
 where clamp limits a value to 0…1. Marks entirely right of x = 129 or below y = 79 need no `braced`. `asleep` is
 rarely needed; the templates use it only where a white patch touches the lower left cheek.
 
+**Fades and outlines.** `fadeTo` fades from top to bottom across the shape's bounding box as drawn, in the pose of the
+moment, so a fade stays upright as the head turns. Either colour may be see-through: `"#FFFFFF"` to `"#FFFFFF00"` melts
+a white patch into the coat. An outline is in canvas units (the head is about 64 wide) with round corners; 0.5 to 1
+suits most shapes. A mark is still clipped to its part, so where it reaches the part's edge its outline is cut off
+there. Apps before 0.7 draw a fade in `color` alone and leave the outline out, so pick a `color` that works alone.
+
 ## Accessories
 
 Accessories are things the cat wears: a hat, a bow, glasses, a scarf, a cape, a bell on the tail. They are written
-like marks, with the same `part`, `space`, `color`, `path`, `mirror`, `side`, `braced` and `asleep`, but they are
-**not clipped** to the cat, so a hat can rise above the head and a cape can hang past the body.
+like marks, with the same `part`, `space`, `color`, `path`, `mirror`, `side`, `braced`, `asleep`, `fadeTo`, `stroke`
+and `strokeWidth`, but they are **not clipped** to the cat, so a hat can rise above the head and a cape can hang past the body.
 
 ```json
 {"part": "head", "space": "head", "color": "#D63A3A", "layer": "front",
@@ -194,6 +205,44 @@ The Skins page on meltycat.app dresses cats from its accessories and writes the 
 `outfit` key to each accessory it made, and an `outfit` list to the skin, so it can undress the cat later; apps
 ignore both.
 
+## Eyes
+
+`eyeLayers` draws the eyes instead of, or on top of, the built-in ones. Each layer is a shape in **eye units**: the
+origin is the centre of the eye, x runs toward the outer corner (away from the nose), y runs down, and the built-in
+eye is an ellipse of radius 9.7 across and 9.1 down. You draw one eye; the other is the same shape mirrored.
+
+```json
+{"color": "#2A2238", "over": true,
+ "path": "M -9.6 -3.2 Q -6 -10.6 2 -10.4 Q 8.6 -10 11.8 -6.4 L 10.4 -4.4 Q 7.6 -8.6 1.6 -8.8 Q -5.6 -8.8 -8.6 -2.6 Z"}
+```
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `color` | yes | Fill colour |
+| `path` | yes | SVG path data in eye units, as for marks |
+| `fadeTo`, `stroke`, `strokeWidth` | no | As for marks |
+| `followPupil` | no | `true`: the shape moves with the pupil as the cat looks around. For a pupil, its glint, a star in the eye |
+| `closed` | no | `true`: drawn while the eye is shut instead of while it is open, below |
+| `over` | no | `true`: drawn on the cat's own eye instead of replacing it, below |
+| `braced` | no | Same commands as `path`, as the eye looks while the cat hunts (wide, the pupil large) |
+| `asleep` | no | Same commands as `path`, as the eye looks as the cat falls asleep |
+
+**Open eye.** The layers without `closed` draw the open eye, in the order listed. If any of them lacks `over`, the
+built-in iris, pupil and glint are not drawn at all, so draw the whole eye: the white or iris, the pupil
+(`followPupil`), a glint. Open layers are not clipped to the eye. They squash with it as the cat blinks or squints, x
+by the eye's width and y by its height.
+
+**Shut eye.** The layers with `closed` draw the shut eye along the lid: x is stretched to the lid's width, and the
+middle sags with the lid's curve, so draw the line as if flat, about `M -9.6 -0.4 Q 0 1.6 9.6 -0.6 L 9.6 0.8 Q 0 3 -9.6
+0.8 Z`. If any closed layer lacks `over`, the built-in lid line is not drawn. Open and shut fall back to the built-in eye
+on their own: a skin with open layers only still closes its eyes with the built-in line.
+
+**Over.** A layer with `over` sits on top: lashes along the top of the iris (y about −9 at x 0, reaching past x 10 at
+the outer corner), a star with `followPupil`, lashes that hang below the shut lid with `closed`. The cat keeps its
+own eye colours under them. With layers that lack `over`, list the over layers after them, so they sit on the drawn eye.
+
+Apps before 0.7 ignore `eyeLayers`, so still give `iris`, `pupil` and `eyelid` colours that suit the eyes you drew.
+
 ## Recipes
 
 - **Solid colour** (black, grey, cream): `coat`, `iris`, no marks. Black cats look best without `outline`.
@@ -211,6 +260,10 @@ ignore both.
 - **A scarf or a collar**: `head` accessories in `head` space at the chin (y about 20 to 40), `front`; part of it
   can go `back` to wrap behind the chin.
 - **A cape or wings**: `body` accessories, `front` for a cape over the back, `back` for wings behind it.
+- **Lashes or a sparkle**: `eyeLayers` with `over`, so the cat keeps its own eyes; add a `closed` one for lashes
+  on the shut eye.
+- **Drawn eyes** (a character, an anime look): `eyeLayers` without `over`: the iris as a large ellipse, perhaps with
+  `fadeTo`, the pupil and a glint with `followPupil`, and a `closed` layer for the shut eye.
 
 ## Complete minimal example
 
@@ -242,3 +295,5 @@ ignore both.
 5. Parts and spaces match the table; longhair-only parts are not used on a shorthair body, and `tailBands` only
    appear on shorthair.
 6. Accessories use only `head`, `body` or `tail`; `dome` appears only on `head` accessories in `head` space.
+7. At most 32 `eyeLayers`, in eye units; `followPupil`, `closed` and `over` are `true` or `false`.
+8. If open eye layers lack `over`, they draw the whole eye, pupil included.
