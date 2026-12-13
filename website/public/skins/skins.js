@@ -8,7 +8,14 @@ const LANG = document.documentElement.lang === 'zh-CN' ? 'zh-CN' : 'en';
 const name = v => typeof v === 'string' ? v : v[LANG] || v.en || v['zh-CN'];
 const T = {
   en: {
-    slots: {head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', tail: 'Tail'},
+    slots: {head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', tail: 'Tail', eyes: 'Eyes'},
+    lines: 'Outline', on: 'On', off: 'Off',
+    eyesHint: 'Eyes stay where the eyes are. Try Asleep and Hunting above to see them shut and on the hunt.',
+    overHint: "These sit on the cat's own eyes and keep its eye colour. Several can be worn, with a full pair too.",
+    lineColor: 'Outline colour', fadeStart: 'Top colour', fadeEnd: 'Bottom colour',
+    ownEyes: 'This cat draws its own eyes, so their colours are not here.',
+    wornEyes: n => `Wearing ${n}: change their colours there.`,
+    styleNeeds: 'Outlines, fades and drawn eyes need MeltyCat 0.7 or later; older versions draw them flat, with plain eyes.',
     all: 'All', short: 'Shorthair', long: 'Longhair',
     earShape: 'Ear shape', ears: {plain: 'Upright', folded: 'Folded', tufted: 'Tufted'},
     huntTail: 'Tail when hunting', huntTails: {sharp: 'Sharp', gentle: 'Gentle'}, huntTailHint: 'Press Preview to see it move.',
@@ -50,7 +57,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     cat: 'Cat', myCat: 'My cat', wearing: list => 'Wearing: ' + list.join(', '),
     colors: {coat: 'Coat', face: 'Face', ear: 'Ears', tail: 'Tail', ruff: 'Ruff', iris: 'Eyes', pupil: 'Pupils', eyelid: 'Sleepy eyes', outline: 'Outline', faceOutline: 'Face outline', ruffEdge: 'Ruff outline', whisker: 'Whiskers', mouth: 'Mouth (chattering)'},
     parts: {head: 'Face', ear: 'Ears', body: 'Body', farPaw: 'Right front paw', nearPaw: 'Left front paw', paws: 'Paws', ruff: 'Ruff', tail: 'Tail'},
-    roles: {main: 'Colour', band: 'Band', trim: 'Trim', metal: 'Metal', gem: 'Gem', stripe: 'Stripe', petal: 'Petals', center: 'Centre', frame: 'Frame', lens: 'Lenses', bell: 'Bell', lining: 'Lining', edge: 'Edge'},
+    roles: {iris: 'Iris', deep: 'Dark', light: 'Light', lash: 'Lashes', line: 'Outline', main: 'Colour', band: 'Band', trim: 'Trim', metal: 'Metal', gem: 'Gem', stripe: 'Stripe', petal: 'Petals', center: 'Centre', frame: 'Frame', lens: 'Lenses', bell: 'Bell', lining: 'Lining', edge: 'Edge', leaf: 'Leaves', coal: 'Coal', ring: 'Ring'},
     fur: 'Fur', moreColors: 'More colours', marks: n => `Markings (${n})`, mark: n => `Marking ${n}`, bands: 'Tail stripes', show: 'Show', hide: 'Hide',
     hatShape: 'Hat shape', rounded: 'Rounded', flat: 'Flat', chinFront: 'In front of the chin', chinBehind: 'Behind the chin',
     along: 'Along the tail', size: 'Size', across: 'Left–right', updown: 'Up–down', tilt: 'Tilt',
@@ -78,7 +85,14 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     looks: [['left', 'Look left'], ['front', 'Face front'], ['right', 'Look right']],
   },
   'zh-CN': {
-    slots: {head: '头顶', face: '脸部', neck: '脖子', back: '背上', tail: '尾巴'},
+    slots: {head: '头顶', face: '脸部', neck: '脖子', back: '背上', tail: '尾巴', eyes: '眼睛'},
+    lines: '描边', on: '开', off: '关',
+    eyesHint: '眼睛固定在眼睛的位置。点上面的「睡着」「捕猎」，看闭眼和捕猎时的样子。',
+    overHint: '叠在猫原来的眼睛上，眼睛颜色还是猫自己的；可以叠好几件，也能和一整副眼睛一起戴。',
+    lineColor: '描边颜色', fadeStart: '上端颜色', fadeEnd: '下端颜色',
+    ownEyes: '这只猫的眼睛是自己画的，所以这里没有眼睛颜色。',
+    wornEyes: n => `现在戴着「${n}」，眼睛颜色在它那里改。`,
+    styleNeeds: '描边、渐变和自己画的眼睛要 MeltyCat 0.7 及以后才看得到；旧版本会画成单色、默认眼睛。',
     all: '全部', short: '短毛', long: '长毛',
     earShape: '耳形', ears: {plain: '立耳', folded: '折耳', tufted: '簇毛耳'},
     huntTail: '捕猎时的尾巴', huntTails: {sharp: '利落', gentle: '悠闲'}, huntTailHint: '点「预览」看效果。',
@@ -120,7 +134,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     cat: '猫', myCat: '我的猫', wearing: list => '戴着：' + list.join('、'),
     colors: {coat: '毛色', face: '脸', ear: '耳朵', tail: '尾巴', ruff: '围脖', iris: '眼睛', pupil: '瞳孔', eyelid: '睡眼', outline: '轮廓线', faceOutline: '脸的轮廓线', ruffEdge: '围脖轮廓线', whisker: '胡须', mouth: '嘴里（咔咔咔时）'},
     parts: {head: '脸上', ear: '耳朵', body: '身上', farPaw: '右前爪', nearPaw: '左前爪', paws: '爪子', ruff: '围脖', tail: '尾巴'},
-    roles: {main: '颜色', band: '带子', trim: '镶边', metal: '金属', gem: '宝石', stripe: '条纹', petal: '花瓣', center: '花心', frame: '镜框', lens: '镜片', bell: '铃铛', lining: '内衬', edge: '边'},
+    roles: {iris: '虹膜', deep: '深色', light: '亮色', lash: '睫毛', line: '描边', main: '颜色', band: '带子', trim: '镶边', metal: '金属', gem: '宝石', stripe: '条纹', petal: '花瓣', center: '花心', frame: '镜框', lens: '镜片', bell: '铃铛', lining: '内衬', edge: '边', leaf: '叶子', coal: '煤球', ring: '环'},
     fur: '毛', moreColors: '更多颜色', marks: n => `花纹（${n}）`, mark: n => `花纹 ${n}`, bands: '尾巴条纹', show: '显示', hide: '隐藏',
     hatShape: '帽子的样子', rounded: '立体', flat: '平面', chinFront: '露在下巴前', chinBehind: '藏在下巴后',
     along: '在尾巴上', size: '大小', across: '左右', updown: '上下', tilt: '歪一点',
@@ -205,8 +219,17 @@ const ABOUT = {
   wings: [z("Can't fly. Gets onto the shelf a bit faster.", '飞不起来，但跳上柜子快了一点。'), 'cute'],
   'tail-ribbon': [z('The tail deserves something nice too.', '尾巴也要好看。'), 'cute'],
   'tail-bell': [z('Gives it away at the treat drawer.', '偷吃的时候会暴露。'), 'daily'],
+  'top-hat': [z('Outlined, so it shows even on a black cat.', '有描边，黑猫戴也看得清。'), 'winter'],
+  'snowman-scarf': [z("Chunky knit, in the hat's red and the holly's green.", '粗毛线织的，礼帽的红配冬青的绿。'), 'winter'],
+  'carrot-nose': [z('Every snowman needs one. It turns as the cat looks around.', '雪人必备。猫转头时，它是立体的。'), 'winter'],
+  'coal-eyes': [z("Two lumps of coal, like a snowman's.", '跟雪人一样，两颗煤球。'), 'winter'],
+  'sleepy-eyes': [z('Awake. Technically.', '醒着的，理论上。'), 'daily'],
+  'long-lashes': [z('On any eyes, in any colour.', '戴在哪双眼睛上都行，眼睛颜色不变。'), 'cute'],
+  'sparkle-eyes': [z('A little star in each eye.', '眼睛里各藏一颗小星星。'), 'cute'],
 };
-const BUILT = Wardrobe.ITEMS.map(i => ({...i, author: 'MeltyCat', date: '2026-12-07',
+// New in 0.7, dated so they show first.
+const ITEMS_0_7 = ['top-hat', 'carrot-nose', 'coal-eyes', 'snowman-scarf', 'sleepy-eyes', 'long-lashes', 'sparkle-eyes'];
+const BUILT = Wardrobe.ITEMS.map(i => ({...i, author: 'MeltyCat', date: ITEMS_0_7.includes(i.id) ? '2026-12-12' : '2026-12-07',
   ...(ABOUT[i.id] ? {line: ABOUT[i.id][0], tags: [TAG[ABOUT[i.id][1]]]} : {})}));
 let LIB = [...BUILT];
 const find = id => LIB.find(i => i.id === id) || null;
@@ -222,6 +245,19 @@ function aboutOf(n) {
   return {name: name(i.name), author: '', line: i.line ? name(i.line) : '', tags: (i.tags || []).map(name).join(', '), ...(w.about || {})};
 }
 const dressed = outfit => Wardrobe.dress(outfit, find);
+const dressedEyes = outfit => Wardrobe.eyes(outfit, find);
+// A skin with an outfit on: its own accessories plus what's worn, and a pair of eyes if one is worn, else its own.
+function wornOn(raw, outfit) {
+  const out = {...raw, accessories: [...ownOnly(raw.accessories), ...dressed(outfit)]}, eyes = dressedEyes(outfit);
+  out.eyeLayers = eyes.length ? eyes : ownOnly(raw.eyeLayers);
+  for (const key of ['accessories', 'eyeLayers']) if (!out[key].length) delete out[key];
+  return out;
+}
+// Takes what an outfit put on off a skin, leaving what is the cat's own.
+function bareOf(raw) {
+  for (const key of ['accessories', 'eyeLayers']) { raw[key] = ownOnly(raw[key]); if (!raw[key].length) delete raw[key]; }
+  return raw;
+}
 // Reads a skin's outfit and takes off what it put on. A worn thing the wardrobe no longer has stays on the cat as its own.
 function undress(raw) {
   const o = raw.outfit, outfit = [], kept = new Set();
@@ -231,8 +267,10 @@ function undress(raw) {
     const clean = Wardrobe.cleanOutfit([w], find)[0];
     if (clean && outfit.length < MAX && !outfit.some(x => x.item === clean.item)) { outfit.push(clean); kept.add(String(key)); }
   }
-  raw.accessories = (raw.accessories || []).flatMap(a => !a || !isWorn(a) ? [a] : kept.has(String(a.outfit)) ? [] : [(({outfit, ...rest}) => rest)(a)]);
-  if (!raw.accessories.length) delete raw.accessories;
+  for (const key of ['accessories', 'eyeLayers']) {
+    raw[key] = (raw[key] || []).flatMap(a => !a || !isWorn(a) ? [a] : kept.has(String(a.outfit)) ? [] : [(({outfit, ...rest}) => rest)(a)]);
+    if (!raw[key].length) delete raw[key];
+  }
   return outfit;
 }
 const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
@@ -309,8 +347,8 @@ function output(forFile = true, st = state) {
   raw.marks = (raw.marks || []).filter((m, i) => !st.hidden.includes(i) && (raw.body === 'longhair' || !LONG_ONLY.includes(m.part)));
   if (raw.body === 'longhair' || st.hidden.includes('bands')) delete raw.tailBands;
   if (raw.body === 'longhair' && raw.ears === 'folded') delete raw.ears;
-  raw.accessories = [...ownOnly(raw.accessories), ...dressed(st.outfit)];
-  if (!raw.accessories.length) delete raw.accessories;
+  const worn = wornOn(raw, st.outfit);
+  for (const key of ['accessories', 'eyeLayers']) { if (worn[key]) raw[key] = worn[key]; else delete raw[key]; }
   if (st.outfit.length) raw.outfit = st.outfit.map(({about, ...w}) => w); else delete raw.outfit;
   if (forFile) raw.author = raw.author || T.anon;
   return raw;
@@ -356,8 +394,12 @@ function rebuild() {
   if (editing) snapTimer = setTimeout(checkpoint, 400);
   try { spec = MeltyCat.parseSkin(JSON.stringify(output(false))); specError = null; } catch (e) { specError = e.message; }
   drawn = '';
-  $('takeNote').textContent = specError ? T.cantSave + specError : !standIn() && spec?.ears === 'folded' ? T.foldedNeeds : '';
-  $('takeNote').classList.toggle('bad', !!specError);
+  const fancy = spec && (spec.eyeLayers.length || [...spec.marks, ...spec.accessories.map(a => a.mark)].some(m => m.fadeTo || m.stroke));
+  const note = specError ? T.cantSave + specError : [spec?.ears === 'folded' && T.foldedNeeds, fancy && T.styleNeeds].filter(Boolean).join(' ');
+  // Under the take-home buttons while browsing, and in the bar at the bottom while editing.
+  $('takeNote').textContent = standIn() ? '' : note;
+  $('editNote').textContent = note;
+  for (const id of ['takeNote', 'editNote']) $(id).classList.toggle('bad', !!specError);
   $('download').disabled = $('copy').disabled = !!specError;
 }
 // The stage's window shows what's chosen: the cat's name, line, maker and tags, or, on the accessories, the accessory's.
@@ -383,17 +425,14 @@ async function rawOf(cat) {
     const outfit = undress(raw);
     if (outfit.length) cat.outfit = outfit;
     if (cat.name) raw.name = cat.name;
-    if (cat.outfit) raw.accessories = [...ownOnly(raw.accessories), ...dressed(cat.outfit)];
-    raws[cat.id] = raw;
+    raws[cat.id] = cat.outfit ? wornOn(raw, cat.outfit) : raw;
   }
   return JSON.parse(JSON.stringify(raws[cat.id]));
 }
 
 // Choosing a cat takes it as its card shows it: with its outfit, or with nothing on.
 async function cardState(cat) {
-  const raw = await rawOf(cat);
-  raw.accessories = ownOnly(raw.accessories);
-  if (!raw.accessories.length) delete raw.accessories;
+  const raw = bareOf(await rawOf(cat));
   return {cat: cat.id, raw, hidden: [], outfit: Wardrobe.cleanOutfit(cat.outfit, find), desc: cat.desc || '', tags: (cat.tags || []).join(', ')};
 }
 async function chooseCat(cat) {
@@ -440,8 +479,7 @@ function openText(text, fresh = false) {
   let raw;
   try { MeltyCat.parseSkin(text); raw = JSON.parse(text); } catch (e) { toast(T.notSkin + e.message); return false; }
   const outfit = Wardrobe.cleanOutfit(undress(raw), find);
-  raw.accessories = ownOnly(raw.accessories);
-  if (!raw.accessories.length) delete raw.accessories;
+  bareOf(raw);
   state = {cat: null, raw, hidden: [], outfit, desc: '', tags: ''};
   startEdit('cat', fresh);
   refresh();
@@ -522,7 +560,7 @@ const reach = {};
 function itemReach(item) {
   if (reach[item.id] !== undefined) return reach[item.id];
   bare = bare || paint(GHOST, 1, O0, O0, W0, H0).getContext('2d').getImageData(0, 0, W0, H0).data;
-  const a = bare, b = paint({...GHOST, accessories: dressed([{item: item.id}])}, 1, O0, O0, W0, H0).getContext('2d').getImageData(0, 0, W0, H0).data;
+  const a = bare, b = paint(wornOn(GHOST, [{item: item.id}]), 1, O0, O0, W0, H0).getContext('2d').getImageData(0, 0, W0, H0).data;
   return reach[item.id] = bounds(a, W0, H0, n => Math.abs(a[n] - b[n]) + Math.abs(a[n + 1] - b[n + 1]) + Math.abs(a[n + 2] - b[n + 2]) + Math.abs(a[n + 3] - b[n + 3]) > 40);
 }
 const slotFrames = {};
@@ -537,11 +575,12 @@ function itemPic(item) {
   let url = '';
   try {
     const {size, cx, cy} = slotFrame(item.slot), px = 200, u = px / size, ox = -(cx - size / 2) * u, oy = -(cy - size / 2) * u;
-    const worn = dressed([{item: item.id}]);
-    const pic = paint({...GHOST, accessories: worn}, u, ox, oy, px, px);
+    const on = wornOn(GHOST, [{item: item.id}]), black = list => list?.map(a => ({...a, color: '#000000'}));
+    // Things worn over the eyes need eyes to sit on: faint ones, as on the stage.
+    const pic = paint(item.over ? {...on, palette: {...on.palette, iris: '#D6CABB', pupil: '#1D1B2E'}} : on, u, ox, oy, px, px);
     const g = pic.getContext('2d'), out = g.getImageData(0, 0, px, px), d = out.data;
     // The item alone, solid, on a clear cat: wherever it isn't, the picture is the stand-in, kept at 45% like glass.
-    const m = paint({...GHOST, palette: CLEAR_PALETTE, accessories: worn.map(a => ({...a, color: '#000000'}))}, u, ox, oy, px, px).getContext('2d').getImageData(0, 0, px, px).data;
+    const m = paint({...on, palette: CLEAR_PALETTE, accessories: black(on.accessories), eyeLayers: black(on.eyeLayers)}, u, ox, oy, px, px).getContext('2d').getImageData(0, 0, px, px).data;
     for (let n = 0; n < d.length; n += 4) d[n + 3] = Math.round(d[n + 3] * (.45 + .55 * m[n + 3] / 255));
     g.putImageData(out, 0, 0);
     url = pic.toDataURL();
@@ -646,6 +685,9 @@ $('pickMake').addEventListener('click', () => { $('pick').close(); openGuide('ma
 // Wears an item over whatever the cat has on, if there's room: eight things, and the skin's 200 accessory shapes.
 // Returns why not, or nothing once it's on.
 function wear(item) {
+  // One full pair at a time: a new one takes the place of the old. Things worn over the eyes stack.
+  const old = item.slot === 'eyes' && !item.over ? state.outfit.findIndex(w => itemOf(w)?.slot === 'eyes' && !itemOf(w).over) : -1;
+  if (old >= 0) takeOff(old);
   if (state.outfit.length >= MAX) return T.full(MAX);
   const next = [...state.outfit, {item: item.id}];
   if (ownOnly(state.raw.accessories).length + dressed(next).length > 200) return T.noRoom;
@@ -706,6 +748,11 @@ function slider(label, key, value, min, max, step, unit, slot) {
   return `<label class="slider"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-s="${slot}" data-k="${key}"><output>${show(value)}</output></label>`;
 }
 const COLORS = T.colors, PARTS = T.parts, ROLE = T.roles;
+// The colour an item's first outline is drawn in, from its worn colours.
+function lineColorOf(item, colors) {
+  const line = item.shapes.find(sh => sh.line).line;
+  return Array.isArray(line) ? Wardrobe.tone(colors[line[0]], line[1]) : colors[line];
+}
 function currentColor(key) {
   const p = state.raw.palette || {};
   if (p[key]) return hex7(p[key]);
@@ -729,8 +776,13 @@ function renderTune() {
     const huntTail = state.raw.huntTail === 'gentle' ? 'gentle' : 'sharp';
     const ears = earOptions.includes(state.raw.ears) ? state.raw.ears : 'plain';
     // A shorthair's ears are part of its head, drawn in the coat colour; only a longhair has ear and face colours.
-    const main = long ? ['coat', 'face', 'ear', 'tail', 'iris'] : ['coat', 'tail', 'iris'];
-    const more = long ? ['ruff', 'pupil', 'eyelid', 'outline', 'faceOutline', 'ruffEdge', 'whisker', 'mouth'] : ['pupil', 'eyelid', 'outline', 'whisker', 'mouth'];
+    // Drawn eyes have their own colours, so the eye colours go; the closed lid's colour stays if only the open eye is drawn.
+    const wornEyes = state.outfit.find(w => itemOf(w)?.slot === 'eyes' && !itemOf(w).over);
+    const drawnEyes = (wornEyes ? dressedEyes(state.outfit) : ownOnly(state.raw.eyeLayers)).filter(l => !l.over);
+    const noEye = [...(drawnEyes.some(l => !l.closed) ? ['iris', 'pupil'] : []), ...(drawnEyes.some(l => l.closed) ? ['eyelid'] : [])];
+    const main = (long ? ['coat', 'face', 'ear', 'tail', 'iris'] : ['coat', 'tail', 'iris']).filter(k => !noEye.includes(k));
+    const more = (long ? ['ruff', 'pupil', 'eyelid', 'outline', 'faceOutline', 'ruffEdge', 'whisker', 'mouth'] : ['pupil', 'eyelid', 'outline', 'whisker', 'mouth']).filter(k => !noEye.includes(k));
+    const eyeNote = !drawnEyes.length ? '' : wornEyes ? T.wornEyes(aboutOf(state.outfit.indexOf(wornEyes)).name) : T.ownEyes;
     // Listed head to tail and numbered within each part; the file keeps its own order, which sets what lies on top.
     const where = m => m.space === 'ear' ? 'ear' : m.part;
     const marks = (state.raw.marks || []).map((m, i) => [m, i]).filter(([m]) => fits(m))
@@ -738,9 +790,12 @@ function renderTune() {
     const nth = marks.map(([m], k) => marks.slice(0, k + 1).filter(([n]) => where(n) === where(m)).length);
     // Shorthair tail stripes are kept apart from the marks; they share one colour here, as every built-in cat has.
     const bands = !long && state.raw.tailBands?.length ? state.raw.tailBands : null;
-    const markRow = (swatchAttrs, color, label, key) => {
+    const markRow = (swatchAttrs, color, label, key, fadeTo) => {
       const off = state.hidden.includes(key);
-      return `<div class="mark${off ? ' off' : ''}">${swatch('', color, swatchAttrs)}<span>${esc(label)}</span><button type="button" class="icon" data-t="${key}" aria-label="${off ? T.show : T.hide}: ${esc(label)}">${off
+      // A fade has a swatch for each end.
+      const swatches = fadeTo ? swatch('', color, `${swatchAttrs} title="${esc(T.fadeStart)}"`) + swatch('', fadeTo, `${swatchAttrs} data-end title="${esc(T.fadeEnd)}"`)
+        : swatch('', color, swatchAttrs);
+      return `<div class="mark${off ? ' off' : ''}">${swatches}<span>${esc(label)}</span><button type="button" class="icon" data-t="${key}" aria-label="${off ? T.show : T.hide}: ${esc(label)}">${off
           ? '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-2.7 3.2M6.4 7.6C4.2 9.1 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 3.3-.7"/></svg>'
           : '<svg viewBox="0 0 24 24"><path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></svg>'}</button></div>`;
     };
@@ -753,10 +808,10 @@ function renderTune() {
       <div class="sec"><div class="seg" id="body" role="group" aria-label="${T.fur}"><button type="button" data-b="shorthair" aria-pressed="${!long}">${T.short}</button><button type="button" data-b="longhair" aria-pressed="${long}">${T.long}</button></div></div>
       <div class="sec"><div class="seg" role="group" aria-label="${T.earShape}">${earOptions.map(value =>
         `<button type="button" data-ears="${value}" aria-pressed="${value === ears}">${T.ears[value]}</button>`).join('')}</div></div>
-      <div class="sec"><div class="swatches">${main.map(k => swatch(COLORS[k], currentColor(k), `data-k="${k}"`)).join('')}</div></div>
+      <div class="sec"><div class="swatches">${main.map(k => swatch(COLORS[k], currentColor(k), `data-k="${k}"`)).join('')}</div>${eyeNote ? `<p class="hint2">${esc(eyeNote)}</p>` : ''}</div>
       <details class="sec" data-d="colors"><summary>${T.moreColors}</summary><div class="swatches">${more.map(k => swatch(COLORS[k], currentColor(k), `data-k="${k}"`)).join('')}</div></details>
       <details class="sec" data-d="marks"${marks.length || bands ? '' : ' hidden'}><summary>${T.marks(marks.length + (bands ? 1 : 0))}</summary><div class="marks">${
-        marks.map(([m, i], k) => markRow(`data-m="${i}" aria-label="${T.mark(i + 1)}"`, m.color, `${PARTS[where(m)] || m.part} · ${nth[k]}`, i)).join('')}${
+        marks.map(([m, i], k) => markRow(`data-m="${i}" aria-label="${T.mark(i + 1)}"`, m.color, `${PARTS[where(m)] || m.part} · ${nth[k]}`, i, m.fadeTo)).join('')}${
         bands ? markRow(`data-bands aria-label="${esc(T.bands)}"`, bands[0].color, T.bands, 'bands') : ''}</div></details>
       <div class="sec tailrow"><span>${T.huntTail}</span><div class="seg" role="group" aria-label="${T.huntTail}">${['sharp', 'gentle'].map(value =>
         `<button type="button" data-hunttail="${value}" aria-pressed="${value === huntTail}">${T.huntTails[value]}</button>`).join('')}</div><p class="hint2">${T.huntTailHint}</p></div>
@@ -775,10 +830,12 @@ function renderTune() {
     ${slot === 'head' ? `<div class="seg" role="group" aria-label="${T.hatShape}"><button type="button" data-s="${key}" data-flat="" aria-pressed="${!tune.flat}">${T.rounded}</button><button type="button" data-s="${key}" data-flat="1" aria-pressed="${!!tune.flat}">${T.flat}</button></div>` : ''}
     ${slot === 'neck' ? `<div class="seg" role="group"><button type="button" data-s="${key}" data-tk="" aria-pressed="${!tune.tucked}">${T.chinFront}</button><button type="button" data-s="${key}" data-tk="1" aria-pressed="${!!tune.tucked}">${T.chinBehind}</button></div>` : ''}
     ${slot === 'tail' ? slider(T.along, 'at', tune.at ?? item.at, 6, 22, 1, '', key) : ''}
-    ${slider(T.size, 'size', tune.size ?? 1, ...RANGES.size, .01, '%', key)}
+    ${item.shapes.some(sh => sh.line) ? `<div class="sec tailrow"><span>${T.lines}</span><div class="seg" role="group" aria-label="${T.lines}"><button type="button" data-s="${key}" data-ln="" aria-pressed="${tune.lines !== false}">${T.on}</button><button type="button" data-s="${key}" data-ln="0" aria-pressed="${tune.lines === false}">${T.off}</button></div>${
+      tune.lines !== false ? `<div class="swatches">${swatch(T.lineColor, tune.lineColor || lineColorOf(item, colors), `data-s="${key}" data-line`)}</div>` : ''}</div>` : ''}
+    ${slot === 'eyes' ? `<p class="hint2">${item.over ? T.overHint : T.eyesHint}</p>` : `${slider(T.size, 'size', tune.size ?? 1, ...RANGES.size, .01, '%', key)}
     ${slot !== 'tail' ? slider(T.across, 'dx', tune.dx ?? 0, ...RANGES.dx, .5, '', key) + slider(T.updown, 'dy', tune.dy ?? 0, ...RANGES.dy, .5, '', key) : ''}
     ${item.tilt ? slider(T.tilt, 'tilt', tune.tilt ?? 0, ...RANGES.tilt, 1, '°', key) : ''}
-    <p class="hint2">${T.dragHint}</p>
+    <p class="hint2">${T.dragHint}</p>`}
     <div class="acts"><button type="button" class="pill ghost" data-copyitem="${key}">${T.copyItem}</button><button type="button" class="pill ghost" data-saveitem="${key}">${T.saveItem}</button><button type="button" class="pill ghost" data-off="${key}">${T.takeOff}</button></div>`;
 }
 $('tunebox').addEventListener('focusin', e => {
@@ -809,6 +866,8 @@ $('tunebox').addEventListener('click', e => {
   if (eye) { const i = eye.dataset.t === 'bands' ? 'bands' : +eye.dataset.t; state.hidden = state.hidden.includes(i) ? state.hidden.filter(x => x !== i) : [...state.hidden, i]; refresh(); return; }
   const flat = t.closest('[data-flat]'), hat = flat && tuneOf(+flat.dataset.s);
   if (hat) { if (flat.dataset.flat) hat.flat = true; else delete hat.flat; refresh(); return; }
+  const ln = t.closest('[data-ln]'), lined = ln && tuneOf(+ln.dataset.s);
+  if (lined) { if (ln.dataset.ln) lined.lines = false; else delete lined.lines; refresh(); return; }
   const tk = t.closest('[data-tk]'), neck = tk && tuneOf(+tk.dataset.s);
   if (neck) { if (tk.dataset.tk) neck.tucked = true; else delete neck.tucked; refresh(); return; }
   const off = t.closest('[data-off]');
@@ -859,12 +918,15 @@ $('tunebox').addEventListener('input', e => {
     for (const b of state.raw.tailBands) b.color = t.value.toUpperCase() + (b.color.length === 9 ? b.color.slice(7) : '');
     t.previousElementSibling.style.background = t.value;
   } else if (t.dataset.m !== undefined) {
-    const m = state.raw.marks[+t.dataset.m], alpha = m.color.length === 9 ? m.color.slice(7) : '';
-    m.color = t.value.toUpperCase() + alpha;
+    const m = state.raw.marks[+t.dataset.m], key = t.dataset.end !== undefined ? 'fadeTo' : 'color';
+    m[key] = t.value.toUpperCase() + (m[key].length === 9 ? m[key].slice(7) : '');
     t.previousElementSibling.style.background = t.value;
   } else if (t.dataset.s && tuneOf(+t.dataset.s)) {
     const slot = +t.dataset.s, tune = tuneOf(slot);
-    if (t.dataset.r) {
+    if (t.dataset.line !== undefined) {
+      tune.lineColor = t.value.toUpperCase();
+      t.previousElementSibling.style.background = t.value;
+    } else if (t.dataset.r) {
       const role = t.dataset.r, item = itemOf(state.outfit[slot]);
       const alpha = (item.roles[role] || '').length === 9 ? item.roles[role].slice(7) : '';
       tune.colors = {...tune.colors, [role]: t.value.toUpperCase() + alpha};
@@ -895,12 +957,12 @@ function standInSpecs() {
   const item = find(pick);
   if (item) {
     try {
-      const worn = dressed([{item: item.id}]);
+      const on = wornOn(GHOST, [{item: item.id}]);
       // On the stage the stand-in has eyes, faint like the rest of it, so it reads as awake, asleep or blinking.
-      ghost = {cat: MeltyCat.parseSkin(JSON.stringify({...GHOST, palette: {...GHOST.palette, iris: '#D6CABB', pupil: '#1D1B2E'}, accessories: worn})),
+      ghost = {cat: MeltyCat.parseSkin(JSON.stringify({...on, palette: {...GHOST.palette, iris: '#D6CABB', pupil: '#1D1B2E'}})),
         // The renderer draws a closed eye's line fully opaque in the lid and iris colours, so on the clear layer they
         // can't be clear: a grey like the faded pupils, with the iris itself still unseen.
-        item: MeltyCat.parseSkin(JSON.stringify({...GHOST, palette: {...CLEAR_PALETTE, eyelid: '#9A959A', iris: '#9A959A00'}, accessories: worn}))};
+        item: MeltyCat.parseSkin(JSON.stringify({...on, palette: {...CLEAR_PALETTE, eyelid: '#9A959A', iris: '#9A959A00'}}))};
     } catch (e) {}
   }
   drawn = '';
@@ -1206,14 +1268,25 @@ function render(p) {
 // Dragging a worn thing on the stage. Which one is under the pointer: the cat drawn again, unseen, in the same pose,
 // with everything but its accessories clear and each worn thing in a colour that names it.
 const CLEAR = '#00000000';
-function hitImage() {
+// Each worn thing in a colour of its own, its fade and outline too, so the flat picture says what is where.
+const keyed = a => {
+  const {fadeTo, ...out} = a;
+  out.color = '#' + (24 + 28 * a.outfit).toString(16).padStart(2, '0') + '00FF';
+  if (out.stroke) out.stroke = out.color;
+  return out;
+};
+// The worn things, worn eyes too, drawn flat on a clear cat. With `only`, just that one: where two meet, their
+// colours blend into what reads as a third.
+function hitImage(only) {
   const keys = state.outfit.map((_, n) => n);
   if (!keys.length || !lastPose) return null;
   try {
-    const raw = JSON.parse(JSON.stringify(state.raw));
+    const raw = JSON.parse(JSON.stringify(state.raw)), mine = a => only === undefined || a.outfit === only;
     raw.palette = Object.fromEntries(['coat', 'face', 'ear', 'tail', 'ruff', 'iris', 'pupil', 'eyelid', 'outline', 'whisker', 'mouth', 'crease', 'faceOutline', 'ruffEdge'].map(c => [c, CLEAR]));
     raw.marks = []; delete raw.tailBands; raw.eyeShine = 0;
-    raw.accessories = dressed(state.outfit).map(a => ({...a, color: '#' + (24 + 28 * a.outfit).toString(16).padStart(2, '0') + '00FF'}));
+    raw.accessories = dressed(state.outfit).filter(mine).map(keyed);
+    raw.eyeLayers = dressedEyes(state.outfit).filter(mine).map(keyed);
+    if (!raw.eyeLayers.length) delete raw.eyeLayers;
     const hit = document.createElement('canvas');
     hit.width = canvas.width; hit.height = canvas.height;
     const g = hit.getContext('2d', {willReadFrequently: true}), u = k * devicePixelRatio;
@@ -1232,7 +1305,7 @@ function hitKey(p) {
 }
 // The focused thing's box on the stage, in CSS pixels from the canvas's corner.
 function boxOf(key) {
-  const img = hitImage();
+  const img = hitImage(key);
   if (!img) return null;
   let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
   for (let y = 0; y < img.h; y += 2) for (let x = 0; x < img.w; x += 2) {
@@ -1268,10 +1341,12 @@ function updateBox() {
   const item = itemOf(state.outfit[key]);
   el.querySelector('.rot').hidden = !item.tilt;
   el.classList.toggle('tail', item.slot === 'tail');
+  // Eyes sit where the eyes are: their box only shows what is chosen.
+  el.classList.toggle('fixed', item.slot === 'eyes');
 }
 function startDrag(e, key, mode) {
   const w = tuneOf(key), item = itemOf(state.outfit[key]);
-  if (!w) return;
+  if (!w || item.slot === 'eyes') return;
   e.preventDefault(); e.stopPropagation();
   e.target.setPointerCapture(e.pointerId);
   const r = $('box').getBoundingClientRect();

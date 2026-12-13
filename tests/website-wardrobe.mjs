@@ -146,5 +146,122 @@ for (const [id, wear] of [['santa', {size: 1.3, dx: 4, dy: -2, tilt: 12, colors:
 check(Wardrobe.bake(Wardrobe.ITEMS[0], {}, 'beret').from === 'beret', 'baking can note where it came from');
 check(!('from' in Wardrobe.bake(Wardrobe.ITEMS[0], {})), 'no from unless given');
 
+// Outlines and fades are written in the item's roles, so recolouring a role recolours them too.
+const fancy = Wardrobe.checkItem({slot: 'face', roles: {main: '#4080FF'}, anchor: [0, 0], tilt: true, shapes: [
+  {c: 'main', to: ['main', -.5], line: ['main', -.6], lw: 1.2, d: 'M 0 0 L 4 0 L 4 4 Z'}, {c: ['main', .3], d: 'M 1 1 L 2 1 L 2 2 Z'}]});
+check(fancy.shapes[0].line?.[0] === 'main' && fancy.shapes[0].lw === 1.2 && fancy.shapes[0].to?.[1] === -.5, 'a shape can have an outline and a fade');
+rejects({...plain(good), shapes: [{c: 'main', line: 'gold', d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /line/, 'an outline in a role the item lacks');
+rejects({...plain(good), shapes: [{c: 'main', to: ['main', 2], d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /to/, 'a fade toned past 1');
+rejects({...plain(good), shapes: [{c: 'main', line: 'main', lw: 5, d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /lw/, 'an outline wider than 3');
+rejects({...plain(good), shapes: [{c: 'main', lw: 1, d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /lw/, 'a width with no outline');
+const lined = Wardrobe.dress([{item: 'f', size: 1.5}], () => fancy)[0];
+check(lined.stroke === Wardrobe.tone('#4080FF', -.6) && lined.fadeTo === Wardrobe.tone('#4080FF', -.5), `dressed with its outline and fade: ${JSON.stringify(lined)}`);
+check(lined.strokeWidth === 1.8, `an outline grows with the size it's worn at: ${lined.strokeWidth}`);
+check(Wardrobe.dress([{item: 'f'}], () => fancy)[1].stroke === undefined, 'a shape without an outline has none');
+const pink = Wardrobe.dress([{item: 'f', colors: {main: '#FF4080'}}], () => fancy)[0];
+check(pink.fadeTo === Wardrobe.tone('#FF4080', -.5) && pink.stroke === Wardrobe.tone('#FF4080', -.6), 'recolouring the role recolours the fade and the outline');
+check(Wardrobe.dress([{item: 'f', lines: false}], () => fancy).every(a => a.stroke === undefined), 'outlines can be turned off where it is worn');
+check(Wardrobe.cleanOutfit([{item: 'f', lines: false}], () => ({...fancy, id: 'f'}))[0].lines === false, 'turned-off outlines stay off');
+check(!('lines' in Wardrobe.cleanOutfit([{item: 'santa', lines: false}])[0]), 'only an item with outlines can turn them off');
+try { MeltyCat.parseSkin(cat(Wardrobe.dress([{item: 'f'}], () => fancy))); } catch (e) { check(false, `an outlined item on a cat: ${e.message}`); }
+const bakedFancy = Wardrobe.bake(fancy, {size: 2, lines: false});
+check(bakedFancy.shapes[0].to?.[1] === -.5 && !('line' in bakedFancy.shapes[0]), 'baking keeps the fade and leaves out turned-off outlines');
+check(Wardrobe.bake(fancy, {size: 2}).shapes[0].lw === 2.4, 'baking draws the size into the outline');
+
+// Eyes: a pair the cat wears instead of its own, drawn as the skin's eye layers.
+const eyeItem = {slot: 'eyes', roles: {iris: '#3080F0', deep: '#102060'}, shapes: [
+  {c: 'iris', to: ['iris', .4], d: 'M -8 0 C -8 -6 8 -6 8 0 C 8 6 -8 6 -8 0 Z'},
+  {c: 'deep', pupil: true, d: 'M -2 0 L 0 -3 L 2 0 L 0 3 Z', braced: 'M -4 0 L 0 -5 L 4 0 L 0 5 Z'},
+  {c: 'deep', closed: true, d: 'M -9 0 L 9 0 L 9 1.5 L -9 1.5 Z'}]};
+const pair = Wardrobe.checkItem(plain(eyeItem));
+check(pair.slot === 'eyes' && pair.shapes[1].pupil === true && pair.shapes[2].closed === true, 'an eyes item is read');
+rejects({...plain(eyeItem), anchor: [0, 0]}, /anchor/, 'eyes sit where the eyes are');
+rejects({...plain(eyeItem), tilt: true}, /tilt/, 'eyes do not turn');
+rejects({...plain(good), shapes: [{c: 'main', pupil: true, d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /pupil/, 'only eyes have a pupil');
+rejects({...plain(eyeItem), shapes: [{c: 'iris', lift: true, d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /lift/, 'eyes are not lifted');
+rejects({...plain(eyeItem), shapes: [{c: 'iris', dome: {center: [0, 0], radius: [9, 9], height: 2}, d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /dome/, 'eyes have no dome');
+rejects({...plain(eyeItem), shapes: [{c: 'iris', layer: 'back', d: 'M 0 0 L 4 0 L 4 4 Z'}]}, /layer/, 'eyes have no back layer');
+const eyesOf = list => Wardrobe.eyes(list, id => id === 'e' ? pair : id === 'e2' ? {...pair, roles: {iris: '#F03080', deep: '#000000'}} : Wardrobe.ITEMS.find(i => i.id === id));
+check(Wardrobe.dress([{item: 'e'}, {item: 'santa'}], id => id === 'e' ? pair : Wardrobe.ITEMS.find(i => i.id === id)).every(a => a.outfit === 1), 'eyes are not accessories');
+const layers = eyesOf([{item: 'santa'}, {item: 'e', colors: {iris: '#20C060'}}]);
+check(layers.length === 3 && layers.every(l => l.outfit === 1), `the eyes become eye layers, each naming its place: ${JSON.stringify(layers)}`);
+check(layers[0].color === '#20C060' && layers[0].fadeTo === Wardrobe.tone('#20C060', .4), 'eye colours follow the roles');
+check(layers[1].followPupil === true && layers[1].braced && !layers[0].followPupil && layers[2].closed === true, 'pupil, hunting and shut-eye shapes');
+check(eyesOf([{item: 'e'}, {item: 'e2'}])[0].color === '#F03080', 'the last pair worn is the one that shows');
+check(eyesOf([{item: 'santa'}]).length === 0, 'no eyes worn, none drawn');
+try { MeltyCat.parseSkin(JSON.stringify({formatVersion: 1, name: 'T', body: 'shorthair', palette: {coat: '#C0C0C0', iris: '#00AA00'}, eyeLayers: layers})); }
+catch (e) { check(false, `eyes on a cat: ${e.message}`); }
+const bakedEyes = Wardrobe.bake(pair, {size: 2, dx: 5, colors: {iris: '#20C060'}});
+check(bakedEyes.shapes[0].d === pair.shapes[0].d && bakedEyes.shapes[1].pupil === true && bakedEyes.roles.iris === '#20C060' && !('anchor' in bakedEyes),
+  'baked eyes keep their place and shape, with the new colours');
+check(Wardrobe.SLOTS.some(s => s.id === 'eyes'), 'eyes have a slot of their own');
+
+// A face shape can have a dome of its own, as a skin's accessory can: one stiff piece `base` in front of the head's
+// middle, its points standing a further `height` out over the dome's ellipse as the head turns. A carrot nose of
+// stacked discs, each further off toward its tip, then turns as a solid thing.
+const poke = {slot: 'face', anchor: [0, 8.5], roles: {main: '#F59D40'}, shapes: [
+  {c: 'main', d: 'M -3 8.5 L 3 8.5 L 0 11 Z', dome: {center: [0, 8.5], radius: [16, 16], height: 0, base: 15}},
+  {c: 'main', d: 'M -1 11 L 1 11 L 0 12 Z', dome: {center: [0, 11.14], radius: [16, 16], height: 11.2, base: 29.95}},
+  {c: 'main', d: 'M -6 12 L -4 12 L -5 13 Z', dome: {center: [-5, 12.5], radius: [3, 2], height: 2}}]};
+const pokeItem = Wardrobe.checkItem(plain(poke));
+check(JSON.stringify(pokeItem.shapes.map(s => s.dome)) === JSON.stringify(poke.shapes.map(s => s.dome)), 'a face shape keeps its dome');
+const wearPoke = wear => Wardrobe.dress([{item: 'p', ...wear}], id => id === 'p' ? pokeItem : null);
+const poked = wearPoke({});
+check(JSON.stringify(poked.map(a => a.dome)) === JSON.stringify(poke.shapes.map(s => s.dome)), `worn plain, the domes are as drawn: ${JSON.stringify(poked.map(a => a.dome))}`);
+check(poked.every(a => !('depth' in a)), 'a domed shape has no depth of its own');
+try { MeltyCat.parseSkin(cat(poked)); } catch (e) { check(false, `a domed face item on a cat: ${e.message}`); }
+// Moved, a dome goes with its shape and its base stays as far in front of the face; worn bigger, it is bigger and
+// further off. Never past the deepest a dome can be.
+const nudged = wearPoke({dx: 6, dy: -4})[0].dome;
+check(nudged.center[0] === 6 && nudged.center[1] === 4.5 && Math.abs(nudged.base - 15 - (surface(6, 4.5) - surface(0, 8.5))) < .02,
+  `a moved dome keeps its distance off the face: ${JSON.stringify(nudged)}`);
+const big = wearPoke({size: 1.2});
+check(big[1].dome.height === 13.44 && big[1].dome.radius[0] === 19.2 && big[0].dome.base < 15 && big[1].dome.base === 30,
+  `worn bigger, a dome is bigger and further off, to 30 at most: ${JSON.stringify(big.map(a => a.dome))}`);
+check(!('base' in poked[2].dome), 'a dome without a base rises from the face');
+check(JSON.stringify(Wardrobe.bake(pokeItem, {dx: 6, dy: -4}).shapes[0].dome) === JSON.stringify(nudged), 'baking keeps the dome where it was worn');
+const pokeAt = (dome, slot = 'face') => ({...plain(poke), slot, shapes: [{c: 'main', d: 'M 0 0 L 1 0 L 1 1 Z', dome}]});
+rejects(pokeAt(poke.shapes[0].dome, 'neck'), /dome/, 'a dome off the face');
+rejects(pokeAt({center: [0, 0], radius: [.5, 16], height: 2}), /dome/, 'a dome narrower than 1');
+rejects(pokeAt({center: [0, 0], radius: [16, 16]}), /dome/, 'a dome without a height');
+rejects(pokeAt({center: [0, 0], radius: [16, 16], height: 31}), /dome/, 'a dome higher than 30');
+rejects(pokeAt({center: [0, 0], radius: [16, 16], height: 2, base: -1}), /dome/, 'a base behind the head');
+rejects(pokeAt({center: [0, 0], radius: [16, 16], height: 2, tip: 1}), /dome/, 'a dome with keys of its own');
+rejects({...pokeAt(poke.shapes[0].dome), shapes: [{c: 'main', d: 'M 0 0 L 1 0 L 1 1 Z', lift: true, dome: poke.shapes[0].dome}]}, /dome/, 'lifted and domed at once');
+rejects({...plain(poke), shapes: [{c: 'main', d: 'M 0 0 L 1 0 L 1 1 Z', lift: 12}]}, /lift/, 'a lift is not a number');
+
+// Eyes worn over the cat's own: lashes or a sparkle that keep its eye colour. One full pair and one over pair can be worn.
+const lashes = Wardrobe.checkItem({slot: 'eyes', over: true, roles: {lash: '#202040'}, shapes: [{c: 'lash', d: 'M 6 -9 L 11 -9 L 11 -7 Z'},
+  {c: 'lash', closed: true, d: 'M 7 1 L 10 3 L 8 3.4 Z'}]});
+check(lashes.over === true, 'an eyes item can sit over the eyes');
+rejects({...plain(good), over: true}, /over/, 'only eyes sit over the eyes');
+rejects({...plain(eyeItem), over: 'yes'}, /over/, 'over is true or false');
+const both = id => id === 'e' ? pair : id === 'l' ? lashes : id === 'l2' ? {...lashes, roles: {lash: '#FF0000'}} : null;
+const worn = Wardrobe.eyes([{item: 'l'}, {item: 'e'}], both);
+check(worn.length === 5 && worn.slice(0, 3).every(l => !l.over && l.outfit === 1) && worn.slice(3).every(l => l.over && l.outfit === 0),
+  `a full pair is drawn first, the over pair on it: ${JSON.stringify(worn.map(l => [l.outfit, !!l.over]))}`);
+check(Wardrobe.eyes([{item: 'l'}, {item: 'l2'}], both).length === 4 && Wardrobe.eyes([{item: 'l'}, {item: 'l2'}], both)[2].color === '#FF0000',
+  'things worn over the eyes stack, in the order worn');
+check(Wardrobe.eyes([{item: 'l'}], both).every(l => l.over), 'over pairs alone keep the cat its own eyes');
+check(Wardrobe.bake(lashes, {}).over === true, 'baking keeps over');
+
+// An outline colour picked where the item is worn overrides every outline of it, and bakes into a role named line.
+const recoloured = Wardrobe.dress([{item: 'f', lineColor: '#00AA55'}], () => fancy);
+check(recoloured[0].stroke === '#00AA55' && recoloured[1].stroke === undefined, 'the picked outline colour is used for every outline');
+check(Wardrobe.cleanOutfit([{item: 'f', lineColor: '#00AA55'}], () => ({...fancy, id: 'f'}))[0].lineColor === '#00AA55', 'the outline colour is kept');
+check(!('lineColor' in Wardrobe.cleanOutfit([{item: 'santa', lineColor: '#00AA55'}])[0]), 'only an item with outlines keeps an outline colour');
+check(!('lineColor' in Wardrobe.cleanOutfit([{item: 'f', lineColor: 'green'}], () => ({...fancy, id: 'f'}))[0]), 'an outline colour is #RRGGBB');
+const bakedLine = Wardrobe.bake(fancy, {lineColor: '#00AA55'});
+check(bakedLine.roles.line === '#00AA55' && bakedLine.shapes[0].line === 'line', 'baking puts the picked outline colour in a line role');
+try { Wardrobe.checkItem(plain(bakedLine)); } catch (e) { check(false, `a baked item with a line role is valid: ${e.message}`); }
+check(Wardrobe.dress([{item: 'x'}], () => Wardrobe.checkItem(plain(bakedLine)))[0].stroke === '#00AA55', 'baked, it looks the same worn plain');
+const fourRoles = {slot: 'face', roles: {a: '#111111', b: '#222222', c: '#333333', line: '#444444'}, shapes: [{c: 'a', line: 'line', d: 'M 0 0 L 4 0 L 4 4 Z'}]};
+check(Wardrobe.checkItem(plain(fourRoles)).roles.line === '#444444', 'a line role is a fourth role');
+rejects({...plain(fourRoles), roles: {a: '#111111', b: '#222222', c: '#333333', d: '#444444'}}, /roles/, 'four roles without a line role');
+for (const item of Wardrobe.ITEMS.filter(i => i.slot === 'eyes')) {
+  check(Wardrobe.eyes([{item: item.id}]).length <= 32, `${item.id}: fits the 32 eye layers`);
+  if (!item.over) check(item.shapes.some(s => s.closed), `${item.id}: a full pair has a shut eye`);
+}
+
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
 console.log('wardrobe ok');
