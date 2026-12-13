@@ -1,6 +1,6 @@
 // The Skins page's download counts: a cat or accessory taken home (downloaded or copied), per day. Nothing about the
 // visitor is kept. Only cats and accessories the page offers are counted, so the public totals hold no made-up names.
-export const BUILT_IN_ITEMS = ['beret', 'santa', 'crown', 'head-bow', 'ear-flower', 'glasses', 'star-clip', 'bow-tie',
+export const BUILT_IN_ITEMS = ['top-hat', 'carrot-nose', 'coal-eyes', 'snowman-scarf', 'sleepy-eyes', 'long-lashes', 'sparkle-eyes', 'beret', 'santa', 'crown', 'head-bow', 'ear-flower', 'glasses', 'star-clip', 'bow-tie',
   'bell-collar', 'scarf', 'capelet', 'wings', 'tail-ribbon', 'tail-bell'];
 const INDEX = 'https://data.meltycat.app/index.json';
 const ID = /^[a-z0-9-]{1,64}$/;

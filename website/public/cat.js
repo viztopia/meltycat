@@ -229,7 +229,19 @@ function drawMarks(g, marks, frame, include = () => true) {
   for (const mark of marks) {
     // Mirrored marks draw the left copy first, as the hand-written skins did.
     for (const mirrored of mark.mirror ? [true, false] : [false]) {
-      if (include(mark, mirrored)) fill(g, mark.color, markPath(mark, mirrored, frame));
+      if (!include(mark, mirrored)) continue;
+      const path = markPath(mark, mirrored, frame);
+      let top = Infinity, bottom = -Infinity;
+      if (mark.fadeTo) for (const [, ...points] of path.ops) for (const p of points) { top = Math.min(top, p.y); bottom = Math.max(bottom, p.y); }
+      if (mark.fadeTo && bottom - top > 0.01) {
+        // Top to bottom of every point, control points too, as the apps measure it.
+        const fade = g.createLinearGradient(0, top, 0, bottom);
+        fade.addColorStop(0, css(mark.color));
+        fade.addColorStop(1, css(mark.fadeTo));
+        g.fillStyle = fade;
+        g.fill(path.path2d, 'evenodd');
+      } else fill(g, mark.color, path);
+      if (mark.stroke) strokePath(g, path, mark.stroke, mark.strokeWidth, 'round', 'round');
     }
   }
 }
@@ -515,6 +527,12 @@ function drawHead(g, pose, spec, lift) {
   g.restore();
 }
 
+function drawEyeLayers(g, spec, closed, settle, brace, place) {
+  for (const layer of spec.eyeLayers) {
+    if (layer.closed === closed) drawMarks(g, [layer], {settle, brace, place: (_, __, p) => place(layer, p)});
+  }
+}
+
 function drawEye(g, side, gaze, pose, spec) {
   const center = gaze.project(side * 13.6, -1, 15);
   const radiusX = 9.7 * (1 - side * gaze.x * 0.17);
@@ -530,16 +548,28 @@ function drawEye(g, side, gaze, pose, spec) {
       tint(spec.eyelid.b, spec.iris.b));
     const lidWidth = radiusX * (0.77 + 0.23 * pose.alert);
     const lidCurve = 2.1 - 2.8 * pose.squint;
-    stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
-      lid, 1.35 + 0.4 * pose.squint);
+    if (!spec.eyeLayers.some(layer => layer.closed && !layer.over)) {
+      stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
+        lid, 1.35 + 0.4 * pose.squint);
+    }
+    drawEyeLayers(g, spec, true, 1 - pose.alert, pose.hunt, (layer, p) => {
+      const u = side * p.x / 9.7;
+      return pt(u * lidWidth, p.y + 0.75 * lidCurve * Math.max(0, 1 - u * u));
+    });
     g.restore();
     return;
   }
   g.scale(1, pose.eyeOpen);
-  fillEllipse(g, spec.iris, -radiusX, -radiusY, 2 * radiusX, 2 * radiusY);
-
   const pupilX = gaze.x * (2.1 - 1.0 * pose.hunt);
   const pupilY = gaze.y * (1.65 - 0.72 * pose.hunt);
+  const openLayers = () => drawEyeLayers(g, spec, false, 1 - pose.alert, pose.hunt, (layer, p) =>
+    pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0), p.y * radiusY / 9.1 + (layer.followPupil ? pupilY : 0)));
+  if (spec.eyeLayers.some(layer => !layer.closed && !layer.over)) {
+    openLayers();
+    g.restore();
+    return;
+  }
+  fillEllipse(g, spec.iris, -radiusX, -radiusY, 2 * radiusX, 2 * radiusY);
   const huntPupil = Math.min(radiusX, radiusY) - Math.hypot(pupilX, pupilY) - 1.65;
   const slitX = radiusX * 0.24, slitY = radiusY * 0.72;
   const pupilRadiusX = slitX + (huntPupil - slitX) * pose.hunt;
@@ -551,6 +581,7 @@ function drawEye(g, side, gaze, pose, spec) {
     fillEllipse(g, argb(Math.floor(237 * shine), 255, 255, 247), pupilX - 0.47 * pupilRadiusX,
       pupilY - 0.56 * pupilRadiusY, size, size);
   }
+  openLayers();
   g.restore();
 }
 
@@ -1519,6 +1550,20 @@ function parseMark(f, body) {
   if (body === 'shorthair' && (part === 'ear' || part === 'ruff' || part === 'tail')) {
     throw new Error(`${at}part: "${partName}" exists only on longhair bodies`);
   }
+  const shape = parseShape(f);
+  const mirror = f.bool('mirror') ?? false;
+  if (mirror && !(space === 'head' || space === 'skull' || space === 'ear')) {
+    throw new Error(`${at}mirror: only head, skull and ear spaces can be mirrored`);
+  }
+  const sideName = f.string('side');
+  const side = sideName === null ? 'right' : f.choice(sideName, ['left', 'right'], 'side');
+  const depth = f.number('depth');
+  return {part, space, ...shape, mirror, depth: depth === null ? 14 : Math.min(Math.max(depth, 0), 30), side};
+}
+
+// What every drawn shape carries: its colour, fade, outline and morphs.
+function parseShape(f) {
+  const at = f.prefix;
   const color = f.color('color');
   if (color === null) throw new Error(`${at}color: required`);
   const pathText = f.string('path');
@@ -1533,15 +1578,9 @@ function parseMark(f, body) {
     }
     return target;
   };
-  const mirror = f.bool('mirror') ?? false;
-  if (mirror && !(space === 'head' || space === 'skull' || space === 'ear')) {
-    throw new Error(`${at}mirror: only head, skull and ear spaces can be mirrored`);
-  }
-  const sideName = f.string('side');
-  const side = sideName === null ? 'right' : f.choice(sideName, ['left', 'right'], 'side');
-  const depth = f.number('depth');
-  return {part, space, color, path, asleep: morph('asleep'), braced: morph('braced'), mirror,
-    depth: depth === null ? 14 : Math.min(Math.max(depth, 0), 30), side};
+  const width = f.number('strokeWidth');
+  return {color, path, asleep: morph('asleep'), braced: morph('braced'), fadeTo: f.color('fadeTo'), stroke: f.color('stroke'),
+    strokeWidth: width === null ? 1 : Math.min(Math.max(width, 0.1), 6)};
 }
 
 function parseSkin(text) {
@@ -1613,7 +1652,19 @@ function parseSkin(text) {
   if (markList.length > 200) throw new Error('marks: at most 200');
   spec.marks = markList.map((item, index) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`marks[${index}]: must be an object`);
-    return parseMark(fields(item, `marks[${index}].`), bodyName);
+    const mf = fields(item, `marks[${index}].`), mark = parseMark(mf, bodyName);
+    return mark;
+  });
+
+  // Given, the skin draws the eyes itself: open layers replace the iris, pupil and shine; closed ones the shut lid's line.
+  const layerList = f.array('eyeLayers') ?? [];
+  if (layerList.length > 32) throw new Error('eyeLayers: at most 32');
+  spec.eyeLayers = layerList.map((item, index) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error(`eyeLayers[${index}]: must be an object`);
+    const lf = fields(item, `eyeLayers[${index}].`);
+    // over: drawn on the cat's own eye (or its shut lid's line) instead of replacing it.
+    return {...parseShape(lf), mirror: false, followPupil: lf.bool('followPupil') ?? false, closed: lf.bool('closed') ?? false,
+      over: lf.bool('over') ?? false};
   });
 
   const accessoryList = f.array('accessories') ?? [];

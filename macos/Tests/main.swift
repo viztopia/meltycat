@@ -889,6 +889,12 @@ do {
     } catch {
         check(false, "the guide's complete example imports: \(error)")
     }
+    // The eye layer example is one layer of a skin's eyeLayers.
+    let eyes = guide.components(separatedBy: "## Eyes").dropFirst().first ?? ""
+    let layer = eyes.components(separatedBy: "```json").dropFirst().first?.components(separatedBy: "```").first ?? ""
+    let eyeSkin = ##"{"formatVersion": 1, "name": "T", "body": "shorthair", "palette": {"coat": "#202020", "iris": "#00FF00"}, "eyeLayers": ["##
+        + layer + "]}"
+    check((try? SkinSpec.parse(Data(eyeSkin.utf8)))?.eyeLayers.first?.over == true, "the guide's eye layer example imports")
 }
 
 
@@ -947,6 +953,9 @@ usageTextTests(resources: URL(fileURLWithPath: CommandLine.arguments[2]).deletin
 musicLifeTests(URL(fileURLWithPath: CommandLine.arguments[3]))
 domeTests()
 accessoryTests()
+eyeTests()
+styleTests()
+sharedStyleTests()
 musicPlayersTests()
 catSizeTests()
 

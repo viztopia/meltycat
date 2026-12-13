@@ -4,7 +4,7 @@ MeltyCat is a small cat that lives on the edges of your windows. On meltycat.app
 wardrobe. You are drawing one new thing for that wardrobe: a hat, a hair clip, a collar, a cape, a tail ribbon.
 
 The cat is drawn about 100 pixels tall, so an accessory reads by its outline and two or three flat colours. Bold
-shapes, a light and a dark tone of each colour, no tiny details, no outlines unless they are part of the design.
+shapes, a light and a dark tone of each colour, no tiny details. An outline or a fade can help a shape read, used sparingly.
 
 ## What to reply with
 
@@ -27,11 +27,12 @@ One JSON object, and nothing after it:
 | Key | | |
 |---|---|---|
 | `name` | yes | What it is, up to 40 characters |
-| `slot` | yes | Where it goes: `head`, `face`, `neck`, `back` or `tail`. This only decides where it sits and what it moves with |
-| `roles` | yes | 1 to 3 named colours, `#RRGGBB`. Names are lowercase letters and digits, such as `main`, `trim`, `gem`. People can recolour each role |
+| `slot` | yes | Where it goes: `head`, `face`, `neck`, `back`, `tail` or `eyes`. This only decides where it sits and what it moves with |
+| `roles` | yes | 1 to 3 named colours, `#RRGGBB`. Names are lowercase letters and digits, such as `main`, `trim`, `gem`. People can recolour each role. A fourth, named `line`, may hold an outline colour |
 | `shapes` | yes | 1 to 40 shapes, drawn in order, later ones on top |
 | `anchor` | no | `[x, y]`, the point it grows, shrinks and turns around. Put it where the thing touches the cat |
 | `tilt` | no | `true` if people may turn it (hats, glasses, clips, flowers) |
+| `over` | eyes only | `true`: the item sits on the cat's own eyes instead of replacing them, such as lashes or a sparkle. Below |
 | `at` | tail only | Which tail segment it is tied to, 6 (near the body) to 22 (near the tip) |
 | `from` | no | Leave it out for something new. If you were given an item to change and it has `from`, keep it as it is |
 
@@ -44,6 +45,13 @@ Each shape:
 | `layer` | no | `"back"` puts the shape behind the head (for the back of a collar, the far side of a scarf) |
 | `asleep` | neck only | The same path where it sits while the cat sleeps: every point moved by (+2.5, −7) |
 | `lift` | face only | `true`: the shape stands off the face with the others marked so; `"arm"`: it joins them at one end and comes back to the face at the other. Below |
+| `dome` | face only | The shape's own depth: `{"center": [x, y], "radius": [rx, ry], "height": h, "base": b}`, radii at least 1, `height` and `base` 0 to 30. Not with `lift`. Below |
+| `to` | no | A fade: the shape runs from `c` at its top to this colour at its bottom. Written like `c`, so it follows the role when recoloured: `["main", -0.3]` |
+| `line` | no | An outline along the shape's edge, written like `c`; usually a darker tone of the shape's own role, such as `["main", -0.6]` |
+| `lw` | no | The outline's width, 0.2 to 3; 0.8 if left out, the width of the cat's own outline |
+| `pupil` | eyes only | `true`: the shape moves with the pupil as the cat looks around |
+| `closed` | eyes only | `true`: the shape is drawn only while the eye is shut, instead of the open eye |
+| `braced` | no | The same path where it sits while the cat hunts. Eyes: the hunting pupil, such as a pupil opening wide |
 
 A path may hold several closed parts; overlapping parts are filled even-odd, so a circle inside a circle makes a ring.
 
@@ -62,6 +70,14 @@ eyes at (−13.6, −1) and (13.6, −1), the chin near y 27. The cat's head tur
   to the face `"lift": "arm"`, such as a glasses' arm or a mask's strap: it starts as high as the piece where they meet
   and comes down to the face at its far end, so it stays joined and its tip stays on the head. For glasses: rims,
   lenses and bridge `true`, each arm `"arm"`, and a shadow on the face nothing.
+  Something that sticks out toward the viewer, like a carrot nose or a beak, is drawn as it looks with the head
+  straight on and built of pieces, each with a `dome` of its own. A piece with a `base` moves as one stiff piece that
+  far in front of the head's middle; the front of the face is about 16 there and less toward its edge,
+  16·√(1 − (x/32)² − (y/30)²). As the head turns sideways its points stand out a further `height` over the dome's
+  ellipse, the most at its centre; as it tips up and down only `base` counts. Pieces further out swing further than
+  near ones, so the thing looks solid. Overlapping discs, shrinking toward the tip and each with a larger `base` and
+  `height`, make a cone; a slightly larger dark disc under each, all drawn before the coloured ones, gives the whole
+  one edge. Without a `base` a piece rises from the face itself.
 - `neck` is for collars, bow ties and scarves. The neck is near y 24 to 30, from about x −16 to x 22.
 
 **Back** (`back`) is drawn on the body, in the cat's canvas units. The cat lies facing left: the shoulders are near
@@ -71,7 +87,18 @@ When the cat crouches to hunt, the site bends back items with the back.
 **Tail** (`tail`) items are tied to one tail segment, `at`, and turn with it: x runs along the tail toward the tip, y
 across it. The tail is about ±4.6 wide, so a band is about `M -2 -4.8 L 2 -4.8 L 2 4.8 L -2 4.8 Z`.
 
+**Eyes** (`eyes`) replace the cat's own eyes: the item draws the whole eye, iris, pupil and shine. They are in eye
+units: the right eye's centre at the origin, x toward its outer corner, y down; the cat's own iris is an ellipse about
+9.7 wide and 9.1 tall in radius. The left eye is a mirror copy. Draw from the back: a dark rim, the iris (a fade
+reads well), the pupil and its shine with `pupil`, a catchlight, an upper lid line that may flick out past x 10, and
+one or two `closed` shapes for the shut eye: a lash line around y 0 from x −10 to x 10, which the cat bends as it
+smiles or sleeps. Eyes have no `anchor`, `tilt`, `layer`, `lift`, `dome` or `asleep`, and at most 32 shapes.
+
+With `"over": true` the item draws only what it adds, over the cat's own eyes, which keep their colour: lashes along
+the top of the iris (y about −9 at x 0, reaching past x 10 at the outer corner), a sparkle with `pupil`, or lashes on the
+shut eye with `closed`, hanging below the lid line. Several such items can be worn at once, over a full pair or none.
+
 ## Checks
 
 The site checks the reply before the cat wears it, and the gallery checks it again: the keys above and no others,
-1 to 3 roles, 1 to 40 shapes, absolute paths within ±200. Two examples from the built-in wardrobe follow.
+1 to 3 roles, 1 to 40 shapes (32 for eyes), absolute paths within ±200. Two examples from the built-in wardrobe follow.

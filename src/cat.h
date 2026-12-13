@@ -2,6 +2,7 @@
 
 #include "skin_spec.h"
 
+#include <memory>
 #include <string_view>
 
 namespace cat {
@@ -50,6 +51,26 @@ struct Pose {
     float grooveTilt = 0;
 
     bool SameDrawing(const Pose& other) const;
+};
+
+// A single overlay with an immutable skin. Render into a top-down, tightly
+// packed PARGB surface. Guests and custom outsets use the normal Draw path.
+class RasterCache {
+public:
+    void Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<const SkinSpec>& skin,
+                int columns, int rows, int top, float scale);
+
+private:
+    struct Layer {
+        std::vector<UINT> pixels;
+        void Composite(BYTE* destination) const;
+    };
+    std::shared_ptr<const SkinSpec> skin_;
+    int columns_ = 0, rows_ = 0, top_ = 0;
+    float scale_ = 0;
+    Layer body_, head_;
+    bool hasFront_ = false, frontOnly_ = false;
+    std::optional<Pose> previous_;
 };
 
 bool HitsPettingArea(Gdiplus::PointF cursor, const Pose& pose, const SkinSpec& skin, float headroom);

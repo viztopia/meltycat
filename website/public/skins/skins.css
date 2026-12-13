@@ -157,6 +157,7 @@ button,input,select{font:inherit;color:inherit}
 .box .rot{position:absolute;left:50%;top:-26px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--eye);box-shadow:0 0 0 1.5px var(--ink);pointer-events:auto;cursor:grab;touch-action:none}
 .box .rot::after{content:"";position:absolute;left:5px;top:12px;width:1.5px;height:12px;background:rgba(29,27,46,.55)}
 .box .rot[hidden]{display:none}
+.box.fixed .h{display:none}
 
 .chip:focus-visible,.tab:focus-visible,.pill:focus-visible,.tunebtn:focus-visible,.importbtn:focus-visible,.sw:focus-within,.card:focus-visible,.slider input:focus-visible,.icon:focus-visible,.bar input:focus-visible,.seg button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .toast{position:fixed;left:50%;bottom:24px;z-index:50;transform:translate(-50%,20px);padding:10px 18px;border-radius:999px;background:var(--ink);color:#fff;font-weight:800;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
@@ -210,6 +211,9 @@ footer a:hover{text-decoration:underline}
 .finish[hidden]{display:none}
 .finish > span{font-weight:800;opacity:.7}
 .finish .go{margin-left:auto}
+#editNote{flex-basis:100%;order:9;font-size:13px;opacity:.65}
+#editNote:empty{display:none}
+#editNote.bad{color:#9B1C31;font-weight:700;opacity:1}
 #takeNote:empty{display:none}
 .needs{margin:-4px 0 16px;font-size:14px;opacity:.7}
 /* The page's links, under the take-home buttons, so the page fits the window without scrolling. */

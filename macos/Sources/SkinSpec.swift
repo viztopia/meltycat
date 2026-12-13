@@ -38,6 +38,9 @@ struct SkinSpec {
     var missingFrontPaws: Set<Mark.Side>
     // Things the cat wears: shapes on the head or body that are not cut to its outline.
     var accessories: [Accessory]
+    // Given, the skin draws the eyes itself: these replace the iris, pupil and shine, or the closed lid's line, or with
+    // over sit on them.
+    var eyeLayers: [EyeLayer]
 
     var isLonghair: Bool { body == .longhair }
     // The colour that fills most of the head, which decides how the menu bar icon is outlined.
@@ -61,6 +64,11 @@ struct Mark {
     var dome: Dome? = nil
     // Worn on the head with no depth of its own: it lies on the head's curved front.
     var onHead = false
+    // Fills from color at the shape's top to this at its bottom.
+    var fadeTo: Argb? = nil
+    // A line along the shape's edge, drawn over its fill.
+    var stroke: Argb? = nil
+    var strokeWidth: CGFloat = 1
 }
 
 // A worn thing's volume: each point stands out from its depth by the height of an ellipsoid over this ellipse, so a
@@ -89,6 +97,19 @@ struct Accessory {
     var front: Bool
     // For the tail: the segment, 0 at the base to 24 at the tip, that the shape is tied at.
     var at: CGFloat
+}
+
+// In eye units: the right eye's centre at the origin, its iris 9.7 wide and 9.1 tall in radius, y down; the left
+// eye paints a mirror copy. Open layers squash with the blink and turn with the eye; braced is the hunting shape.
+struct EyeLayer {
+    // Only color, path, the asleep and braced shapes, fadeTo and the outline are used.
+    var mark: Mark
+    // Moves with the pupil as the cat looks around.
+    var followPupil: Bool
+    // Drawn while the eye is shut instead, laid along the lid: x stretches to the lid's width and the middle sags with it.
+    var closed: Bool
+    // Drawn on the cat's own eye (or its shut lid's line) instead of replacing it: lashes, a sparkle.
+    var over = false
 }
 
 struct TailBand {
@@ -139,6 +160,7 @@ struct SkinError: Error, CustomStringConvertible {
 extension SkinSpec {
     static let maxBytes = 512 * 1024
     static let maxMarks = 200
+    static let maxEyeLayers = 32
     private static let coordinateLimit: CGFloat = 500
 
     static func parse(_ data: Data) throws -> SkinSpec {
@@ -244,6 +266,16 @@ extension SkinSpec {
             return Accessory(mark: mark, front: layer == "front", at: segment)
         }
 
+        let layerList = try fields.array("eyeLayers") ?? []
+        if layerList.count > Self.maxEyeLayers { throw SkinError("eyeLayers: at most \(Self.maxEyeLayers)") }
+        eyeLayers = try layerList.enumerated().map { index, item in
+            guard let object = item as? [String: Any] else { throw SkinError("eyeLayers[\(index)]: must be an object") }
+            let fields = Fields(object, at: "eyeLayers[\(index)].")
+            return EyeLayer(mark: try Self.shape(fields, part: .head, space: .head),
+                            followPupil: try fields.bool("followPupil") ?? false, closed: try fields.bool("closed") ?? false,
+                            over: try fields.bool("over") ?? false)
+        }
+
         let bandList = try fields.array("tailBands") ?? []
         if !bandList.isEmpty && body == .longhair {
             throw SkinError("tailBands: only for shorthair bodies; draw longhair tail markings as marks with part \"tail\"")
@@ -298,6 +330,19 @@ extension SkinSpec {
         if body == "shorthair" && (part == .ear || part == .ruff || part == .tail) {
             throw SkinError("\(at)part: \"\(partName)\" exists only on longhair bodies")
         }
+        var mark = try shape(fields, part: part, space: space)
+        mark.mirror = try fields.bool("mirror") ?? false
+        if mark.mirror && !(space == .head || space == .skull || space == .ear) {
+            throw SkinError("\(at)mirror: only head, skull and ear spaces can be mirrored")
+        }
+        mark.side = try fields.string("side").map { try fields.choice(Mark.Side(rawValue: $0), "side", $0) } ?? .right
+        mark.depth = (try fields.number("depth")).map { min(max($0, 0), 30) } ?? 14
+        return mark
+    }
+
+    // What every drawn shape carries: its colour, outline and morphs.
+    private static func shape(_ fields: Fields, part: Mark.Part, space: Mark.Space) throws -> Mark {
+        let at = fields.prefix
         guard let color = try fields.color("color") else { throw SkinError("\(at)color: required") }
         guard let pathText = try fields.string("path") else { throw SkinError("\(at)path: required") }
         let path = try parsePath(pathText, at: "\(at)path")
@@ -309,14 +354,10 @@ extension SkinSpec {
             }
             return target
         }
-        let mirror = try fields.bool("mirror") ?? false
-        if mirror && !(space == .head || space == .skull || space == .ear) {
-            throw SkinError("\(at)mirror: only head, skull and ear spaces can be mirrored")
-        }
-        let side = try fields.string("side").map { try fields.choice(Mark.Side(rawValue: $0), "side", $0) } ?? .right
         return Mark(part: part, space: space, color: color, path: path, asleep: try morph("asleep"),
-                    braced: try morph("braced"), mirror: mirror,
-                    depth: (try fields.number("depth")).map { min(max($0, 0), 30) } ?? 14, side: side)
+                    braced: try morph("braced"), mirror: false, depth: 14, side: .right,
+                    fadeTo: try fields.color("fadeTo"), stroke: try fields.color("stroke"),
+                    strokeWidth: (try fields.number("strokeWidth")).map { min(max($0, 0.1), 6) } ?? 1)
     }
 
     // SVG path data with M, L, H, V, C, Q and Z, absolute or relative. Coordinates are clamped to ±500.

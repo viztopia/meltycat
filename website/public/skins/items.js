@@ -17,6 +17,19 @@ function star(cx, cy, R, r, turn = 0) {
   }
   return d + 'Z';
 }
+// A firework: n rounded petals out of (cx,cy), and the sparks beyond them.
+const burst = (cx, cy, n, L, W) => Array.from({length: n}, (_, i) => petal(cx, cy, i * 2 * Math.PI / n, L, W)).join(' ');
+const dots = (cx, cy, n, R, r) => Array.from({length: n}, (_, i) => {
+  const a = (i + .5) * 2 * Math.PI / n;
+  return circle(cx + R * Math.cos(a), cy + R * Math.sin(a), r);
+}).join(' ');
+// The shut eye's line as the built-in eye draws it, about 1.35 wide. Drawn flat: points along it let the lid's curve bend it.
+const lidLine = () => {
+  const xs = Array.from({length: 9}, (_, i) => -9.4 + i * 2.35);
+  return `M ${xs.map(x => `${F(x)} -.68`).join(' L ')} Q 10.1 0 9.4 .68 L ${xs.reverse().map(x => `${F(x)} .68`).join(' L ')} Q -10.1 0 -9.4 -.68 Z`;
+};
+// A four-pointed glint.
+const sparkle = (cx, cy, R) => `M ${F(cx)} ${F(cy - R)} Q ${F(cx + R * .18)} ${F(cy - R * .18)} ${F(cx + R)} ${F(cy)} Q ${F(cx + R * .18)} ${F(cy + R * .18)} ${F(cx)} ${F(cy + R)} Q ${F(cx - R * .18)} ${F(cy + R * .18)} ${F(cx - R)} ${F(cy)} Q ${F(cx - R * .18)} ${F(cy - R * .18)} ${F(cx)} ${F(cy - R)} Z`;
 // A rounded petal from (cx,cy) toward angle a.
 function petal(cx, cy, a, L, W) {
   const ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux, tx = cx + ux * L, ty = cy + uy * L;
@@ -186,6 +199,102 @@ const ITEMS = [
       {c: ['bell', .5], d: circle(-1, 7.6, 1)},
     ]},
 ];
+// Outlines, fades and eyes, new in MeltyCat 0.7. Outline and fade colours are written in the item's roles, so they follow
+// its colours when it is recoloured.
+{
+  // Where a neck piece sits while the cat sleeps, its head down on the ledge: as the knit scarf moves.
+  const nap = d => mapPath(d, (x, y) => [x + 2.5, y - 7 - Math.max(0, y - 34) / 3]);
+  ITEMS.push(
+    // A snowman: an outline a shade lighter than the hat lets a black hat show on a black cat.
+    {id: 'top-hat', slot: 'head', name: {en: 'Top hat', 'zh-CN': '小礼帽'}, anchor: [5, -26], tilt: true,
+      roles: {main: '#2B2A33', band: '#C8354B', leaf: '#2F7D4A'},
+      shapes: [
+        {c: ['main', .12], to: ['main', -.2], line: ['main', .33], lw: .6, d: ellipse(5, -25.2, 20, 3.4)},
+        {c: ['main', .17], to: ['main', .06], line: ['main', .33], lw: .6,
+          d: 'M -6 -26 L -7 -47 C -7 -49.4 17 -49.4 17 -47 L 16 -26 C 16 -23.8 -6 -23.8 -6 -26 Z'},
+        {c: ['main', .23], line: ['main', .43], lw: .78, d: ellipse(5, -47, 12, 2.3)},
+        {c: 'band', to: ['band', -.25], line: ['band', -.5], lw: .4,
+          d: 'M -6.25 -31.4 C -6.25 -29.2 16.25 -29.2 16.25 -31.4 L 16 -26.4 C 16 -24.2 -6 -24.2 -6 -26.4 Z'},
+        {c: 'leaf', to: ['leaf', -.25], line: ['leaf', -.5], lw: .35, d: petal(12.4, -28.8, -.45, 7, 2.2) + ' ' + petal(12.4, -28.8, -2.5, 6.4, 2)},
+        {c: ['band', .1], line: ['band', -.55], lw: .3, d: circle(11.8, -29.4, 1.5) + ' ' + circle(14, -28.2, 1.3) + ' ' + circle(10.6, -27.4, 1.2)},
+        {c: ['band', .7], d: circle(11.4, -29.9, .45)},
+      ]},
+    {id: 'snowman-scarf', slot: 'neck', name: {en: 'Snowman scarf', 'zh-CN': '雪人围巾'}, anchor: [2, 24],
+      roles: {main: '#C8303A', stripe: '#2F7D4A'},
+      // Chunky knit: its ribs are lines its outline draws. Knotted in front, one tail long and one short.
+      shapes: [
+        {layer: 'back', c: ['main', -.08], to: ['main', -.32], line: ['main', -.45], lw: .42, d: 'M -27.5 13.5 C -12 24 18 24 33.5 13.5 L 34.6 22.6 C 18 33 -12 33 -28.2 22.6 Z'},
+        {c: ['main', .2], to: ['main', -.18], line: ['main', -.45], lw: .42, d: 'M -16.6 22.2 C -4 27.8 12.4 27.8 22.6 22.2 C 24.2 25.4 23.8 28.8 22.2 30.8 C 10 35.4 -4 35.4 -16 30.8 C -17.8 28.6 -18.2 25 -16.6 22.2 Z M -12.5 25.21 Q -11.9 28.02 -12 30.83 Q -11.9 28.02 -12.5 25.21 Z M -8 26.4 Q -7.4 29.15 -7.5 31.91 Q -7.4 29.15 -8 26.4 Z M -3.5 27.18 Q -2.9 29.9 -3 32.62 Q -2.9 29.9 -3.5 27.18 Z M 1 27.56 Q 1.6 30.26 1.5 32.96 Q 1.6 30.26 1 27.56 Z M 5.5 27.54 Q 6.1 30.24 6 32.94 Q 6.1 30.24 5.5 27.54 Z'},
+        {c: ['main', 0], to: ['main', -.26], line: ['main', -.45], lw: .42, d: 'M 16.6 31.6 C 21 34 25.4 36.6 29.6 39.4 L 25.6 44.6 C 22.4 41.4 19.4 38 15.8 34.6 Z'},
+        {c: ['main', -.3], d: 'M 25.6 44.6 L 27.83 45.14 L 26.98 43.3 L 28.97 43.65 L 28.12 41.81 L 30.12 42.17 L 29.27 40.33 L 29.6 39.4 Z'},
+        {c: ['main', .14], to: ['main', -.24], line: ['main', -.45], lw: .42, d: 'M 11.4 32.6 C 12.6 37 13.2 42 12.4 48 L 20.6 48 C 21.2 42 19.8 36.4 17.6 32.8 Z'},
+        {c: 'stripe', line: ['stripe', -.4], lw: .35, d: 'M 12.9 41.4 L 20.9 41.4 L 20.9 42.8 L 12.8 42.8 Z M 12.75 44 L 20.8 44 L 20.75 45.2 L 12.65 45.2 Z'},
+        {c: ['main', -.28], d: 'M 12.4 48 L 12.8 50.6 L 14.4 48.4 L 15.6 50.8 L 17 48.4 L 18.4 50.8 L 19.8 48.4 L 20.6 48 Z'},
+        {c: ['main', .12], to: ['main', -.2], line: ['main', -.45], lw: .42, d: 'M 10.6 28.2 C 12 26 17.6 26 18.8 28.6 C 20 31.4 17.6 34.2 14.6 34 C 11.4 33.8 9.6 30.6 10.6 28.2 Z'},
+      ].map(sh => ({...sh, asleep: nap(sh.d)}))},
+    {id: 'carrot-nose', slot: 'face', name: {en: 'Carrot nose', 'zh-CN': '胡萝卜鼻子'}, anchor: [0, 8.5], tilt: true,
+      roles: {main: '#F59D40', ring: '#DC7527', edge: '#A45927'},
+      // Stacked discs pointing out of the face, each a stiff piece further off toward the tip, so it turns as a solid
+      // cone: as the cat looks aside the tip reaches out that way. A dark disc under each orange one leaves one edge
+      // round the whole; two discs are rings.
+      shapes: (() => {
+        // Each orange disc, root to tip: [y, rx, ry, base, height]. The dark disc under it is .46 bigger.
+        const discs = [[8.48, 3.43, 3.24, 15, 0], [8.62, 3.23, 3.04, 15.81, .61], [8.77, 3.03, 2.86, 16.64, 1.23],
+          [8.92, 2.83, 2.67, 17.49, 1.86], [9.08, 2.64, 2.49, 18.35, 2.51], [9.23, 2.44, 2.3, 19.23, 3.17],
+          [9.39, 2.25, 2.12, 20.12, 3.84], [9.55, 2.06, 1.95, 21.02, 4.51], [9.71, 1.87, 1.77, 21.92, 5.19],
+          [9.87, 1.69, 1.59, 22.83, 5.86], [10.03, 1.51, 1.42, 23.73, 6.54], [10.19, 1.33, 1.25, 24.63, 7.21],
+          [10.35, 1.15, 1.09, 25.51, 7.88], [10.51, .98, .93, 26.38, 8.53], [10.66, .82, .78, 27.22, 9.16],
+          [10.8, .66, .62, 28.03, 9.76], [10.93, .5, .47, 28.78, 10.33], [11.05, .36, .34, 29.46, 10.83],
+          [11.14, .24, .23, 29.95, 11.2]];
+        const dome = (y, base, height) => ({center: [0, y], radius: [16, 16], height, base});
+        return [
+          ...discs.map(([y, rx, ry, base, height]) => ({c: 'edge', dome: dome(y, base, height), d: ellipse(0, y, rx + .46, ry + .46)})),
+          ...discs.map(([y, rx, ry, base, height], i) => ({c: i === 3 || i === 8 ? 'ring' : 'main', dome: dome(y, base, height), d: ellipse(0, y, rx, ry)})),
+        ];
+      })()},
+    {id: 'coal-eyes', slot: 'eyes', name: {en: 'Coal eyes', 'zh-CN': '煤球眼'},
+      roles: {coal: '#38373E', light: '#FFFCEDAF'},
+      // Two round lumps of coal that stay put, and a glint that looks about and grows on the hunt.
+      shapes: [
+        {c: 'coal', line: ['coal', .26], lw: .39,
+          d: 'M 0 -5.53 C 2.76 -5.53 5.8 -2.51 5.8 0.4 C 5.8 3.31 2.76 6.33 0 6.33 C -2.75 6.33 -5.8 3.31 -5.8 0.4 C -5.8 -2.51 -2.75 -5.53 0 -5.53 Z',
+          braced: 'M 0 -6.34 C 3.16 -6.34 6.65 -2.9 6.65 0.4 C 6.65 3.7 3.16 7.14 0 7.14 C -3.16 7.14 -6.65 3.7 -6.65 0.4 C -6.65 -2.9 -3.16 -6.34 0 -6.34 Z'},
+        {c: 'light', pupil: true, d: circle(.12, -1.88, .68), braced: circle(-.73, -2.34, 1.16)},
+        {c: ['coal', .23], closed: true, d: lidLine()},
+      ]},
+
+    // Eyes, in eye units: the right eye's centre at the origin, +x toward its outer corner, y down.
+    // In the built-in eye's own style: a flat iris, a slit pupil that opens round on the hunt, a glint only then, and a
+    // thin line for the shut eye.
+    {id: 'sleepy-eyes', slot: 'eyes', name: {en: 'Sleepy eyes', 'zh-CN': '困困眼'},
+      roles: {iris: '#9DBF6A', deep: '#23251C', light: '#FFFFF7'},
+      shapes: [
+        {c: 'iris', d: 'M -9.4 -2.6 C -3 -3.4 3 -3.4 9.4 -2.6 C 9.4 3.6 5.2 8.8 0 8.8 C -5.2 8.8 -9.4 3.6 -9.4 -2.6 Z',
+          braced: 'M -9.6 -3.2 C -5 -9.4 5 -9.4 9.6 -3.2 C 9.6 3.6 5.2 9 0 9 C -5.2 9 -9.6 3.6 -9.6 -3.2 Z'},
+        {c: 'deep', pupil: true, d: ellipse(0, 3.4, 2.1, 4.4), braced: ellipse(0, 1.4, 6, 6)},
+        {c: 'light', pupil: true, d: circle(-.9, 1.2, 0), braced: circle(-2.4, -1.4, 1.35)},
+        {c: ['iris', -.45], d: 'M -9.8 -3.3 C -3 -4.1 3 -4.1 9.8 -3.3 L 9.8 -1.9 C 3 -2.7 -3 -2.7 -9.8 -1.9 Z',
+          braced: 'M -9.8 -3.9 C -5 -10.1 5 -10.1 9.8 -3.9 L 9.8 -2.5 C 5 -8.7 -5 -8.7 -9.8 -2.5 Z'},
+        {c: ['iris', -.3], closed: true, d: lidLine()},
+      ]},
+    // Over the cat's own eyes: they keep its eye colour, and wear with a full pair too.
+    {id: 'long-lashes', slot: 'eyes', over: true, name: {en: 'Long lashes', 'zh-CN': '长睫毛'},
+      roles: {lash: '#2A2238'},
+      shapes: [
+        {c: 'lash', d: 'M -10.28 0.61 L -10.3 -0.48 L -10.19 -1.57 L -9.96 -2.65 L -9.6 -3.7 L -9.11 -4.71 L -8.51 -5.67 L -7.8 -6.56 L -6.99 -7.37 L -6.08 -8.1 L -5.09 -8.73 L -4.03 -9.26 L -2.9 -9.67 L -1.73 -9.96 L -0.53 -10.14 L 0.69 -10.18 L 1.91 -10.09 L 3.11 -9.88 L 4.29 -9.54 L 5.43 -9.08 L 6.51 -8.49 L 7.51 -7.79 L 8.43 -6.99 L 9.26 -6.09 L 9.97 -5.11 L 8.54 -4.41 L 7.96 -5.28 L 7.28 -6.09 L 6.51 -6.82 L 5.65 -7.46 L 4.72 -8.01 L 3.73 -8.45 L 2.7 -8.79 L 1.63 -9.02 L 0.54 -9.14 L -0.56 -9.13 L -1.65 -9.02 L -2.72 -8.79 L -3.75 -8.44 L -4.74 -8 L -5.67 -7.44 L -6.52 -6.8 L -7.3 -6.07 L -7.98 -5.26 L -8.56 -4.39 L -9.03 -3.46 L -9.38 -2.48 L -9.62 -1.48 L -9.74 -0.45 L -9.73 0.57 Z'},
+        {c: 'lash', d: 'M 10.05 -3 Q 12.12 -4.83 13.6 -6.6 Q 11.71 -5.37 9.15 -4.2 Z M 9.09 -5.11 Q 11.15 -7.45 12.6 -9.6 Q 10.7 -7.9 8.11 -6.09 Z M 7.29 -6.86 Q 8.68 -9.16 9.6 -11.2 Q 8.24 -9.47 6.31 -7.54 Z'},
+        {c: 'lash', d: 'M 8.62 3.55 Q 10.19 4.65 11.6 5.4 Q 10.44 4.34 9.18 2.85 Z M 7.28 5.24 Q 8.48 6.6 9.6 7.6 Q 8.76 6.38 7.92 4.76 Z'},
+        {c: 'lash', closed: true, d: 'M 8.83 0.67 Q 10.59 1.85 12.2 2.6 Q 10.92 1.43 9.57 -0.27 Z M 6.96 1.33 Q 8.3 2.88 9.6 4 Q 8.7 2.58 7.84 0.67 Z M 4.75 1.81 Q 5.65 3.4 6.6 4.6 Q 6.06 3.21 5.65 1.39 Z M 2.4 2.12 Q 2.96 3.62 3.6 4.8 Q 3.32 3.52 3.2 1.88 Z'},
+      ]},
+    {id: 'sparkle-eyes', slot: 'eyes', over: true, name: {en: 'Sparkle', 'zh-CN': '星光'},
+      roles: {light: '#FFFFFF'},
+      shapes: [
+        {c: 'light', pupil: true, d: 'M 2.6 -5.6 L 3.13 -3.53 L 5.2 -3 L 3.13 -2.47 L 2.6 -0.4 L 2.07 -2.47 L 0 -3 L 2.07 -3.53 Z', braced: 'M 3.2 -7.2 L 3.91 -4.31 L 6.8 -3.6 L 3.91 -2.89 L 3.2 0 L 2.49 -2.89 L -0.4 -3.6 L 2.49 -4.31 Z'},
+        {c: ['light', -.04], pupil: true, d: 'M -3.4 2.7 L -3.05 3.25 L -2.5 3.6 L -3.05 3.95 L -3.4 4.5 L -3.75 3.95 L -4.3 3.6 L -3.75 3.25 Z', braced: 'M -4.2 3 L -3.74 3.74 L -3 4.2 L -3.74 4.66 L -4.2 5.4 L -4.66 4.66 L -5.4 4.2 L -4.66 3.74 Z'},
+      ]},
+  );
+}
+
 // Things on the back follow it as it rises in the hunt, unless a shape says otherwise.
 for (const item of ITEMS) {
   if (item.slot === 'back') item.shapes.forEach(s => { if (!s.braced) s.braced = bracedBody(s.d); });
@@ -197,6 +306,7 @@ const SLOTS = [
   {id: 'neck', name: {en: 'Neck', 'zh-CN': '脖子'}},
   {id: 'back', name: {en: 'Back', 'zh-CN': '背上'}},
   {id: 'tail', name: {en: 'Tail', 'zh-CN': '尾巴'}},
+  {id: 'eyes', name: {en: 'Eyes', 'zh-CN': '眼睛'}},
 ];
 
 const hex = c => c.length >= 7 ? c : '#000000';
@@ -205,6 +315,15 @@ function tone(color, t) {
   const n = i => parseInt(h.slice(i, i + 2), 16);
   const mix = v => Math.round(t >= 0 ? v + (255 - v) * t : v * (1 + t));
   return '#' + [0, 2, 4].map(i => mix(n(i)).toString(16).padStart(2, '0')).join('').toUpperCase() + a;
+}
+
+// A colour written in the item's roles: a role, or [role, tone].
+const roleColor = (colors, c) => hex(Array.isArray(c) ? tone(colors[c[0]], c[1]) : colors[c]);
+// A shape's fade and outline, in the worn colours; outlines grow with the size and can be turned off where worn.
+function styled(out, s, colors, wear, size) {
+  if (s.to) out.fadeTo = roleColor(colors, s.to);
+  if (s.line && wear.lines !== false) { out.stroke = wear.lineColor || roleColor(colors, s.line); out.strokeWidth = F((s.lw ?? .8) * size); }
+  return out;
 }
 
 // How a wear's size, tilt and nudge move the item's points: around its anchor, then along.
@@ -222,12 +341,12 @@ function expand(item, wear) {
   const move = mover(item, wear);
   const part = item.slot === 'back' ? 'body' : item.slot === 'tail' ? 'tail' : 'head';
   return item.shapes.map(s => {
-    const color = Array.isArray(s.c) ? tone(colors[s.c[0]], s.c[1]) : colors[s.c];
-    const out = {part, space: part, color: hex(color), path: mapPath(s.d, move)};
+    const out = styled({part, space: part, color: roleColor(colors, s.c), path: mapPath(s.d, move)}, s, colors, wear, wear.size ?? 1);
     // Tucked, the whole item sits behind the chin and the head hides it as the cat looks up.
     if (s.layer === 'back' || wear.tucked) out.layer = 'back';
     if (s.asleep) out.asleep = mapPath(s.asleep, move);
     if (s.braced) out.braced = mapPath(s.braced, move);
+    if (s.dome) out.dome = movedDome(s.dome, move, wear.size ?? 1);
     if (part === 'tail') out.at = wear.at ?? item.at ?? 16;
     return out;
   });
@@ -247,6 +366,14 @@ function reach(shapes) {
 }
 const surfaceAt = (x, y) => 16 * Math.sqrt(Math.max(1 - (x / 32) ** 2 - (y / 30) ** 2, 0));
 const riseAt = (d, x, y) => d.height * Math.sqrt(Math.max(1 - ((x - d.center[0]) / d.radius[0]) ** 2 - ((y - d.center[1]) / d.radius[1]) ** 2, 0));
+// A face shape's own dome goes where the shape goes: bigger as it is worn bigger, its base as far in front of the face
+// where it is worn as where it was drawn (further, worn bigger).
+function movedDome(d, move, size) {
+  const [x, y] = move(d.center[0], d.center[1]);
+  const out = {center: [F(x), F(y)], radius: [F(d.radius[0] * size), F(d.radius[1] * size)], height: F(Math.min(d.height * size, 30))};
+  if (d.base !== undefined) out.base = F(Math.min(Math.max(surfaceAt(x, y) + (d.base - surfaceAt(d.center[0], d.center[1])) * size, 0), 30));
+  return out;
+}
 
 // A hat gets a dome worked out from where its shapes are, after the wearer's size, place and tilt: centred on them,
 // a little wider than they reach, and higher for taller hats. "Flat" gives it no height, so the hat still tips up and
@@ -264,7 +391,8 @@ function domed(shapes, wear) {
 // Face shapes marked lift stand off the face together, on one gentle dome over all of them that rests a little in front
 // of the face, so they turn with the head as one piece. An arm (a glasses' arm, a mask's strap) joins that piece at one
 // end and comes back to the face at the other: its own dome has no base, so it rises from the face itself, as high as
-// the piece where they join and not at all at its tip. Other shapes lie on the face, and so do arms with nothing to join.
+// the piece where they join and not at all at its tip. Other shapes lie on the face, and so do arms with nothing to
+// join, unless they have a dome of their own.
 function lifted(shapes, lifts) {
   const up = shapes.filter((_, i) => lifts[i] === true);
   if (!up.length) return shapes;
@@ -289,13 +417,36 @@ function armDome(pts, piece) {
 // An outfit is a list of worn things, each {item, colors, size, dx, dy, tilt, at, tucked, flat}. Each shape it puts
 // on the cat says which one it came from, so the page can take it off again when the file is reopened.
 function dress(outfit, find = builtIn) {
-  return outfit.map((w, n) => [w, n, w && find(w.item)]).filter(([, , item]) => item)
+  return outfit.map((w, n) => [w, n, w && find(w.item)]).filter(([, , item]) => item && item.slot !== 'eyes')
     .sort(([, a, x], [, b, y]) => ORDER[x.slot] - ORDER[y.slot] || a - b)
     .flatMap(([w, n, item]) => {
       const shapes = expand(item, w);
       const worn = item.slot === 'head' ? domed(shapes, w) : item.slot === 'face' ? lifted(shapes, item.shapes.map(s => s.lift)) : shapes;
       return worn.map(a => ({...a, outfit: n}));
     });
+}
+
+// Eyes are not worn things on the head but the cat's own eyes swapped out: the last pair in the outfit becomes the skin's
+// eye layers, in eye units (the right eye's centre at the origin, its iris about 9.7 by 9.1 in radius; the left eye is a
+// mirror copy). Each layer says which worn thing it came from.
+// Things worn `over` the eyes (lashes, a sparkle) keep the cat's own eyes under them and stack in the order worn, on
+// top of the one full pair if one is worn.
+function eyes(outfit, find = builtIn) {
+  const kind = w => w && find(w.item)?.slot === 'eyes' ? (find(w.item).over ? 'over' : 'full') : null;
+  const full = outfit.findLastIndex(w => kind(w) === 'full');
+  const worn = [full, ...outfit.map((w, n) => kind(w) === 'over' ? n : -1)].filter(n => n >= 0);
+  return worn.flatMap(n => {
+    const w = outfit[n], item = find(w.item), colors = {...item.roles, ...(w.colors || {})};
+    return item.shapes.map(s => {
+      const out = styled({color: roleColor(colors, s.c), path: s.d}, s, colors, w, 1);
+      if (s.pupil) out.followPupil = true;
+      if (s.closed) out.closed = true;
+      if (item.over) out.over = true;
+      if (s.braced) out.braced = s.braced;
+      out.outfit = n;
+      return out;
+    });
+  });
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
@@ -310,11 +461,13 @@ function cleanOutfit(o, find = builtIn) {
     if (!item || out.length === MAX_WORN) continue;
     seen.add(item.id ?? w.item);
     const clean = {item: w.item};
-    for (const [key, [lo, hi]] of Object.entries(RANGES)) {
+    for (const [key, [lo, hi]] of item.slot === 'eyes' ? [] : Object.entries(RANGES)) {
       if (typeof w[key] === 'number' && isFinite(w[key])) clean[key] = Math.min(hi, Math.max(lo, w[key]));
     }
     if (item.slot === 'neck' && w.tucked === true) clean.tucked = true;
     if (item.slot === 'head' && w.flat === true) clean.flat = true;
+    if (w.lines === false && item.shapes.some(s => s.line)) clean.lines = false;
+    if (typeof w.lineColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(w.lineColor) && item.shapes.some(s => s.line)) clean.lineColor = w.lineColor.toUpperCase();
     if (w.colors && typeof w.colors === 'object') {
       const colors = Object.fromEntries(Object.entries(w.colors).filter(([role, c]) => Object.hasOwn(item.roles, role) && typeof c === 'string' && HEX.test(c)));
       if (Object.keys(colors).length) clean.colors = colors;
@@ -347,10 +500,14 @@ const ROLE = /^[a-z][a-z0-9]{0,15}$/, ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // What's worn, as an item of its own: its colours, size, place, tilt and tuck drawn in, so worn plain it looks the
 // same. `from` notes the gallery or built-in item it started as. A hat's flat dome is the one thing left behind.
 function bake(item, wear, from) {
-  const move = mover(item, wear), out = {name: item.name};
+  const fixed = item.slot === 'eyes', move = fixed ? (x, y) => [x, y] : mover(item, wear), size = fixed ? 1 : wear.size ?? 1, out = {name: item.name};
   if (from) out.from = from;
   out.slot = item.slot;
   out.roles = {...item.roles, ...(wear.colors || {})};
+  // An outline colour picked where it is worn becomes a role of its own.
+  const pickedLine = wear.lineColor && wear.lines !== false && item.shapes.some(s => s.line);
+  if (pickedLine) out.roles.line = wear.lineColor;
+  if (item.over) out.over = true;
   if (item.anchor) out.anchor = [F(item.anchor[0] + (wear.dx ?? 0)), F(item.anchor[1] + (wear.dy ?? 0))];
   if (item.tilt !== undefined) out.tilt = item.tilt;
   if (item.slot === 'tail' && (wear.at ?? item.at) !== undefined) out.at = wear.at ?? item.at;
@@ -360,6 +517,11 @@ function bake(item, wear, from) {
     if (s.asleep) shape.asleep = mapPath(s.asleep, move);
     if (s.braced) shape.braced = mapPath(s.braced, move);
     if (s.lift) shape.lift = s.lift;
+    if (s.dome) shape.dome = movedDome(s.dome, move, size);
+    if (s.to) shape.to = s.to;
+    if (s.line && wear.lines !== false) { shape.line = pickedLine ? 'line' : s.line; if (s.lw !== undefined || size !== 1) shape.lw = F((s.lw ?? .8) * size); }
+    if (s.pupil) shape.pupil = true;
+    if (s.closed) shape.closed = true;
     return shape;
   });
   return out;
@@ -367,7 +529,7 @@ function bake(item, wear, from) {
 function checkItem(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('an item is a JSON object');
   for (const key of Object.keys(raw)) {
-    if (!['name', 'from', 'slot', 'roles', 'shapes', 'anchor', 'tilt', 'at'].includes(key)) throw new Error(`${key}: unknown key`);
+    if (!['name', 'from', 'slot', 'roles', 'shapes', 'anchor', 'tilt', 'at', 'over'].includes(key)) throw new Error(`${key}: unknown key`);
   }
   const item = {};
   if ('name' in raw) {
@@ -384,20 +546,39 @@ function checkItem(raw) {
   if (!SLOTS.some(s => s.id === raw.slot)) throw new Error(`slot: one of ${SLOTS.map(s => s.id).join(', ')}`);
   item.slot = raw.slot;
   const roles = raw.roles && typeof raw.roles === 'object' && !Array.isArray(raw.roles) ? Object.entries(raw.roles) : [];
-  if (roles.length < 1 || roles.length > 3 || !roles.every(([k, c]) => ROLE.test(k) && typeof c === 'string' && HEX.test(c))) {
-    throw new Error('roles: 1 to 3 colours, each a lowercase name and a #RRGGBB colour');
+  // Up to three colours, and an outline colour named line besides.
+  const counted = roles.filter(([k]) => k !== 'line').length;
+  if (counted < 1 || counted > 3 || !roles.every(([k, c]) => ROLE.test(k) && typeof c === 'string' && HEX.test(c))) {
+    throw new Error('roles: 1 to 3 colours, each a lowercase name and a #RRGGBB colour, and an outline colour named line if wanted');
   }
   item.roles = Object.fromEntries(roles.map(([k, c]) => [k, c.toUpperCase()]));
-  if (!Array.isArray(raw.shapes) || raw.shapes.length < 1 || raw.shapes.length > MAX_SHAPES) throw new Error(`shapes: 1 to ${MAX_SHAPES}`);
+  const isEyes = item.slot === 'eyes', most = isEyes ? 32 : MAX_SHAPES;
+  if (!Array.isArray(raw.shapes) || raw.shapes.length < 1 || raw.shapes.length > most) throw new Error(`shapes: 1 to ${most}`);
+  // A colour, a fade's end or an outline: a role name, or [role, tone].
+  const colorRef = (v, where) => {
+    const [role, t = 0] = Array.isArray(v) ? v : [v];
+    if (!Object.hasOwn(item.roles, role) || typeof t !== 'number' || !(Math.abs(t) <= 1) || Array.isArray(v) && v.length !== 2) {
+      throw new Error(`${where}: the colour is a role name, or [role, tone] with tone from -1 to 1`);
+    }
+    return v;
+  };
+  const keys = isEyes ? ['c', 'd', 'to', 'line', 'lw', 'braced', 'pupil', 'closed'] : ['c', 'd', 'to', 'line', 'lw', 'layer', 'asleep', 'braced', 'lift', 'dome'];
   item.shapes = raw.shapes.map((s, i) => {
     const at = `shapes[${i}]`;
     if (!s || typeof s !== 'object') throw new Error(`${at}: an object`);
-    for (const key of Object.keys(s)) if (!['c', 'd', 'layer', 'asleep', 'braced', 'lift'].includes(key)) throw new Error(`${at}.${key}: unknown key`);
-    const [role, t = 0] = Array.isArray(s.c) ? s.c : [s.c];
-    if (!Object.hasOwn(item.roles, role) || typeof t !== 'number' || !(Math.abs(t) <= 1) || Array.isArray(s.c) && s.c.length !== 2) {
-      throw new Error(`${at}.c: the colour is a role name, or [role, tone] with tone from -1 to 1`);
+    for (const key of Object.keys(s)) {
+      if (!keys.includes(key)) throw new Error(`${at}.${key}: ${['pupil', 'closed'].includes(key) ? 'eyes items only' : isEyes && ['layer', 'asleep', 'lift', 'dome'].includes(key) ? 'not for eyes' : 'unknown key'}`);
     }
-    const shape = {c: s.c, d: cleanPath(s.d, `${at}.d`)};
+    const shape = {c: colorRef(s.c, `${at}.c`), d: cleanPath(s.d, `${at}.d`)};
+    if ('to' in s) shape.to = colorRef(s.to, `${at}.to`);
+    if ('line' in s) shape.line = colorRef(s.line, `${at}.line`);
+    if ('lw' in s) {
+      if (!('line' in s) || typeof s.lw !== 'number' || s.lw < .2 || s.lw > 3) throw new Error(`${at}.lw: an outline's width, .2 to 3`);
+      shape.lw = s.lw;
+    }
+    for (const flag of ['pupil', 'closed']) {
+      if (flag in s) { if (typeof s[flag] !== 'boolean') throw new Error(`${at}.${flag}: true or false`); if (s[flag]) shape[flag] = true; }
+    }
     if ('layer' in s) { if (s.layer !== 'back') throw new Error(`${at}.layer: only "back"`); shape.layer = 'back'; }
     if ('asleep' in s) shape.asleep = cleanPath(s.asleep, `${at}.asleep`);
     if ('braced' in s) shape.braced = cleanPath(s.braced, `${at}.braced`);
@@ -406,8 +587,22 @@ function checkItem(raw) {
       if (item.slot !== 'face' || ![true, false, 'arm'].includes(s.lift)) throw new Error(`${at}.lift: true, false or "arm", face items only`);
       if (s.lift) shape.lift = s.lift;
     }
+    if ('dome' in s) {
+      const d = s.dome, pair = (v, lo, hi) => Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && n >= lo && n <= hi);
+      const deep = v => typeof v === 'number' && v >= 0 && v <= 30;
+      if (item.slot !== 'face' || s.lift || !d || typeof d !== 'object' || Object.keys(d).some(k => !['center', 'radius', 'height', 'base'].includes(k)) ||
+          !pair(d.center, -200, 200) || !pair(d.radius, 1, 200) || !deep(d.height) || 'base' in d && !deep(d.base)) {
+        throw new Error(`${at}.dome: {"center": [x, y], "radius": [rx, ry], "height": h, "base": b}, radii at least 1, height and base 0 to 30 (base may be left out); face items only, not with lift`);
+      }
+      shape.dome = {center: d.center, radius: d.radius, height: d.height, ...('base' in d ? {base: d.base} : {})};
+    }
     return shape;
   });
+  for (const key of ['anchor', 'tilt', 'at']) if (isEyes && key in raw) throw new Error(`${key}: eyes sit where the eyes are, as they are`);
+  if ('over' in raw) {
+    if (!isEyes || typeof raw.over !== 'boolean') throw new Error('over: true or false, eyes items only');
+    if (raw.over) item.over = true;
+  }
   if ('anchor' in raw) {
     if (!Array.isArray(raw.anchor) || raw.anchor.length !== 2 || !raw.anchor.every(v => typeof v === 'number' && Math.abs(v) <= 200)) {
       throw new Error('anchor: [x, y], within ±200');
@@ -423,5 +618,5 @@ function checkItem(raw) {
   return item;
 }
 
-return {ITEMS, SLOTS, MAX_WORN, MAX_SHAPES, RANGES, checkItem, cleanOutfit, dress, bake, tone};
+return {ITEMS, SLOTS, MAX_WORN, MAX_SHAPES, RANGES, checkItem, cleanOutfit, dress, eyes, bake, tone};
 })();

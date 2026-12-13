@@ -355,7 +355,7 @@ struct DisplayedFrame {
     }
 };
 
-bool RenderCat(Surface& surface, const DisplayedFrame& frame) {
+bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* cache = nullptr) {
     const auto& placement = frame.placement;
     const LONG left = frame.LeftOutset(), top = frame.TopOutset();
     const LONG catWidth = std::lround(cat::width * placement.scale);
@@ -363,6 +363,10 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame) {
     const LONG width = catWidth + left + frame.RightOutset(catWidth);
     const LONG height = catHeight + top + frame.BottomOutset(catHeight);
     if (!surface.Resize(width, height)) return false;
+    if (cache && !frame.guest.visible && !frame.scripted) {
+        cache->Render(surface.Pixels(), frame.pose, frame.skin, width, height, placement.topPadding, placement.scale);
+        return true;
+    }
     Gdiplus::Bitmap bitmap(width, height, width * 4, PixelFormat32bppPARGB, surface.Pixels());
     Gdiplus::Graphics g(&bitmap);
     g.Clear(Gdiplus::Color(0, 0, 0, 0));
@@ -380,7 +384,7 @@ class DreamRaster {
 public:
     bool Render(Surface& surface, const DisplayedFrame& frame) {
         if (!frame.pose.dreamCount || frame.pose.petSymbolCount || frame.guest.visible || frame.scripted) {
-            return RenderCat(surface, frame);
+            return RenderCat(surface, frame, &cache_);
         }
 
         // Restore the original pixels before drawing the next set of Zs in the same order as Draw.
@@ -403,6 +407,7 @@ public:
     }
 
 private:
+    cat::RasterCache cache_;
     Surface base_;
     std::optional<DisplayedFrame> frame_;
 };

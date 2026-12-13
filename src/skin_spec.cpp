@@ -197,6 +197,35 @@ MarkPath ParsePath(const std::wstring& path, const Fields& fields, std::wstring_
 }
 
 
+// Eye layers use the same paint and morph rules, in their own coordinate frame.
+Mark ParseShape(const Fields& fields) {
+    const auto color = *fields.Paint(L"color", true);
+    auto path = ParsePath(fields.Text(L"path", true), fields, L"path");
+    const auto morph = [&](const wchar_t* key) {
+        const auto value = fields.Value(key, JsonValueType::String, L"must be a string");
+        if (!value) return MarkPath{};
+        auto target = ParsePath(std::wstring(value.GetString()), fields, key);
+        if (target.size() != path.size() ||
+            !std::equal(target.begin(), target.end(), path.begin(), [](const auto& a, const auto& b) {
+                return a.kind == b.kind;
+            })) {
+            fields.Fail(key, L"must use the same commands as path");
+        }
+        return target;
+    };
+    auto asleep = morph(L"asleep");
+    auto braced = morph(L"braced");
+    Mark mark{};
+    mark.color = color;
+    mark.path = std::move(path);
+    mark.asleep = std::move(asleep);
+    mark.braced = std::move(braced);
+    mark.fadeTo = fields.Paint(L"fadeTo");
+    mark.stroke = fields.Paint(L"stroke");
+    mark.strokeWidth = static_cast<float>(std::clamp(fields.Number(L"strokeWidth", 1), 0.1, 6.0));
+    return mark;
+}
+
 Mark ParseMark(const Fields& fields, bool longhair, bool accessory = false) {
     constexpr std::pair<std::wstring_view, Part> parts[]{
         {L"head", Part::Head}, {L"ear", Part::Ear}, {L"body", Part::Body}, {L"farPaw", Part::FarPaw},
@@ -228,28 +257,19 @@ Mark ParseMark(const Fields& fields, bool longhair, bool accessory = false) {
     if (!longhair && (part == Part::Ear || part == Part::Ruff || (part == Part::Tail && !accessory))) {
         fields.Fail(L"part", L"exists only on longhair bodies");
     }
-    const auto color = *fields.Paint(L"color", true);
-    auto path = ParsePath(fields.Text(L"path", true), fields, L"path");
-    const auto morph = [&](const wchar_t* key) {
-        const auto value = fields.Value(key, JsonValueType::String, L"must be a string");
-        if (!value) return MarkPath{};
-        auto target = ParsePath(std::wstring(value.GetString()), fields, key);
-        if (target.size() != path.size() ||
-            !std::equal(target.begin(), target.end(), path.begin(), [](const auto& a, const auto& b) {
-                return a.kind == b.kind;
-            })) {
-            fields.Fail(key, L"must use the same commands as path");
-        }
-        return target;
-    };
-    auto asleep = morph(L"asleep");
-    auto braced = morph(L"braced");
+    auto mark = ParseShape(fields);
     const bool mirror = fields.Bool(L"mirror");
     if (mirror && !headSpace) fields.Fail(L"mirror", L"only head, skull and ear spaces can be mirrored");
     const bool onHead = accessory && part == Part::Head && !fields.Lookup(L"depth");
     const float depth = static_cast<float>(std::clamp(fields.Number(L"depth", onHead ? 0 : 14), 0.0, 30.0));
     const bool left = fields.Choice(L"side", sides, std::optional{false});
-    return {part, space, color, std::move(path), std::move(asleep), std::move(braced), mirror, depth, left, onHead};
+    mark.part = part;
+    mark.space = space;
+    mark.mirror = mirror;
+    mark.depth = depth;
+    mark.left = left;
+    mark.onHead = onHead;
+    return mark;
 }
 
 Dome ParseDome(const Fields& accessory, const IJsonValue& value, const std::wstring& prefix) {
@@ -368,6 +388,17 @@ SkinSpec ParseObject(const JsonObject& object) {
     spec.crease = palette.Paint(L"crease").value_or(dark ? Color(215, 131, 138, 140) : Color(195, 145, 122, 116));
     spec.mouth = palette.Paint(L"mouth").value_or(Color(255, 14, 12, 17));
 
+    if (const auto eyes = root.Array(L"eyeLayers")) {
+        if (eyes.Size() > 32) root.Fail(L"eyeLayers", L"at most 32");
+        for (unsigned int i = 0; i < eyes.Size(); ++i) {
+            const auto key = L"eyeLayers[" + std::to_wstring(i) + L"]";
+            const auto item = eyes.GetAt(i);
+            if (item.ValueType() != JsonValueType::Object) root.Fail(key, L"must be an object");
+            const Fields fields(item.GetObject(), key + L".");
+            spec.eyeLayers.push_back({ParseShape(fields), fields.Bool(L"followPupil"), fields.Bool(L"closed"),
+                                      fields.Bool(L"over")});
+        }
+    }
     if (const auto marks = root.Array(L"marks")) {
         if (marks.Size() > maxMarks) root.Fail(L"marks", L"at most 200 marks");
         spec.marks.reserve(marks.Size());
