@@ -37,6 +37,14 @@ struct PerchPresence {
         self.pending = nil
         return observed == nil ? .disappear : .appear
     }
+
+    // A cat hopping off goes at once rather than wait for the loss to settle.
+    mutating func leave() -> PerchEvent? {
+        guard shown != nil else { return nil }
+        shown = nil
+        pending = nil
+        return .disappear
+    }
 }
 
 enum PoofMode: String, CaseIterable {

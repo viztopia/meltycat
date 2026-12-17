@@ -207,14 +207,8 @@ final class SkinWindowController: NSObject {
     func update(current: SkinChoice, spec: SkinSpec) {
         preview.spec = spec
         let all = CustomSkins.all()
-        customs.removeAllItems()
-        for skin in all {
-            customs.addItem(withTitle: skin.spec.name)
-            customs.lastItem?.representedObject = skin.id
-        }
-        if case .custom(let id) = current, let index = all.firstIndex(where: { $0.id == id }) {
-            customs.selectItem(at: index)
-        }
+        fillSkinPopup(customs, skins: all, current: current)
+        deleteButton.isEnabled = customs.selectedItem != nil
         customRow.isHidden = all.isEmpty
     }
 

@@ -106,13 +106,119 @@ struct WindowLookup {
             lastLook = now
             return .all
         }
-        let moving = now - lastMoved < Self.settleInterval
-        guard holding || moving || now - lastLook >= Self.followInterval else { return nil }
+        guard holding || moving(now: now) || now - lastLook >= Self.followInterval else { return nil }
         lastLook = now
         return .one(tracked.id)
     }
 
+    func moving(now: Double) -> Bool { now - lastMoved < Self.settleInterval }
+
     mutating func lost() { lastFull = -.infinity }
+}
+
+// A window sliding on its own, as when a click on the wallpaper moves every window aside, covers a hundred points a
+// frame. The answer about it is a frame old by the time the cat is placed, and moving the cat's window takes another,
+// so the cat would trail far behind. It is placed instead where the window's corner will be when the frame shows,
+// from how fast that corner moved between the last answers. Only a steady slide is led: a window that jumps once,
+// turns back or has held still a moment is taken as it is, and no lead is longer than a few frames. Near the end of
+// a slide the window server answers late or repeats itself; the lead holds through that rather than drop, it fades as
+// the window slows, so the cat settles onto the corner, and the cat never steps back against the slide.
+struct WindowMotion {
+    static let maxGap = 0.1
+    static let maxLead = 2.0 / 60
+    static let flingSpeed: CGFloat = 30 * 60
+    static let fullLeadSpeed: CGFloat = 30 * 60
+    // Each corner the window has shown, when it was first seen there and when last.
+    private struct Answer {
+        var corner: CGPoint
+        var time: Double
+        var seen: Double
+    }
+    private var id: CGWindowID?
+    private var answers: [Answer] = []
+    // Where the cat was last led to, which way the window was heading, and when.
+    private var led: (corner: CGPoint, step: CGPoint, time: Double)?
+
+    mutating func add(_ window: FrontWindow?, at time: Double) {
+        guard let window else {
+            id = nil
+            answers = []
+            return
+        }
+        let corner = CGPoint(x: window.frame.maxX, y: window.frame.minY)
+        if window.id != id {
+            id = window.id
+            answers = [Answer(corner: corner, time: time, seen: time)]
+            led = nil
+            return
+        }
+        // The same corner again is either a window at rest or an answer from before the window server moved it.
+        if corner == answers.last?.corner {
+            answers[answers.count - 1].seen = time
+        } else {
+            answers = Array((answers + [Answer(corner: corner, time: time, seen: time)]).suffix(3))
+        }
+    }
+
+    mutating func frame(of window: FrontWindow, at time: Double) -> CGRect {
+        guard window.id == id, answers.count == 3,
+              answers[2].corner == CGPoint(x: window.frame.maxX, y: window.frame.minY) else {
+            led = nil
+            return window.frame
+        }
+        let (a, b, c) = (answers[0], answers[1], answers[2])
+        let before = CGPoint(x: b.corner.x - a.corner.x, y: b.corner.y - a.corner.y)
+        let step = CGPoint(x: c.corner.x - b.corner.x, y: c.corner.y - b.corner.y)
+        let elapsed = c.time - b.time
+        guard before.x * step.x + before.y * step.y > 0, elapsed > 0, elapsed < Self.maxGap, b.time - a.time < Self.maxGap,
+              time >= c.time, time - c.time < Self.maxGap else {
+            led = nil
+            return window.frame
+        }
+        let speed = hypot(step.x, step.y) / elapsed
+        let lead = min(time - c.time, Self.maxLead) / elapsed * min(1, speed / Self.fullLeadSpeed)
+        var corner = CGPoint(x: c.corner.x + step.x * lead, y: c.corner.y + step.y * lead)
+        if let led, time - led.time < Self.maxGap, led.step.x * step.x + led.step.y * step.y > 0,
+           (corner.x - led.corner.x) * step.x + (corner.y - led.corner.y) * step.y < 0 {
+            corner = led.corner
+        }
+        led = (corner, step, time)
+        return window.frame.offsetBy(dx: corner.x - window.frame.maxX, dy: corner.y - window.frame.minY)
+    }
+
+    // Thirty points a frame or more, twice running. A step counts from the last answer still showing the corner it
+    // left, so a window that sat still is timed from the moment it set off.
+    func flung(at time: Double) -> Bool {
+        guard answers.count == 3, time - answers[2].time < Self.maxGap else { return false }
+        func fast(_ a: Answer, _ b: Answer) -> Bool {
+            let elapsed = b.time - a.seen
+            return elapsed > 0 && hypot(b.corner.x - a.corner.x, b.corner.y - a.corner.y) >= Self.flingSpeed * elapsed
+        }
+        return fast(answers[0], answers[1]) && fast(answers[1], answers[2])
+    }
+}
+
+// A flung window is gone from under the cat before the cat can tell where it is heading, so the cat hops off rather
+// than trail it. Only a fling that starts under the cat does this: a window flung back in while the cat is away is
+// ridden once the cat is on it, and a window dragged by hand keeps its cat however fast it goes.
+struct Dismount {
+    enum Step { case stay, hop, away }
+
+    private var off: CGWindowID?
+    private var wasFlung = false
+
+    mutating func update(window: CGWindowID?, flung: Bool, holding: Bool, shown: Bool) -> Step {
+        let flying = flung && !holding && window != nil
+        defer { wasFlung = flying }
+        guard flying else {
+            off = nil
+            return .stay
+        }
+        if off == window { return .away }
+        guard !wasFlung, shown else { return .stay }
+        off = window
+        return .hop
+    }
 }
 
 // The cat's size as the person sets it, 50%–150% of the usual cat. The slider moves in 5% steps and settles on
