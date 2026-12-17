@@ -20,7 +20,9 @@ int main() {
     music::Snapshot sounded{now, now - 100ms, music::CaptureStatus::Ready, 120, .55};
     music::MusicMood mood;
     using Mode = music::GrooveMode;
-    if (music::SupportsBuild(19045) || !music::SupportsBuild(20348) || !music::SupportsBuild(22000) ||
+    if (music::SupportsBuild(18363) || !music::SupportsBuild(19041) || !music::SupportsBuild(19045) ||
+        !music::SupportsBuild(20348) || !music::SupportsBuild(22000) ||
+        music::DocumentedBuild(19045) || !music::DocumentedBuild(20348) ||
         quiet.Present(now) || failed.Present(now) || !sounded.Present(now + 4999ms) ||
         sounded.Present(now + 5s) || mood.Update(now, failed) != Mode::Off) return 1;
     std::cout << "PASS music build gate, failure and silence, and separate audio and head-motion holds\n";

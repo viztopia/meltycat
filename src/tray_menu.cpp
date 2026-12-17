@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -367,13 +366,6 @@ void ReplacePlaceholder(std::wstring& text, std::wstring_view placeholder, std::
     if (position != std::wstring::npos) text.replace(position, placeholder.size(), value);
 }
 
-std::string ReadSetting(const std::filesystem::path& path) {
-    std::ifstream config(path);
-    std::string setting;
-    config >> setting;
-    return setting;
-}
-
 constexpr std::optional<std::size_t> LanguageIndex(std::string_view setting) {
     for (std::size_t i = 0; i < std::size(languageChoices); ++i) {
         if (setting == languageChoices[i].setting) return i;
@@ -418,8 +410,8 @@ std::size_t PreferredLanguage(const wchar_t* languages) {
     return englishLanguage;
 }
 
-std::size_t LoadLanguage(const std::filesystem::path& path) {
-    if (const auto index = LanguageIndex(ReadSetting(path))) return *index;
+std::size_t LoadLanguage(const std::string& language) {
+    if (const auto index = LanguageIndex(language)) return *index;
     ULONG count = 0, size = 0;
     if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &size) || size == 0) {
         return englishLanguage;
@@ -429,21 +421,6 @@ std::size_t LoadLanguage(const std::filesystem::path& path) {
         return englishLanguage;
     }
     return PreferredLanguage(languages.c_str());
-}
-
-bool SaveSetting(const std::filesystem::path& path, std::string_view setting) {
-    if (path.empty()) return false;
-    auto temporary = path;
-    temporary += L".tmp";
-    std::ofstream config(temporary, std::ios::binary | std::ios::trunc);
-    if (!config) return false;
-    config << setting << '\n';
-    config.close();
-    if (!config || !MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        DeleteFileW(temporary.c_str());
-        return false;
-    }
-    return true;
 }
 
 } // namespace
@@ -467,38 +444,27 @@ std::wstring UpdateText::Newer(std::wstring_view version, std::wstring_view curr
     return result;
 }
 
-TrayMenu::TrayMenu(const SkinLibrary& library) : library_(library) {
-    const auto executable = ExecutablePath();
-    if (!executable.empty()) {
-        const auto directory = executable.parent_path();
-        skinSettings_ = directory / L"meltycat-skin.txt";
-        catSizeSettings_ = directory / L"meltycat-size.txt";
-        languageSettings_ = directory / L"meltycat-language.txt";
-        poofSettings_ = directory / L"meltycat-poof.txt";
-        encountersSettings_ = directory / L"meltycat-encounters.txt";
-        musicSettings_ = directory / L"meltycat-music.txt";
-        autoUpdateSettings_ = directory / L"meltycat-update-check.txt";
-        lastUpdateSettings_ = directory / L"meltycat-last-update-check.txt";
-    }
-    skinId_ = ReadSetting(skinSettings_);
+TrayMenu::TrayMenu(const SkinLibrary& library, Preferences& settings)
+    : settings_(settings), library_(library) {
+    skinId_ = settings_.Read("skin");
     skin_ = library_.Find(skinId_);
     if (!skin_) {
         skinId_ = "black";
         skin_ = library_.Find(skinId_);
     }
-    languageIndex_ = LoadLanguage(languageSettings_);
-    catSize_ = savedCatSize_ = cat_size::Stored(ReadSetting(catSizeSettings_));
-    const auto poofSetting = ReadSetting(poofSettings_);
+    languageIndex_ = LoadLanguage(settings_.Read("language"));
+    catSize_ = savedCatSize_ = cat_size::Stored(settings_.Read("size"));
+    const auto poofSetting = settings_.Read("poof");
     for (const auto& choice : poofChoices) {
         if (poofSetting == choice.setting) {
             poofMode_ = choice.mode;
             break;
         }
     }
-    encountersEnabled_ = ReadSetting(encountersSettings_) == "on";
-    musicEnabled_ = music::Supported() && ReadSetting(musicSettings_) == "on";
-    autoCheckUpdates_ = ReadSetting(autoUpdateSettings_) != "off";
-    const auto lastCheck = ReadSetting(lastUpdateSettings_);
+    encountersEnabled_ = settings_.Read("encounters") == "on";
+    musicEnabled_ = music::Supported() && settings_.Read("music") == "on";
+    autoCheckUpdates_ = settings_.Read("update-check") != "off";
+    const auto lastCheck = settings_.Read("last-update-check");
     std::chrono::seconds::rep seconds = 0;
     const auto result = std::from_chars(lastCheck.data(), lastCheck.data() + lastCheck.size(), seconds);
     if (result.ec == std::errc{} && result.ptr == lastCheck.data() + lastCheck.size() && seconds >= 0) {
@@ -522,7 +488,7 @@ SettingsText TrayMenu::SettingsLabels() const {
 
 bool TrayMenu::SetEncountersEnabled(bool enabled) {
     if (encountersEnabled_ == enabled) return true;
-    if (!SaveSetting(encountersSettings_, enabled ? "on" : "off")) return false;
+    if (!settings_.Save("encounters", enabled ? "on" : "off")) return false;
     encountersEnabled_ = enabled;
     return true;
 }
@@ -539,7 +505,7 @@ const wchar_t* TrayMenu::LanguageName(std::size_t index) { return languageChoice
 bool TrayMenu::SetLanguage(std::size_t index) {
     if (index >= LanguageCount() || languageIndex_ == index) return false;
     languageIndex_ = index;
-    SaveSetting(languageSettings_, languageChoices[index].setting);
+    settings_.Save("language", languageChoices[index].setting);
     return true;
 }
 
@@ -552,7 +518,7 @@ std::size_t TrayMenu::SelectedPoofMode() const {
 void TrayMenu::SetPoofMode(std::size_t index) {
     if (index >= std::size(poofChoices) || poofMode_ == poofChoices[index].mode) return;
     poofMode_ = poofChoices[index].mode;
-    SaveSetting(poofSettings_, poofChoices[index].setting);
+    settings_.Save("poof", poofChoices[index].setting);
 }
 
 bool TrayMenu::PreviewCatSize(int sliderPosition) {
@@ -564,7 +530,7 @@ bool TrayMenu::PreviewCatSize(int sliderPosition) {
 
 void TrayMenu::SaveCatSize() {
     if (catSize_ == savedCatSize_) return;
-    if (SaveSetting(catSizeSettings_, std::to_string(catSize_))) {
+    if (settings_.Save("size", std::to_string(catSize_))) {
         savedCatSize_ = catSize_;
     }
 }
@@ -583,12 +549,12 @@ void TrayMenu::RefreshStartupRegistration() const {
 
 void TrayMenu::SetAutoCheckUpdates(bool enabled) {
     autoCheckUpdates_ = enabled;
-    SaveSetting(autoUpdateSettings_, enabled ? "on" : "off");
+    settings_.Save("update-check", enabled ? "on" : "off");
 }
 
 void TrayMenu::RecordUpdateCheck(std::chrono::seconds time) {
     lastUpdateCheck_ = time;
-    SaveSetting(lastUpdateSettings_, std::to_string(time.count()));
+    settings_.Save("last-update-check", std::to_string(time.count()));
 }
 
 bool TrayMenu::SetSkin(std::string_view id) {
@@ -597,7 +563,7 @@ bool TrayMenu::SetSkin(std::string_view id) {
     if (!selected) return false;
     skinId_ = id;
     skin_ = selected;
-    SaveSetting(skinSettings_, skinId_);
+    settings_.Save("skin", skinId_);
     return true;
 }
 
@@ -663,7 +629,7 @@ TrayMenu::Action TrayMenu::Select(UINT command) {
     if (command == settingsCommand) return Action::OpenSettings;
     if (command == musicPrivacyCommand && musicEnabled_ && music::Supported()) return Action::OpenMusicPrivacy;
     if (command == musicCommand && music::Supported()) {
-        if (SaveSetting(musicSettings_, musicEnabled_ ? "off" : "on")) musicEnabled_ = !musicEnabled_;
+        if (settings_.Save("music", musicEnabled_ ? "off" : "on")) musicEnabled_ = !musicEnabled_;
         return Action::None;
     }
 

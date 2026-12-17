@@ -516,7 +516,8 @@ struct App {
     music::Motion groovePose;
     std::optional<Clock::time_point> grooveAt;
     encounters::Runtime encounters;
-    encounters::Library encounterLibrary;
+    Preferences preferences = Preferences::Open();
+    encounters::Library encounterLibrary{preferences};
     encounters::ScriptedStage scriptedStage;
     encounters::TrashWatcher trashWatcher;
     std::deque<std::filesystem::path> pendingEncounterFiles;
@@ -527,7 +528,7 @@ struct App {
     bool sessionLocked = false;
     NOTIFYICONDATAW tray{};
     SkinLibrary skins;
-    TrayMenu trayMenu{skins};
+    TrayMenu trayMenu{skins, preferences};
     SkinWindow skinWindow{skins, trayMenu, [this] { RefreshTrayIcon(); }};
     EncountersWindow encountersWindow{
         trayMenu, encounters, encounterLibrary,

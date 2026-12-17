@@ -18,6 +18,8 @@ func poofTests() {
     check(presence.update(now: 0.9, observed: 9, holding: false) == .appear, "appears on the new window")
     check(presence.update(now: 1.0, observed: 4, holding: false) == .move, "jumps to another window at once")
     check(presence.shown == 4, "follows the jump")
+    check(presence.leave() == .disappear && presence.shown == nil, "hopping off leaves at once")
+    check(presence.leave() == nil, "a cat already gone has nothing to leave")
 
     // While a window is being dragged the button stays down; a cat that has left waits for the drop.
     var dragged = PerchPresence()

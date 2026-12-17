@@ -1,5 +1,6 @@
 #include "encounter_library.h"
-#include "skin_library.h"
+#include "atomic_write.h"
+#include <sstream>
 #include "skin_resources.h"
 
 #include <shlobj.h>
@@ -18,33 +19,12 @@ std::filesystem::path RoamingEncounters() {
     return std::filesystem::path(folder.get()) / L"meltycat" / L"encounters";
 }
 
-std::filesystem::path SettingsPath() {
-    const auto executable = ExecutablePath();
-    return executable.empty() ? std::filesystem::path{} : executable.parent_path() / L"meltycat-encounters-enabled.txt";
-}
-
 // The id grammar also permits names like "con". Use verbatim absolute paths for library files.
 std::filesystem::path LiteralPath(const std::filesystem::path& path) {
     if (!path.is_absolute() || path.native().compare(0, 4, L"\\\\?\\") == 0) return path;
     const auto native = std::filesystem::path(path).make_preferred().native();
     if (native.compare(0, 2, L"\\\\") == 0) return L"\\\\?\\UNC\\" + native.substr(2);
     return L"\\\\?\\" + native;
-}
-
-bool AtomicWrite(const std::filesystem::path& path, std::string_view bytes, bool replace) {
-    auto temporary = path;
-    temporary += L".tmp";
-    const HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
-                                    FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    const bool saved = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
-                       written == bytes.size() && FlushFileBuffers(file);
-    CloseHandle(file);
-    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
-    if (saved && MoveFileExW(temporary.c_str(), path.c_str(), flags)) return true;
-    DeleteFileW(temporary.c_str());
-    return false;
 }
 
 bool BuiltInId(std::wstring_view id) {
@@ -84,17 +64,17 @@ std::optional<std::string> ReadEncounterFile(const std::filesystem::path& path, 
     return bytes;
 }
 
-Library::Library() : Library(RoamingEncounters(), SettingsPath()) {}
+Library::Library(Preferences& settings) : Library(RoamingEncounters(), settings) {}
 
-Library::Library(std::filesystem::path directory, std::filesystem::path settings)
-    : directory_(LiteralPath(directory)), settings_(std::move(settings)) {
+Library::Library(std::filesystem::path directory, Preferences& settings)
+    : directory_(LiteralPath(directory)), settings_(settings) {
     for (const auto resource : {ID_CRAB_ENCOUNTER, ID_PAPER_BALL}) {
         if (auto encounter = LoadBuiltInEncounter(resource)) {
             builtIns_.push_back(std::make_shared<EncounterFile>(std::move(*encounter)));
         }
     }
-    std::ifstream input(settings_, std::ios::binary);
-    for (std::string line; std::getline(input, line);) {
+    std::istringstream input(settings_.Read("encounters-enabled"));
+    for (std::string line; std::getline(input, line, ',');) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const std::wstring id(line.begin(), line.end());
         if (id != L"crab" && IsEncounterId(id)) enabled_.insert(id);
@@ -146,13 +126,12 @@ void Library::RefreshTrashListener() {
 }
 
 bool Library::WriteEnabled(const EnabledIds& ids) const {
-    if (settings_.empty()) return false;
     std::string bytes;
     for (const auto& id : ids) {
+        if (!bytes.empty()) bytes.push_back(',');
         bytes += winrt::to_string(winrt::hstring(id));
-        bytes.push_back('\n');
     }
-    return AtomicWrite(settings_, bytes, true);
+    return settings_.Save("encounters-enabled", bytes);
 }
 
 bool Library::SetEnabled(std::wstring_view id, bool on) {

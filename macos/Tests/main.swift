@@ -407,6 +407,68 @@ do {
     check(sliding.next(now: 0.72, app: 1, tracked: moved(1260), holding: false) == .all, "sliding: a full list")
     check(sliding.next(now: 0.73, app: 1, tracked: moved(1260), holding: false) == nil,
           "sliding: settled, only 15 times a second again")
+    check(sliding.moving(now: 0.41) && !sliding.moving(now: 0.73), "sliding: moving until still for half a second")
+
+    // The answer about a sliding window is a frame old, and moving the cat's own window takes another, so the cat is
+    // placed where the window's corner will be by then, from how fast it moved between the last answers.
+    let frame = 1.0 / 60
+    let slid = moved(880).frame.offsetBy(dx: -240, dy: 0)
+    var motion = WindowMotion()
+    for (i, x) in [1000, 1000, 1000].enumerated() { motion.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(motion.frame(of: moved(1000), at: 4 * frame) == moved(1000).frame, "motion: a window at rest stays put")
+    motion = WindowMotion()
+    for (i, x) in [1120, 1000, 880].enumerated() { motion.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(motion.frame(of: moved(880), at: 4 * frame) == slid, "motion: a sliding window is met where it will be")
+    check(motion.frame(of: moved(880), at: 2 * frame + 0.09) == slid, "motion: never led by more than two frames")
+    check(motion.frame(of: moved(880), at: 2 * frame + 0.2) == moved(880).frame, "motion: an old answer is not led")
+    motion.add(moved(880), at: 3 * frame)
+    check(motion.frame(of: moved(880), at: 4 * frame) == slid,
+          "motion: an answer from before the window server moved it again keeps the lead, so the cat does not step back")
+    var easing = WindowMotion()
+    for (i, x) in [1030, 1015, 1000].enumerated() { easing.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(easing.frame(of: moved(1000), at: 4 * frame).minX == 1000 - 15,
+          "motion: a slowing window is led less, so the cat settles onto the corner as it stops")
+    motion.add(moved(860), at: 3.5 * frame)
+    check(motion.frame(of: moved(860), at: 4.5 * frame).minX == slid.minX,
+          "motion: the cat never steps back against the slide, it waits for the window to catch up")
+    var snap = WindowMotion()
+    for (i, x) in [1000, 1000, 200].enumerated() { snap.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(snap.frame(of: moved(200), at: 3 * frame) == moved(200).frame, "motion: a window that jumps once is not flung on")
+    var turn = WindowMotion()
+    for (i, x) in [1000, 880, 1000].enumerated() { turn.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(turn.frame(of: moved(1000), at: 3 * frame) == moved(1000).frame, "motion: a turn back is not led")
+    var other = WindowMotion()
+    for (i, x) in [1120, 1000, 880].enumerated() { other.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    let elsewhere = FrontWindow(pid: 1, id: 21, frame: moved(880).frame)
+    other.add(elsewhere, at: 3 * frame)
+    check(other.frame(of: elsewhere, at: 4 * frame) == elsewhere.frame, "motion: another window starts afresh")
+
+    // Flung: thirty points a frame or more, twice running, as when a click on the wallpaper slides the windows aside.
+    var fling = WindowMotion()
+    for (i, x) in [1000, 1000, 1000, 880, 760].enumerated() { fling.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(!WindowMotion().flung(at: 0), "fling: nothing known, nothing flung")
+    check(fling.flung(at: 4 * frame), "fling: seen at the second fast step after rest")
+    fling.add(moved(760), at: 5 * frame)
+    check(fling.flung(at: 5 * frame), "fling: an answer from before the window server moved it again keeps the fling")
+    check(!fling.flung(at: 4 * frame + 0.2), "fling: over once the window has been still a moment")
+    var resting = WindowMotion()
+    for (i, x) in [1000, 1000, 1000].enumerated() { resting.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(!resting.flung(at: 2 * frame), "fling: a window at rest")
+    var slow = WindowMotion()
+    for (i, x) in [1000, 990, 980].enumerated() { slow.add(moved(CGFloat(x)), at: Double(i) * frame) }
+    check(!slow.flung(at: 2 * frame), "fling: a slow move is followed, not hopped off")
+    check(!snap.flung(at: 2 * frame), "fling: a window that jumps once is followed")
+
+    // The cat hops off a window the system flings aside rather than trail it, and rides one that slides back in.
+    var hop = Dismount()
+    check(hop.update(window: 20, flung: false, holding: false, shown: true) == .stay, "hop: a still window keeps its cat")
+    check(hop.update(window: 20, flung: true, holding: false, shown: true) == .hop, "hop: flung with the cat on it, it hops off")
+    check(hop.update(window: 20, flung: true, holding: false, shown: false) == .away, "hop: and stays off while it flies")
+    check(hop.update(window: 20, flung: false, holding: false, shown: false) == .stay, "hop: free to come back once it slows")
+    check(hop.update(window: 20, flung: true, holding: false, shown: false) == .stay, "hop: a window flung back in, cat away")
+    check(hop.update(window: 20, flung: true, holding: false, shown: true) == .stay, "hop: is ridden once the cat is back on")
+    var dragging = Dismount()
+    check(dragging.update(window: 20, flung: true, holding: true, shown: true) == .stay, "hop: never off a window dragged by hand")
     var switching = WindowLookup()
     _ = switching.next(now: 0, app: 1, tracked: editor, holding: false)
     _ = switching.next(now: 0.07, app: 1, tracked: editor, holding: false)
@@ -556,6 +618,12 @@ do {
     var petting = Pose.awake
     petting.squint = 1
     check(frameInterval(perched: false, pose: nil, secondsSinceInput: 0) == 0.25, "polls slowly with no perch")
+    check(frameInterval(perched: false, pose: nil, secondsSinceInput: 5, windowMoving: true) == 1.0 / 60,
+          "full rate with no perch while the window it left moves, so the cat is back once its corner shows")
+    check(frameInterval(perched: false, pose: nil, secondsSinceInput: 5, secondsSinceClick: 0.3) == 1.0 / 60,
+          "full rate with no perch just after a click, which may bring the windows back")
+    check(frameInterval(perched: false, pose: nil, secondsSinceInput: 0, secondsSinceClick: 2) == 0.25,
+          "typing with no perch stays slow")
     check(frameInterval(perched: true, pose: .awake, secondsSinceInput: 0.2) == 1.0 / 60, "full rate right after input")
     check(frameInterval(perched: true, pose: hunting, secondsSinceInput: 5) == 1.0 / 60, "full rate while hunting")
     check(frameInterval(perched: true, pose: petting, secondsSinceInput: 5) == 1.0 / 60, "full rate while petting")
@@ -564,6 +632,8 @@ do {
     stillTail.tailMotion = 0
     check(frameInterval(perched: true, pose: stillTail, secondsSinceInput: 20) == 1.0 / 30, "half rate when awake and still")
     check(frameInterval(perched: true, pose: asleep, secondsSinceInput: 30) == 1.0 / 15, "quarter rate asleep")
+    check(frameInterval(perched: true, pose: asleep, secondsSinceInput: 30, windowMoving: true) == 1.0 / 60,
+          "full rate while its window moves on its own")
     var grooving = asleep
     grooving.grooveTilt = 0.4
     check(frameInterval(perched: true, pose: grooving, secondsSinceInput: 30) == 1.0 / 30, "half rate asleep to music")
@@ -958,6 +1028,7 @@ styleTests()
 sharedStyleTests()
 musicPlayersTests()
 catSizeTests()
+skinPopupTests()
 
 print(failures == 0 ? "OK" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

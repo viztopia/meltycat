@@ -4,12 +4,12 @@
 
 #include "music.h"
 #include "poof.h"
+#include "preferences.h"
 #include "skin_library.h"
 
 #include <array>
 #include <chrono>
 #include <cstddef>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -76,7 +76,7 @@ class TrayMenu {
 public:
     enum class Action { None, SkinChanged, ChangeSkin, OpenEncounters, OpenMusicPrivacy, OpenSettings, CheckForUpdates, Exit };
 
-    explicit TrayMenu(const SkinLibrary& library);
+    TrayMenu(const SkinLibrary& library, Preferences& settings);
 
     const Skin& ActiveSkin() const { return skin_; }
     const std::string& SkinId() const { return skinId_; }
@@ -110,14 +110,7 @@ public:
     Action Select(UINT command);
 
 private:
-    std::filesystem::path skinSettings_;
-    std::filesystem::path catSizeSettings_;
-    std::filesystem::path languageSettings_;
-    std::filesystem::path poofSettings_;
-    std::filesystem::path encountersSettings_;
-    std::filesystem::path musicSettings_;
-    std::filesystem::path autoUpdateSettings_;
-    std::filesystem::path lastUpdateSettings_;
+    Preferences& settings_;
     const SkinLibrary& library_;
     std::string skinId_;
     Skin skin_;

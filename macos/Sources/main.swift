@@ -24,8 +24,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let windowQueue = DispatchQueue(label: "io.github.viztopia.meltycat.windows", qos: .userInteractive)
     var frontWindow: FrontWindow?
     var windowLookup = WindowLookup()
+    var windowMotion = WindowMotion()
+    var dismount = Dismount()
+    var clickMonitor: Any?
     // Asking NSWorkspace each frame refetches the app's properties every time; the activation notice keeps this.
     var frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    var frontIsFinder = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     var presence = PerchPresence()
     var poofs: [PoofWindow] = []
     var appearStart: TimeInterval?
@@ -104,6 +108,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Settings.encounters { encounters = EncounterRuntime.load(firstVisitCertain: false) }
         updateTrashWatch()
         rebuildMenu()
+        // A hidden cat looks only four times a second, and a click may bring back the window it hopped off, as on the
+        // wallpaper once the windows have slid aside. Mouse clicks only: watching them needs no permission.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            guard let self, self.displayed == nil, !self.screensAsleep else { return }
+            self.frame()
+        }
         // The menu bar turns dark or light with the wallpaper and system appearance.
         appearanceObservation = statusItem?.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { self?.updateMenuIcon() }
@@ -215,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func appActivated(_ note: Notification) {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         frontPID = app?.processIdentifier ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        frontIsFinder = (app ?? NSWorkspace.shared.frontmostApplication)?.bundleIdentifier == "com.apple.finder"
         if !screensAsleep { frame() }
     }
 
@@ -519,11 +530,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if lookingUp { return }
-        let holding = CGEventSource.buttonState(.combinedSessionState, button: .left)
+        // Every frame while the mouse is held, and for a moment after a click on the desktop, which slides the windows
+        // aside: the cat sees the slide begin and can hop off before it is left behind.
+        let holding = CGEventSource.buttonState(.combinedSessionState, button: .left) || frontIsFinder && secondsSinceClick < 1
         guard let query = windowLookup.next(now: CACurrentMediaTime(), app: pid, tracked: frontWindow, holding: holding)
         else { return }
         lookingUp = true
         let previous = frontWindow?.id
+        let asked = CACurrentMediaTime()
         windowQueue.async { [weak self] in
             let window: FrontWindow?
             switch query {
@@ -542,12 +556,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let moved = window?.id != self.frontWindow?.id
                 self.frontWindow = window
+                self.windowMotion.add(window, at: asked)
                 if moved && !self.screensAsleep { self.frame() }
             }
         }
     }
 
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    var secondsSinceClick: TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+    }
 
     // The leaving cat is drawn in the puff's own window, so the overlay can already be elsewhere.
     func puffOut(_ displayed: DisplayedFrame, now: TimeInterval, cloud: Bool) {
@@ -570,11 +589,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func frame(at time: TimeInterval = CACurrentMediaTime()) {
         noteCanPlay()
         lookUpFrontWindow()
-        let observed = frontWindow.flatMap(findPerch(on:))
         let now = max(time, lastFrameTime)
         lastFrameTime = now
         let holding = CGEventSource.buttonState(.combinedSessionState, button: .left)
-        let event = presence.update(now: now, observed: observed?.windowID, holding: holding)
+        let hop = dismount.update(window: frontWindow?.id, flung: windowMotion.flung(at: now), holding: holding,
+                                  shown: frontWindow != nil && presence.shown == frontWindow?.id)
+        // A window dragged by hand goes where the hand takes it, so only one moving on its own is led.
+        let observed = hop != .stay ? nil : frontWindow.flatMap { window in
+            findPerch(on: holding ? window : FrontWindow(pid: window.pid, id: window.id, frame: windowMotion.frame(of: window, at: now)))
+        }
+        let event = hop == .hop ? presence.leave() : presence.update(now: now, observed: observed?.windowID, holding: holding)
         let puff = event.map { poofGate.cloud(for: $0, at: now, mode: Settings.poof) } == true
         let style = poofStyle(puff: puff, reduceMotion: reduceMotion)
         if event == .disappear, style != .none, let displayed { puffOut(displayed, now: now, cloud: style == .cloud) }
@@ -608,6 +632,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Mouse, buttons, wheel and keys alike; only the time is read, never the event.
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let windowMoving = windowLookup.moving(now: CACurrentMediaTime())
         animation.observe(now: now, cursor: cursor, inputTime: now - idle, scale: perch?.placement.scale ?? 1,
                           overCat: overCat)
         let heard = music.take()
@@ -642,7 +667,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if displayed != nil { overlay.orderOut(nil) }
             displayed = nil
             appearStart = nil
-            schedule(poofs.isEmpty ? frameInterval(perched: false, pose: nil, secondsSinceInput: idle) : 1.0 / 60)
+            schedule(poofs.isEmpty ? frameInterval(perched: false, pose: nil, secondsSinceInput: idle, windowMoving: windowMoving,
+                                                   secondsSinceClick: secondsSinceClick) : 1.0 / 60)
             return
         }
         let placement = perch.placement
@@ -661,7 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let encounterMoved = guestChanged(guest, shown: displayed?.guest) || eyesChanged(pose, shown: displayed?.pose)
             || show != displayed?.scripted
         let effects = !poofs.isEmpty || appearStart != nil || encounterMoved
-        schedule(effects ? 1.0 / 60 : frameInterval(perched: true, pose: pose, secondsSinceInput: idle))
+        schedule(effects ? 1.0 / 60 : frameInterval(perched: true, pose: pose, secondsSinceInput: idle, windowMoving: windowMoving))
         let skinID = "\(skin.setting)#\(skinRevision)"
         if resting && samePlacement && displayed?.resting == true && displayed?.skin == skinID && !arriving
             && !encounterMoved { return }

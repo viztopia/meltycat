@@ -580,8 +580,10 @@ cat; unlike other input it doesn't reset the idle time, so the cat may doze ligh
   the 5 s hold) or from the cat falling asleep by idle, whichever is later: no sooner than about 35 s after a pause
   and 36 s after the last input. Nothing an Encounter did before resumes.
 - **Off by default and capability-gated.** Where the platform can't capture (macOS before 14.2, Windows before build
-  20348, a refused permission), the option is unavailable or hears nothing; activation failure fails closed, with no
-  fallback to capturing the whole system's sound. With it off, everything behaves exactly as without music. The app's
+  19041, a refused permission), the option is unavailable or hears nothing; activation failure fails closed, with no
+  fallback to capturing the whole system's sound. Windows builds 19041–20347 (Windows 10 2004 and later) are best
+  effort and untested: Microsoft documents per-process capture from 20348, and there a failed capture reads as
+  unavailable, not as a permission problem. With it off, everything behaves exactly as without music. The app's
   minimum OS doesn't change.
 - **Reduce motion**: no nodding; music still keeps the cat out of deep sleep.
 

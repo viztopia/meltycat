@@ -41,7 +41,7 @@ Nine built-in skins, 15 interface languages.
 ## Nod Along to Music
 
 Turn on **Nod Along to Music** in the menu, and the cat nods or sways to whatever your music player is playing. A song
-wakes it from a nap, and it won't sleep deeply while the music's on. On macOS 14.2+ or Windows 11.
+wakes it from a nap, and it won't sleep deeply while the music's on. On macOS 14.2+ or Windows 11 (Windows 10 2004+ may also work).
 
 It listens to Spotify, NetEase Cloud Music, QQ Music and Soda Music, and on Windows also KuGou. Browsers, calls, games
 and other apps aren't heard. MeltyCat analyses the sound on your computer and never records or saves it. On macOS it
@@ -93,7 +93,7 @@ Grab the latest build from the [Releases page](../../releases/latest). Each rele
 
 ### Windows 10 / 11 (x64)
 
-1. Download `meltycat-windows-x64.zip` and extract it to a folder you can write to. Preferences are saved next to the executable, so avoid `Program Files`.
+1. Download `meltycat-windows-x64.zip` and extract it to any folder. Preferences are kept in `%APPDATA%\meltycat`, so a newer version extracted somewhere else still has them.
 2. Double-click `meltycat.exe`. No installer or extra runtime is needed.
 3. The cat appears on your active window, and a cat icon appears in the system tray. Right-click it to change skins, open **Settings…** to adjust the cat's size or language, or exit. If you do not see the icon, check the hidden icons under the `^` arrow.
 4. If Windows SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**. The executable is not code-signed.

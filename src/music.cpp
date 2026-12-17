@@ -353,8 +353,8 @@ void ReadPackets(IAudioClient& client, HANDLE stop, HANDLE target, DWORD pid, Sn
 
 } // namespace
 
-bool Supported() {
-    static const bool supported = [] {
+static DWORD WindowsBuild() {
+    static const DWORD build = [] {
         const FARPROC address = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
         using QueryVersion = LONG (WINAPI*)(OSVERSIONINFOW*);
         QueryVersion query = nullptr;
@@ -362,9 +362,13 @@ bool Supported() {
         std::memcpy(&query, &address, sizeof(query));
         OSVERSIONINFOW version{};
         version.dwOSVersionInfoSize = sizeof(version);
-        return query && query(&version) == 0 && SupportsBuild(version.dwBuildNumber);
+        return query && query(&version) == 0 ? version.dwBuildNumber : DWORD{0};
     }();
-    return supported;
+    return build;
+}
+
+bool Supported() {
+    return SupportsBuild(WindowsBuild());
 }
 
 bool Snapshot::Present(Clock::time_point now) const {
@@ -497,7 +501,8 @@ void Capture::Run() {
                     Publish(state);
                 }
             } catch (const std::exception&) {
-                state = {{}, {}, pid ? CaptureStatus::PlayerInaudible : CaptureStatus::Unavailable};
+                state = {{}, {}, pid && DocumentedBuild(WindowsBuild())
+                    ? CaptureStatus::PlayerInaudible : CaptureStatus::Unavailable};
                 Publish(state);
             }
             const DWORD retryMs = state.status == CaptureStatus::Ready ? 1000 : 2000;
