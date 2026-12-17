@@ -11,7 +11,9 @@
 
 namespace music {
 
-constexpr bool SupportsBuild(DWORD build) { return build >= 20348; }
+// Process loopback is best effort on Windows 10 2004+ below the documented minimum.
+constexpr bool SupportsBuild(DWORD build) { return build >= 19041; }
+constexpr bool DocumentedBuild(DWORD build) { return build >= 20348; }
 bool Supported();
 
 enum class CaptureStatus { Ready, PlayerInaudible, Unavailable };
