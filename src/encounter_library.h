@@ -1,6 +1,7 @@
 #pragma once
 
 #include "encounters.h"
+#include "preferences.h"
 
 #include <memory>
 
@@ -11,8 +12,8 @@ using InstalledEncounter = std::shared_ptr<const EncounterFile>;
 
 class Library {
 public:
-    Library();
-    Library(std::filesystem::path directory, std::filesystem::path settings);
+    explicit Library(Preferences& settings);
+    Library(std::filesystem::path directory, Preferences& settings);
 
     const std::vector<InstalledEncounter>& Entries() const { return entries_; }
     InstalledEncounter Find(std::wstring_view id) const;
@@ -29,7 +30,8 @@ private:
     void RefreshTrashListener();
     std::filesystem::path Path(std::wstring_view id) const;
 
-    std::filesystem::path directory_, settings_;
+    std::filesystem::path directory_;
+    Preferences& settings_;
     std::vector<InstalledEncounter> builtIns_, entries_;
     EnabledIds enabled_;
     InstalledEncounter trashListener_;

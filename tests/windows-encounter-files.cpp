@@ -169,9 +169,56 @@ public:
     const fs::path path;
 };
 
+void CheckPreferences() {
+    TestFolder folder;
+    const auto local = folder.path / L"new", old = folder.path / L"old location";
+    const auto roaming = folder.path / L"roaming", file = roaming / L"meltycat/settings.txt";
+    fs::create_directory(local);
+    fs::create_directory(old);
+    Preferences clean(folder.path / L"clean", local);
+    Check(clean.Read("music").empty() && fs::is_empty(local) &&
+          fs::exists(folder.path / L"clean/meltycat/settings.txt"), L"fresh defaults leave exe folder empty");
+
+    const std::map<std::string, std::string> legacy{
+        {"skin", "ragdoll"}, {"size", "125"}, {"language", "en"}, {"poof", "off"},
+        {"encounters", "on"}, {"music", "on"}, {"update-check", "off"},
+        {"last-update-check", "12345"}, {"encounters-enabled", "paper-ball\r\njump"}};
+    for (const auto& [key, value] : legacy)
+        std::ofstream(old / ("meltycat-" + key + ".txt"), std::ios::binary) << value << "\r\n";
+    Preferences beside(folder.path / L"beside", old);
+    Preferences migrated(roaming, local, old);
+    for (const auto& [key, value] : legacy) {
+        const auto expected = key == "encounters-enabled" ? "paper-ball,jump" : value;
+        Check(beside.Read(key) == expected && migrated.Read(key) == expected,
+              L"both local and startup migrations retain " + std::wstring(key.begin(), key.end()));
+    }
+    Check(migrated.Save("music", "off"), L"save after migration");
+    std::ofstream(file, std::ios::app | std::ios::binary) << "future=猫=1\n";
+    const auto before = Read(file);
+    Preferences moved(roaming, old);
+    Check(Read(file) == before && moved.Read("music") == "off" && moved.Save("size", "110") &&
+          Preferences(roaming, local).Read("future") == "猫=1", L"new settings win and preserve unknown UTF-8 keys");
+    for (const auto& [key, value] : legacy)
+        Check(Read(old / ("meltycat-" + key + ".txt")) == value + "\r\n", L"legacy bytes unchanged");
+
+    std::ofstream(local / L"meltycat-size.txt") << "90\n";
+    Preferences partial(folder.path / L"partial", local, old);
+    Check(partial.Read("size") == "90" && partial.Read("music").empty(), L"partial local settings use defaults");
+    Preferences fallback({}, local);
+    Check(fallback.Read("size") == "90" && fallback.Save("encounters-enabled", "paper-ball,jump") &&
+          Read(local / L"meltycat-encounters-enabled.txt") == "paper-ball\njump\n",
+          L"missing roaming path uses legacy files");
+    const auto saved = Read(file);
+    const HANDLE lock = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    Check(lock != INVALID_HANDLE_VALUE && !moved.Save("music", "on") && moved.Read("music") == "off" &&
+          Read(file) == saved, L"failed replacement preserves settings in memory and on disk");
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+}
+
 void CheckLibraryAndStage() {
     TestFolder folder;
-    const auto imports = folder.path / L"encounters", settings = folder.path / L"enabled.txt";
+    const auto imports = folder.path / L"encounters";
+    Preferences settings(folder.path, {});
     fs::create_directory(imports);
     const auto bytes = Read(L"encounters/files/accept/jump.meltyencounter");
     std::wstring error;
@@ -233,12 +280,14 @@ void CheckLibraryAndStage() {
     Check(library.Remove(id, error) && !fs::exists(installed) && !library.Enabled(id),
           L"successful removal deletes the file and forgets the switch");
     Check(library.Save(*file, bytes, false, error) && library.Enabled(id), L"reimport after removal starts enabled");
-    Check(Library(imports, settings).Enabled(id), L"enabled setting survives reload");
+    Preferences reopened(folder.path, {});
+    Check(Library(imports, reopened).Enabled(id), L"enabled setting survives reload");
     Check(Read(imports / L"wrong-id.meltyencounter") == bytes && Read(imports / L"malformed.meltyencounter") == "not json",
           L"manual mismatches and invalid content remain untouched");
 
     const auto blocked = folder.path / L"blocked";
-    Library cannotSave(blocked, folder.path / L"missing" / L"enabled.txt");
+    Preferences unavailable({}, folder.path / L"missing");
+    Library cannotSave(blocked, unavailable);
     Check(!cannotSave.Save(*file, bytes, false, error) && !cannotSave.Find(id) && !cannotSave.Enabled(id) &&
           !fs::exists(blocked / (id + encounterExtension)), L"failed settings write rolls back a new import");
 
@@ -452,6 +501,7 @@ int main() {
         if (Gdiplus::GdiplusStartup(&graphics, &options, nullptr) != Gdiplus::Ok) return 1;
         CheckCatSize();
         CheckSharedFiles();
+        CheckPreferences();
         CheckLibraryAndStage();
         CheckNativeStage();
         CheckVectorFade();
