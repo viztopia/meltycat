@@ -1,3 +1,4 @@
+#include "cardboard_stage.h"
 #include "animation.h"
 #include "music.h"
 #include "encounters.h"
@@ -231,8 +232,10 @@ struct Placement {
         return {(cursor.x - origin.x) / scale, (cursor.y - origin.y - topPadding) / scale};
     }
 
+    float BoxRoom() const { return (origin.x - leftEdge) / scale; }
+
     float GuestRoom() const {
-        return (origin.x - leftEdge) / scale - encounters::crabWidth;
+        return BoxRoom() - encounters::crabWidth;
     }
 };
 
@@ -312,7 +315,10 @@ struct DisplayedFrame {
     encounters::InstalledEncounter scripted;
     std::optional<encounters::AssetPosition> asset;
 
+    std::optional<cardboard::Scene> box = std::nullopt;
+
     bool SameDrawing(const DisplayedFrame& other) const {
+        if (box || other.box) return false;
         if (placement.scale != other.placement.scale || placement.topPadding != other.placement.topPadding ||
             skin != other.skin || !pose.SameDrawing(other.pose) || !guest.SameDrawing(other.guest) ||
             scripted != other.scripted || !(asset == other.asset) || LeftOutset() != other.LeftOutset()) return false;
@@ -330,7 +336,7 @@ struct DisplayedFrame {
     LONG Pixels(float units) const { return static_cast<LONG>(std::ceil(units * placement.scale)); }
 
     LONG LeftOutset() const {
-        const float extent = scripted ? scripted->scripted->left : guest.visible ? guest.leftExtent : 0;
+        const float extent = box ? 300.0f : scripted ? scripted->scripted->left : guest.visible ? guest.leftExtent : 0;
         // A scripted path needs room for its keys even when the foreground window is narrow.
         const LONG edge = scripted ? placement.work.left : placement.leftEdge;
         return std::clamp(Pixels(extent), 0L, std::max(0L, placement.origin.x - edge));
@@ -363,7 +369,7 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* 
     const LONG width = catWidth + left + frame.RightOutset(catWidth);
     const LONG height = catHeight + top + frame.BottomOutset(catHeight);
     if (!surface.Resize(width, height)) return false;
-    if (cache && !frame.guest.visible && !frame.scripted) {
+    if (cache && !frame.box && !frame.guest.visible && !frame.scripted) {
         cache->Render(surface.Pixels(), frame.pose, frame.skin, width, height, placement.topPadding, placement.scale);
         return true;
     }
@@ -373,7 +379,9 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* 
     g.TranslateTransform(static_cast<float>(left), static_cast<float>(placement.topPadding + top));
     g.ScaleTransform(placement.scale, placement.scale);
     encounters::DrawCrab(g, frame.guest);
+    if (frame.box) cardboard::DrawBack(g, *frame.box);
     cat::Draw(g, frame.pose, *frame.skin, placement.topPadding / placement.scale);
+    if (frame.box) cardboard::DrawFront(g, *frame.box);
     if (frame.asset && frame.scripted && frame.scripted->scripted->asset) {
         encounters::DrawVectorAsset(g, *frame.scripted->scripted->asset, *frame.asset);
     }
@@ -383,7 +391,7 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* 
 class DreamRaster {
 public:
     bool Render(Surface& surface, const DisplayedFrame& frame) {
-        if (!frame.pose.dreamCount || frame.pose.petSymbolCount || frame.guest.visible || frame.scripted) {
+        if (frame.box || !frame.pose.dreamCount || frame.pose.petSymbolCount || frame.guest.visible || frame.scripted) {
             return RenderCat(surface, frame, &cache_);
         }
 
@@ -516,6 +524,7 @@ struct App {
     music::Motion groovePose;
     std::optional<Clock::time_point> grooveAt;
     encounters::Runtime encounters;
+    cardboard::Stage box;
     Preferences preferences = Preferences::Open();
     encounters::Library encounterLibrary{preferences};
     encounters::ScriptedStage scriptedStage;
@@ -534,6 +543,7 @@ struct App {
         trayMenu, encounters, encounterLibrary,
         [this] {
             encounters.SetEnabled(trayMenu.EncountersEnabled(), true);
+            encounters.SetBoxEnabled(encounterLibrary.Enabled(L"cardboard"), true);
             Frame(GetForegroundWindow());
         },
         [this](std::wstring_view id) { scriptedStage.Cancel(id); },
@@ -601,7 +611,12 @@ struct App {
         const auto foreground = GetForegroundWindow();
         Frame(foreground);
         if (foreground != encountersWindow.Handle() || !displayed || displayed->placement.target != foreground ||
-            Paused() || ReduceMotion() || menuOpen || encounters.HoldsStage()) return;
+            Paused() || ReduceMotion() || menuOpen || encounters.HoldsStage() || box.Active() || scriptedStage.Active()) return;
+        if (encounter->metadata.id == L"cardboard") {
+            box.Start(cardboard::Cells(displayed->placement.BoxRoom()), false, Clock::now());
+            Frame(foreground);
+            return;
+        }
         if (scriptedStage.Start(std::move(encounter), true, Clock::now())) Frame(foreground);
     }
 
@@ -652,34 +667,43 @@ struct App {
         const auto musicMode = musicMood.Update(now, sound);
         const bool musicPresent = sound.Present(now);
         const bool switchedWindow = observed && displayed && displayed->placement.target != placement.target;
+        if (switchedWindow && box.Held()) box.CancelDrag();
+        box.CheckButton();
         animation.Observe(now, cursor, inputTick, placement.scale, overCat, switchedWindow,
-                          encounters.SleepGameActive(), musicPresent);
+                          encounters.SleepGameActive() || box.Sleeping(), musicPresent, box.Held());
 
         const bool crabEnabled = trayMenu.EncountersEnabled();
+        const bool boxEnabled = encounterLibrary.Enabled(L"cardboard");
         encounters.SetEnabled(crabEnabled);
+        encounters.SetBoxEnabled(boxEnabled);
         encounters.SetPaused(paused);
         const auto listener = encounterLibrary.FirstTrashListener();
         const bool scriptedWasActive = static_cast<bool>(scriptedStage.Active());
         const bool crabWasActive = encounters.HoldsStage();
-        const bool reduceMotion = (crabEnabled || listener || scriptedWasActive || encountersFocused || musicPresent) &&
-                                  ReduceMotion();
-        const bool available = observed && hasPerch && !paused && !reduceMotion;
+        const bool reduceMotion = (boxEnabled || box.Active() || crabEnabled || listener || scriptedWasActive ||
+                                   encountersFocused || musicPresent) && ReduceMotion();
+        const bool canDraw = observed && hasPerch && !paused;
+        const bool available = canDraw && !reduceMotion;
         auto scripted = scriptedStage.Frame(now, available, encounterLibrary);
         const auto room = hasPerch ? std::optional<float>(placement.GuestRoom()) : std::nullopt;
-        const auto guest = encounters.Frame(now, room, reduceMotion,
+        const int cells = available ? cardboard::Cells(placement.BoxRoom()) : 0;
+        const bool boxWasActive = box.Active();
+        if (box.Advance(now, cells, canDraw, animation.SleepInterrupted() || !boxEnabled)) encounters.OtherLeft();
+        const auto guest = boxWasActive ? encounters::GuestFrame{} : encounters.Frame(now, room, reduceMotion,
                                             {animation.CatLooking(), animation.AttentionOnGuest(), animation.BracedAtGuest(),
                                              animation.AsleepFromInput(), animation.DeepAsleep(), animation.SleepInterrupted(),
                                              animation.SleepInterruption() == cat::Animation::Interruption::Music},
-                                            !scriptedStage.Active());
-        const bool free = available && !scriptedStage.Active() && !encounters.HoldsStage() && !guest.visible;
-        const bool eventFree = free && !scriptedWasActive && !crabWasActive;
+                                            !scriptedStage.Active(), cells != 0);
+        if (!boxWasActive && encounters.HandedOff()) box.Start(cells, true, now);
+        const bool free = available && !box.Active() && !scriptedStage.Active() && !encounters.HoldsStage() && !guest.visible;
+        const bool eventFree = free && !boxWasActive && !scriptedWasActive && !crabWasActive;
         if (trashWatcher.Poll(now, static_cast<bool>(listener) && !paused, eventFree)) {
             scriptedStage.Start(listener, false, now);
             scripted = scriptedStage.Frame(now, available, encounterLibrary);
         }
         if (scriptedStage.Active()) scripted.ApplyRequest(animation);
         else guest.ApplyRequest(animation);
-        encountersWindow.SetTryAvailable(encountersFocused && free && !scriptedStage.Active());
+        encountersWindow.SetTryAvailable(encountersFocused && free && !scriptedStage.Active(), cells != 0);
 
         if (!grooveAt || now - *grooveAt >= frameInterval * 2) {
             groovePose = groove.Update(now, reduceMotion ? music::GrooveMode::Off : musicMode);
@@ -693,7 +717,8 @@ struct App {
         }
 
         const auto& skin = trayMenu.ActiveSkin();
-        const auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
+        auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
+        auto scene = box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);
         const bool arriving = arrival.has_value();
         BYTE opacity = 255;
         if (arrival) {
@@ -701,10 +726,10 @@ struct App {
             opacity = static_cast<BYTE>(std::lround(255 * PoofCatOpacity(true, arrival->reduceMotion, progress)));
             if (progress >= 1) arrival.reset();
         }
-        const bool guestChanged = !displayed || !guest.SameDrawing(displayed->guest) ||
+        const bool guestChanged = box.Active() || !displayed || displayed->box || !guest.SameDrawing(displayed->guest) ||
                                   scriptedStage.Active() != displayed->scripted || !(scripted.asset == displayed->asset);
         const bool guestAnimating = guest.visible && (guestChanged || pose.eyeOpen != displayed->pose.eyeOpen);
-        auto nextFrame = (presence.Settling() || arrival || !poofs.empty() || guestAnimating ||
+        auto nextFrame = (presence.Settling() || arrival || !poofs.empty() || box.Active() || guestAnimating ||
                                 scriptedStage.Active()) ? frameInterval
             : PerchFrameInterval(pose, inputTick && GetTickCount() - *inputTick < 800);
         if ((musicPresent && !reduceMotion) || groove.Amount() > 0)
@@ -718,7 +743,7 @@ struct App {
             return nextFrame;
         }
 
-        const DisplayedFrame frame{placement, pose, skin, resting, opacity, guest, scriptedStage.Active(), scripted.asset};
+        const DisplayedFrame frame{placement, pose, skin, resting, opacity, guest, scriptedStage.Active(), scripted.asset, std::move(scene)};
         if (!PresentCat(overlay, surface, dreams, frame, displayed, newPerch)) return nextFrame;
         if (event == PerchEvent::Appear && style == PoofStyle::Cloud) {
             // The arrival cloud is above the main overlay.

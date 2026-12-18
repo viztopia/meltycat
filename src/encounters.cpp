@@ -336,7 +336,7 @@ EncounterMetadata Metadata(const EncounterFields& fields, bool builtIn) {
     EncounterMetadata result;
     result.id = fields.Text(L"id");
     if (!IsEncounterId(result.id)) Refuse(L"id", L"expected lowercase letters, digits and dashes");
-    if (!builtIn && (result.id == L"crab" || result.id == L"paper-ball")) {
+    if (!builtIn && (result.id == L"cardboard" || result.id == L"crab" || result.id == L"paper-ball")) {
         Refuse(L"id", L"belongs to a built-in encounter");
     }
     result.version = fields.Text(L"version");
@@ -667,6 +667,25 @@ void IdleTrigger::Left(double cooldown) {
     rolled_ = false;
 }
 
+void Runtime::SetBoxEnabled(bool enabled, bool userInitiated) {
+    if (boxEnabled_ == enabled) return;
+    boxEnabled_ = enabled;
+    if (enabled && !scene_) {
+        scene_ = LoadCrabScene();
+        if (scene_ && scene_->idle) idleRandom_.emplace(std::random_device{}());
+    }
+    if (enabled && userInitiated) next_ = Next::Box;
+    if (!enabled && next_ == Next::Box) next_ = Next::Either;
+    idle_.Promise(next_ != Next::Either);
+}
+
+void Runtime::OtherLeft() {
+    lastUpdate_.reset();
+    if (!scene_ || !scene_->idle) return;
+    const auto range = scene_->idle->cooldown;
+    idle_.Left(std::uniform_real_distribution<double>(range.minimum, range.maximum)(*idleRandom_));
+}
+
 void Runtime::SetEnabled(bool enabled, bool userInitiated) {
     if (enabled_ == enabled) return;
     enabled_ = enabled;
@@ -677,11 +696,13 @@ void Runtime::SetEnabled(bool enabled, bool userInitiated) {
     choreography_.reset();
     lastSignalAt_.reset();
     lastSignalSource_.clear();
-    idle_.ResetVisit(enabled && userInitiated);
-    idleRandom_.reset();
+    idle_.Interrupt();
+    if (enabled && userInitiated) next_ = Next::Crab;
+    if (!enabled && next_ == Next::Crab) next_ = Next::Either;
+    idle_.Promise(next_ != Next::Either);
     guestVisible_ = false;
-    scene_ = enabled ? LoadCrabScene() : std::nullopt;
-    if (scene_) {
+    if (enabled && !scene_) scene_ = LoadCrabScene();
+    if (enabled && scene_) {
         if (!scene_->sources.empty()) reader_.emplace(signalDirectory_ ? *signalDirectory_ : LocalSignals());
         if (scene_->idle) idleRandom_.emplace(std::random_device{}());
         choreography_.emplace();
@@ -698,7 +719,9 @@ void Runtime::SetPaused(bool paused) {
 }
 
 GuestFrame Runtime::Frame(Clock::time_point now, std::optional<float> room, bool reduceMotion,
-                          CatResponse cat, bool stageFree) {
+                          CatResponse cat, bool stageFree, bool boxFits) {
+    handedOff_ = false;
+    boxFits = boxFits && boxEnabled_;
     if (paused_) return {};
     const auto activeElapsed = lastUpdate_ ? now - *lastUpdate_ : Clock::duration::zero();
     const double activeSeconds = std::chrono::duration<double>(activeElapsed).count();
@@ -728,12 +751,19 @@ GuestFrame Runtime::Frame(Clock::time_point now, std::optional<float> room, bool
         return {};
     }
     const auto signal = trigger_.State(*scene_, activeClock_);
-    const bool fits = room && *room >= scene_->nearDistance;
-    if (cat.deepAsleep && scene_->idle && idle_.Ready(*scene_->idle, signal, guestOut, fits, reduceMotion)) {
+    const bool fits = enabled_ && room && *room >= scene_->nearDistance;
+    if (cat.deepAsleep && scene_->idle && idle_.Ready(*scene_->idle, signal, guestOut, fits || boxFits, reduceMotion)) {
         const auto& rules = *scene_->idle;
         const bool hit = idle_.Certain() || std::bernoulli_distribution(rules.chance)(*idleRandom_);
         idle_.Roll(hit ? std::uniform_int_distribution(rules.minimumRounds, rules.maximumRounds)(*idleRandom_) : 0);
+        if (hit) {
+            handedOff_ = boxFits && (!fits || next_ == Next::Box ||
+                         (next_ == Next::Either && std::bernoulli_distribution(.5)(*idleRandom_)));
+            next_ = Next::Either;
+            if (handedOff_) idle_.Interrupt();
+        }
     }
+    if (!choreography_) return {};
     const float elapsed = !interrupted && lastFrame_ && fits
         ? std::chrono::duration<float>(now - *lastFrame_).count() : 0;
     lastFrame_ = fits ? std::optional<Clock::time_point>(now) : std::nullopt;

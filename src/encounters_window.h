@@ -15,7 +15,7 @@ public:
     HWND Handle() const { return window_; }
     void Show(const std::filesystem::path& file = {});
     void Refresh();
-    void SetTryAvailable(bool available);
+    void SetTryAvailable(bool available, bool boxFits = true);
     bool HandleKey(MSG& message) const;
 
 private:
@@ -61,6 +61,6 @@ private:
     std::filesystem::path pendingDrop_;
     RECT dropBox_{};
     int scroll_ = 0;
-    bool dragOver_ = false, ole_ = false, dropRegistered_ = false, tryAvailable_ = false, confirming_ = false;
+    bool dragOver_ = false, ole_ = false, dropRegistered_ = false, tryAvailable_ = false, boxFits_ = true, confirming_ = false;
     ULONGLONG copiedUntil_ = 0;
 };

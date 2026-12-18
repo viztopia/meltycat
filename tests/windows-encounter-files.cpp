@@ -22,6 +22,64 @@ void Check(bool passed, std::wstring_view description) {
     std::wcout << (passed ? L"PASS " : L"FAIL ") << description << L'\n';
 }
 
+void CheckBoxStage() {
+    const auto t = Clock::now();
+    cardboard::Stage stage;
+    stage.Start(6, false, t);
+    stage.Advance(t + 2s, 6, true, true);
+    Check(stage.Active() && !stage.Sleeping(), L"Try ignores the sleep switch");
+    stage.Advance(t + 3s, 0, true, false);
+    Check(!stage.Advance(t + 4s, 0, true, false) && !stage.Active(), L"shrinking releases Try without cooldown");
+    stage.Start(4, true, t);
+    stage.Advance(t + 1s, 4, true, true);
+    cat::Pose returning{};
+    const auto fading = stage.Render(t + 1175ms, returning, false, {}, 0, 1);
+    Check(fading && std::abs(fading->alpha - .5) < .001, L"early cancellation fades with the returning cat");
+    Check(stage.Advance(t + 2s, 4, true, false) && !stage.Active(), L"waking ends a sleep visit");
+    stage.Start(5, true, t);
+    Check(stage.Advance(t + 1s, 5, false, false) && !stage.Active(), L"no perch or paused releases Box");
+    // Overlapping opaque shapes in one layer must not become darker as they fade.
+    cardboard::Visit arrival;
+    arrival.Advance(1);
+    auto scene = arrival.Frame();
+    scene.alpha = .5;
+    for (auto draw : {cardboard::DrawBack, cardboard::DrawFront}) {
+        Gdiplus::Bitmap layer(400, 200, PixelFormat32bppPARGB);
+        {
+            Gdiplus::Graphics g(&layer);
+            g.Clear(Gdiplus::Color(0, 0, 0, 0));
+            g.TranslateTransform(200, 24);
+            g.ScaleTransform(1.25f, 1.25f);
+            draw(g, scene);
+        }
+        int strongest = 0;
+        for (int y = 40; y < 130; ++y) {
+            for (int x = 50; x < 210; ++x) {
+                Gdiplus::Color pixel;
+                layer.GetPixel(x, y, &pixel);
+                strongest = std::max(strongest, int(pixel.GetA()));
+            }
+        }
+        Check(strongest >= 126 && strongest <= 129, L"each Box layer fades as one image");
+    }
+    const SkinLibrary skins(fs::path{});
+    for (auto scale : {1.f, 1.25f, 1.5f, 2.f}) {
+        for (const auto id : {"tuxedo", "orange-tabby", "ragdoll"}) {
+            auto skin = skins.Find(id);
+            cardboard::Visit visit;
+            visit.Advance(3.59);
+            Placement placement{nullptr, {-800, 200}, scale, 1, std::lround(24*scale), -1600, {-1920,0,0,1080}};
+            DisplayedFrame frame{placement, {}, skin, false, 255, {}, {}, {}, visit.Frame(skin->longhair)};
+            frame.pose.tailDirection = 1;
+            cardboard::Blend(frame.pose, *frame.box, 1);
+            Surface surface;
+            Check(RenderCat(surface, frame) && frame.LeftOutset() == std::lround(scale * 300) &&
+                  frame.OverlayOrigin().x + frame.LeftOutset() == placement.origin.x,
+                  L"scaled Box render preserves the perch on a left-hand display");
+        }
+    }
+}
+
 void CheckCatSize() {
     Check(cat_size::Snap(500) == 50 && cat_size::Snap(750) == 75 && cat_size::Snap(1000) == 100 &&
           cat_size::Snap(1250) == 125 && cat_size::Snap(1500) == 150, L"all five size ticks are stable");
@@ -225,13 +283,33 @@ void CheckLibraryAndStage() {
     const auto file = ParseEncounter(bytes, error);
     if (!file) throw std::runtime_error("valid fixture refused");
     const auto& id = file->metadata.id;
+    auto collision = bytes;
+    collision.replace(collision.find("\"jump\""), 6, "\"cardboard\"");
+    Check(!ParseEncounter(collision, error), L"imports cannot replace Box");
     const auto installed = imports / (id + encounterExtension);
 
     Put(imports / L"wrong-id.meltyencounter", bytes);
     Put(imports / L"malformed.meltyencounter", "not json");
     Put(imports / L"note.txt", bytes);
     Library library(imports, settings);
-    Check(library.Entries().size() == 2 && !library.Enabled(L"paper-ball"), L"only built-ins listed, Paper Ball off");
+    Check(library.Entries().size() == 3 && !library.Enabled(L"paper-ball"), L"only built-ins listed, Paper Ball off");
+    const auto box = library.Find(L"cardboard");
+    const auto crab = library.Find(L"crab");
+    Check(box && library.Enabled(L"cardboard"), L"Box defaults on");
+    if (!box || !crab) throw std::runtime_error("missing built-in encounter");
+    const auto& names = box->metadata.names;
+    Check(names.size() == crab->metadata.names.size() &&
+          std::all_of(crab->metadata.names.begin(), crab->metadata.names.end(), [&](const auto& language) {
+              const auto it = names.find(language.first);
+              return it != names.end() && !it->second.empty();
+          }), L"Box names cover exactly the Crab languages");
+    Check(box->metadata.Name(L"unknown") == L"Box" && box->metadata.Name(L"zh-TW") == L"紙箱" &&
+          box->metadata.Description(L"ja") == box->metadata.Description(L"en"),
+          L"Box uses translated names and English fallback");
+    Check(library.SetEnabled(L"cardboard", false) && !Library(imports, settings).Enabled(L"cardboard"),
+          L"Box stays off across relaunch");
+    Check(library.SetEnabled(L"cardboard", true) && Library(imports, settings).Enabled(L"cardboard"),
+          L"Box stays on across relaunch");
     Check(!library.FirstTrashListener(), L"no enabled trash listener by default");
     Check(library.Save(*file, bytes, false, error) && library.Enabled(id) && Read(installed) == bytes,
           L"new import installed and enabled");
@@ -500,6 +578,7 @@ int main() {
         ULONG_PTR graphics = 0;
         if (Gdiplus::GdiplusStartup(&graphics, &options, nullptr) != Gdiplus::Ok) return 1;
         CheckCatSize();
+        CheckBoxStage();
         CheckSharedFiles();
         CheckPreferences();
         CheckLibraryAndStage();

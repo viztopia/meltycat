@@ -21,6 +21,7 @@ rules, values and scenarios in its folder. Removing an Encounter's folder leaves
 | `adapters/codex/` | The reference Signal Adapter for the Codex desktop app on Windows and its hook entries |
 | `crab/` | The Crab: its Encounter file, its `CONTRACT.md` (pattern `sneak`, look, text) and its `ACCEPTANCE.md` |
 | `paper-ball/` | The Paper Ball: its Encounter file, its `CONTRACT.md` and its `ACCEPTANCE.md` |
+| `cardboard/` | The Box (v0.7.5): native, no Encounter file; its `CONTRACT.md`, `ACCEPTANCE.md` and the browser reference with replays |
 
 Status: Gate 0 passed at `a897b78`. The cat's requests (section 4) and the choreography were reworked after
 play-testing on macOS on 2026-11-29. The idle trigger (3.3) and the window (section 6) were added after play-testing
@@ -29,7 +30,8 @@ adds the `trash` event, Scripted choreography and the Paper Ball, and turns the 
 after a macOS prototype was play-tested on 2026-12-03. Values marked *provisional* may still change with
 measurements; they are listed again under [Open items](#8-open-items). Cat Life (4.5: light and deep sleep, sleep
 interruption, music as the cat's own activity) and the sleep-dependent visit rules (3.2.2) were added after
-play-testing on macOS on 2026-12-04 and a review on 2026-12-05; the file format stays v1.
+play-testing on macOS on 2026-12-04 and a review on 2026-12-05; the file format stays v1. v0.7.5 adds the Box
+(`cardboard/`), which shares the idle roll (3.3) with the crab, after play-testing on macOS on 2026-12-18.
 
 ## 1. Terms
 
@@ -366,6 +368,10 @@ A guest may also come, with no signal at all, while the cat sleeps by real idle 
 
 Replays in `replays/idle/` drive this with the inputs above and injected roll results (2.6).
 
+Since v0.7.5 the Box shares this roll and its cooldown with the crab. A hit goes to whichever of them fits, or to the
+one switched on most recently, or else by a coin (`cardboard/CONTRACT.md` 1). With the crab off, the Box rolls on
+its own with the crab's values.
+
 ### 3.4 Assets
 
 `assets` is an array; v0.4 allows at most one Asset. An Asset is drawn one of two ways.
@@ -652,7 +658,7 @@ Each Encounter has its own switch. Whether it is on is kept on this computer, ne
 | | macOS | Windows |
 | --- | --- | --- |
 | Crab | `UserDefaults` key `encounters`, Bool, default `false` | `meltycat-encounters.txt` next to the exe, `on` / `off`, missing means `off` |
-| Every other Encounter | `UserDefaults` key `encounterEnabled`, a dictionary of `id` to Bool; missing means off | `meltycat-encounters-enabled.txt` next to the exe: the `id`s that are on, one per line; missing means none. Written to a `.tmp` beside it, then moved over it. |
+| Every other Encounter | `UserDefaults` key `encounterEnabled`, a dictionary of `id` to Bool; missing means off, except the Box (`cardboard`), where missing means on | `meltycat-encounters-enabled.txt` next to the exe: the `id`s that are on, one per line; missing means none. Written to a `.tmp` beside it, then moved over it. |
 | Imported files | `~/Library/Application Support/meltycat/encounters/<id>.meltyencounter` | `%APPDATA%\meltycat\encounters\<id>.meltyencounter` |
 
 **Migration from v0.3.** The crab keeps v0.3's storage, so v0.3's one Encounters switch becomes the crab's switch as

@@ -85,6 +85,8 @@ final class Animation {
     // Woken by something a guest's doze can't hold (the player's hunt, a song starting) until the cat sleeps again.
     // A guest that needs a sleeping cat leaves on it.
     private(set) var roused = false
+    // A guest has the cursor in hand (the cardboard while it is held): its motion is neither a hunt shake nor petting.
+    var guestHoldsCursor = false
     // The player is shaking the pointer to hunt, which sends a crab home.
     var playerHunting: Bool { huntStage != .ordinary }
     private var sleepPhaseEnds: TimeInterval = 0
@@ -347,8 +349,8 @@ final class Animation {
             let distance = hypot(delta.x, delta.y)
             mouseTravel = mouseTravel * exp(-elapsed / 0.38) + distance
             if distance > 0 { lastCursorMotion = now }
-            observePetting(now, cursor, scale, elapsed, distance, overCat)
-            if petting {
+            observePetting(now, cursor, scale, elapsed, distance, overCat && !guestHoldsCursor)
+            if petting || guestHoldsCursor {
                 huntStage = .ordinary
                 fastMotionTime = 0
                 fastTravel = 0
