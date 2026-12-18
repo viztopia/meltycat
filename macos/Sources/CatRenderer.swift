@@ -262,7 +262,9 @@ enum CatRenderer {
         g.setShouldAntialias(true)
         let tucks = pawTucks(pose, spec)
         let brace = upperBodyBrace(pose, headroom)
-        drawTail(g, pose, spec, brace)
+        var tailPose = pose
+        if let tailBrace = pose.tailBrace { tailPose.brace = tailBrace }
+        drawTail(g, tailPose, spec, brace)
         let paintBody = { (g: CGContext) in
             let body = bodyOutline(brace, spec)
             let farPaw = drawFarFrontPaw(g, spec, lift: brace,
@@ -279,10 +281,11 @@ enum CatRenderer {
         if let layers {
             layers.draw(.body, in: g, key: Layers.Key(pose: nil, values: [brace, pose.brace, tucks.far, tucks.near]),
                         headroom: headroom, paintBody)
-            // Music only moves and turns the head as a whole: keep one image of it and move that.
+            // Music and a guest's nudge only move and turn the head as a whole: keep one image of it and move that.
             var still = pose
             still.grooveNod = 0
             still.grooveTilt = 0
+            still.headNudge = HeadNudge()
             layers.draw(.head, in: g, key: Layers.Key(pose: Layers.headPose(still), values: [lift]), headroom: headroom,
                         moved: grooveMove(pose, still: still, spec: spec, lift: lift)) { drawHead($0, still, spec, lift: lift) }
         } else {
@@ -294,7 +297,7 @@ enum CatRenderer {
     }
 
     private static func grooveMove(_ pose: Pose, still: Pose, spec: SkinSpec, lift: CGFloat) -> CGAffineTransform {
-        if pose.grooveNod == 0 && pose.grooveTilt == 0 { return .identity }
+        if pose.grooveNod == 0 && pose.grooveTilt == 0 && pose.headNudge == HeadNudge() { return .identity }
         let from = positionHead(still, lift: lift, longhair: spec.isLonghair)
         let to = positionHead(pose, lift: lift, longhair: spec.isLonghair)
         return CGAffineTransform(translationX: -from.center.x, y: -from.center.y)
@@ -723,7 +726,9 @@ enum CatRenderer {
     private static let longhairSleepDrop: CGFloat = 3
 
     static func stockHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> StockHead {
-        let head = positionHead(pose, lift: lift, longhair: longhair)
+        var still = pose
+        still.headNudge = HeadNudge()
+        let head = positionHead(still, lift: lift, longhair: longhair)
         return StockHead(center: head.center, angle: head.angle) { head.gaze.project($0, $1, $2) }
     }
 
@@ -732,11 +737,12 @@ enum CatRenderer {
         let gaze = Gaze(cursor: pose.cursor, center: center, alert: pose.alert)
         let droop = 1 - pose.alert
         let settle = droop * droop
+        let nudge = pose.headNudge
         return HeadPosition(gaze: gaze,
-                            center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2,
+                            center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2 + nudge.x,
                                        center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0))
-                                           + pose.grooveNod * 2.4),
-                            angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt, settle: settle)
+                                           + pose.grooveNod * 2.4 + nudge.y),
+                            angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle: settle)
     }
 
     private static func earPoint(_ side: CGFloat, _ x: CGFloat, _ y: CGFloat, _ twitch: CGFloat) -> CGPoint {
