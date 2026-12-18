@@ -30,7 +30,8 @@ enum Settings {
 
     // Imported encounters by id. Kept here, never in the encounter file.
     static func encounterEnabled(_ id: String) -> Bool {
-        UserDefaults.standard.dictionary(forKey: "encounterEnabled")?[id] as? Bool ?? false
+        // The cardboard, 0.7.5's new guest, is the one that starts on.
+        UserDefaults.standard.dictionary(forKey: "encounterEnabled")?[id] as? Bool ?? (id == "cardboard")
     }
 
     static func setEncounterEnabled(_ id: String, _ enabled: Bool?) {

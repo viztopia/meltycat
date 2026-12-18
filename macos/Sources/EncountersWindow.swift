@@ -490,7 +490,7 @@ var worksText: WorksText {
                     removeButton: "卸载", refused: "无法导入", update: "更新", cancel: "取消",
                     trash: "把文件移到废纸篓时", byFormat: "{author} · {version}", removeFormat: "卸载「{name}」？",
                     removedFormat: "已卸载「{name}」", importedFormat: "已导入「{name}」",
-                    updateFormat: "用 {version} 更新「{name}」？", cardboardName: "多订了",
+                    updateFormat: "用 {version} 更新「{name}」？", cardboardName: "纸箱",
                     cardboardAbout: "有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。",
                     asleep: "小猫睡着时")
         : WorksText(intro: "Little things that happen to your cat on the desktop. Each can be switched on or off.",
@@ -499,7 +499,7 @@ var worksText: WorksText {
                     update: "Update", cancel: "Cancel", trash: "When you move a file to the Trash",
                     byFormat: "{author} · {version}", removeFormat: "Remove “{name}”?", removedFormat: "Removed “{name}”",
                     importedFormat: "Imported “{name}”", updateFormat: "Update “{name}” to {version}?",
-                    cardboardName: "Overordered",
+                    cardboardName: "Box",
                     cardboardAbout: "A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth.",
                     asleep: "While the cat sleeps")
 }

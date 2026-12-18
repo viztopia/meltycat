@@ -143,6 +143,15 @@ func cardboardTests(_ encounters: URL) {
     check(golden.scenarios.count == 7, "cardboard golden has \(golden.scenarios.count) scenarios")
     for (name, scenario) in golden.scenarios.sorted(by: { $0.key < $1.key }) { replay(name, scenario) }
 
+    // On until the user switches it off, unlike the other guests; an explicit choice is kept.
+    let saved = UserDefaults.standard.dictionary(forKey: "encounterEnabled")
+    UserDefaults.standard.removeObject(forKey: "encounterEnabled")
+    check(Settings.encounterEnabled(CardboardStage.id), "the cardboard is on by default")
+    check(!Settings.encounterEnabled("paper-ball"), "other guests stay off by default")
+    Settings.setEncounterEnabled(CardboardStage.id, false)
+    check(!Settings.encounterEnabled(CardboardStage.id), "switching the cardboard off is kept")
+    UserDefaults.standard.set(saved, forKey: "encounterEnabled")
+
     // The room a box needs at rest, lid wing open: three cells or nothing, at most six.
     check(CardboardStage.cells(room: 114) == nil, "cardboard: no visit without room for three cells")
     check(CardboardStage.cells(room: 115) == 3, "cardboard: three cells in \(CardboardStage.needed(3))")
