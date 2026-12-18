@@ -1,3 +1,4 @@
+#include "cardboard_renderer.h"
 #include "encounters_window.h"
 #include "clipboard.h"
 #include "skin_resources.h"
@@ -18,6 +19,7 @@
 namespace {
 
 constexpr wchar_t windowClass[] = L"MeltyCat.Encounters";
+constexpr wchar_t listClass[] = L"MeltyCat.EncounterList";
 constexpr UINT_PTR statusTimer = 1, copyTimer = 2;
 constexpr UINT copiedDurationMs = 2000;
 constexpr UINT overDropMessage = WM_APP + 1, importDropMessage = WM_APP + 2;
@@ -170,6 +172,16 @@ void PaintIcon(const DRAWITEMSTRUCT& item, const encounters::EncounterFile& entr
         graphics.ScaleTransform(scale, scale);
         graphics.TranslateTransform(-15, -9);
         encounters::DrawCrabIcon(graphics);
+    } else if (entry.metadata.id == L"cardboard") {
+        cardboard::Visit visit;
+        visit.Advance(1);
+        auto scene = visit.Frame();
+        scene.box.x = 0;
+        const float scale = std::min(width, height) / 96;
+        graphics.ScaleTransform(scale, scale);
+        graphics.TranslateTransform(0, -54);
+        cardboard::DrawBack(graphics, scene);
+        cardboard::DrawFront(graphics, scene);
     } else if (const auto& asset = entry.scripted->asset) {
         const float scale = 0.8f * std::min(width / asset->width, height / asset->height);
         graphics.ScaleTransform(scale, scale);
@@ -266,10 +278,10 @@ void EncountersWindow::BuildRows() {
     const auto label = Text(menu_);
     auto entries = library_.Entries();
     std::stable_sort(entries.begin(), entries.end(), [&](const auto& a, const auto& b) {
-        const auto rank = [](std::wstring_view id) { return id == L"crab" ? 0 : id == L"paper-ball" ? 1 : 2; };
+        const auto rank = [](std::wstring_view id) { return id == L"crab" ? 0 : id == L"cardboard" ? 1 : id == L"paper-ball" ? 2 : 3; };
         const auto ar = rank(a->metadata.id), br = rank(b->metadata.id);
         if (ar != br) return ar < br;
-        if (ar < 2) return false;
+        if (ar < 3) return false;
         const auto left = a->metadata.Name(language), right = b->metadata.Name(language);
         return CompareStringEx(language.c_str(), NORM_IGNORECASE, left.data(), static_cast<int>(left.size()),
                                right.data(), static_cast<int>(right.size()), nullptr, nullptr, 0) == CSTR_LESS_THAN;
@@ -288,7 +300,8 @@ void EncountersWindow::BuildRows() {
     for (const auto& entry : entries) {
         const auto& meta = entry->metadata;
         const bool crab = static_cast<bool>(entry->crab);
-        const bool builtIn = crab || meta.id == L"paper-ball";
+        const bool box = meta.id == L"cardboard";
+        const bool builtIn = crab || box || meta.id == L"paper-ball";
         Row row{};
         row.entry = entry;
         row.top = top;
@@ -309,9 +322,9 @@ void EncountersWindow::BuildRows() {
             row.signal = control(L"STATIC", L"", SS_NOPREFIX);
             row.guide = control(L"BUTTON", L"", WS_TABSTOP | BS_NOTIFY);
         } else {
-            row.trigger = control(L"STATIC", label.trash, SS_NOPREFIX);
+            row.trigger = control(L"STATIC", box ? (language == L"zh-CN" ? L"小猫睡着时" : L"While the cat sleeps") : label.trash, SS_NOPREFIX);
             row.attempt = control(L"BUTTON", label.tryPlay, WS_TABSTOP | BS_NOTIFY);
-            EnableWindow(row.attempt, tryAvailable_);
+            EnableWindow(row.attempt, tryAvailable_ && (!box || boxFits_));
         }
         if (!builtIn) {
             row.update = control(L"BUTTON", label.update, WS_TABSTOP | BS_NOTIFY);
@@ -327,10 +340,12 @@ void EncountersWindow::BuildRows() {
     RefreshStatus();
 }
 
-void EncountersWindow::SetTryAvailable(bool available) {
-    if (tryAvailable_ == available) return;
+void EncountersWindow::SetTryAvailable(bool available, bool boxFits) {
+    if (tryAvailable_ == available && boxFits_ == boxFits) return;
+    boxFits_ = boxFits;
     tryAvailable_ = available;
-    for (const auto& row : rows_) if (row.attempt) EnableWindow(row.attempt, available);
+    for (const auto& row : rows_) if (row.attempt)
+        EnableWindow(row.attempt, available && (row.entry->metadata.id != L"cardboard" || boxFits));
 }
 
 void EncountersWindow::RefreshFont() {
@@ -432,6 +447,11 @@ void EncountersWindow::LayoutRows() {
 }
 
 void EncountersWindow::Scroll(int position) {
+    SCROLLINFO state{sizeof(state), SIF_RANGE | SIF_PAGE};
+    if (GetScrollInfo(list_, SB_VERT, &state)) {
+        const int last = state.nMax - std::max(0, static_cast<int>(state.nPage) - 1);
+        position = std::clamp(position, state.nMin, std::max(state.nMin, last));
+    }
     if (scroll_ == position) return;
     scroll_ = position;
     LayoutRows();
@@ -678,7 +698,15 @@ LRESULT EncountersWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) 
             return handle;
         };
         intro_ = control(L"STATIC", 0, SS_NOPREFIX);
-        list_ = control(L"STATIC", WS_EX_CLIENTEDGE | WS_EX_CONTROLPARENT, WS_VSCROLL | WS_CLIPCHILDREN);
+        // STATIC uses a parent DC, which is incompatible with WS_EX_COMPOSITED.
+        // Composite the list and its native child controls together during scrolling.
+        const WNDCLASSW container{0, DefWindowProcW, 0, 0, GetModuleHandleW(nullptr), nullptr,
+                                  LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, listClass};
+        RegisterClassW(&container);
+        constexpr DWORD edges = WS_EX_CLIENTEDGE | WS_EX_CONTROLPARENT;
+        list_ = control(listClass, edges | WS_EX_COMPOSITED, WS_VSCROLL | WS_CLIPCHILDREN);
+        if (!list_) list_ = control(L"STATIC", edges, WS_VSCROLL | WS_CLIPCHILDREN);
+        if (!list_) return -1;
         SetWindowSubclass(list_, ListProc, 1, reinterpret_cast<DWORD_PTR>(this));
         hint_ = control(L"STATIC", 0, SS_NOPREFIX);
         choose_ = control(L"BUTTON", 0, WS_TABSTOP, chooseId);
@@ -800,7 +828,7 @@ LRESULT EncountersWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) 
                 }
                 if (HIWORD(wParam) != BN_CLICKED) continue;
                 if (source == row.toggle) { Toggle(row); break; }
-                if (source == row.attempt && tryAvailable_) { tryPlay_(row.entry); break; }
+                if (source == row.attempt && tryAvailable_ && IsWindowEnabled(source)) { tryPlay_(row.entry); break; }
                 if (source == row.update) { ChooseFile(row.entry->metadata.id); break; }
                 if (source == row.remove) { Remove(row); break; }
                 if (source == row.guide) { CopyGuide(); break; }

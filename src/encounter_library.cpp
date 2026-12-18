@@ -28,7 +28,7 @@ std::filesystem::path LiteralPath(const std::filesystem::path& path) {
 }
 
 bool BuiltInId(std::wstring_view id) {
-    return id == L"crab" || id == L"paper-ball";
+    return id == L"cardboard" || id == L"crab" || id == L"paper-ball";
 }
 
 } // namespace
@@ -73,11 +73,25 @@ Library::Library(std::filesystem::path directory, Preferences& settings)
             builtIns_.push_back(std::make_shared<EncounterFile>(std::move(*encounter)));
         }
     }
+    auto box = std::make_shared<EncounterFile>();
+    box->metadata.id = L"cardboard";
+    box->metadata.names = {
+        {L"en", L"Box"}, {L"zh-CN", L"纸箱"}, {L"zh-TW", L"紙箱"}, {L"ja", L"段ボール"},
+        {L"ko", L"상자"}, {L"es", L"Caja"}, {L"fr", L"Carton"}, {L"ru", L"Коробка"},
+        {L"th", L"กล่อง"}, {L"vi", L"Hộp giấy"}, {L"de", L"Karton"}, {L"id", L"Kardus"},
+        {L"pt", L"Caixa"}, {L"tr", L"Kutu"}, {L"it", L"Scatola"}};
+    box->metadata.descriptions = {
+        {L"en", L"A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth."},
+        {L"zh-CN", L"有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。"}};
+    builtIns_.push_back(box);
+    // Older lists contain only opt-in guests. A leading '-' cannot be an imported id.
+    enabled_.insert(L"cardboard");
     std::istringstream input(settings_.Read("encounters-enabled"));
     for (std::string line; std::getline(input, line, ',');) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const std::wstring id(line.begin(), line.end());
-        if (id != L"crab" && IsEncounterId(id)) enabled_.insert(id);
+        if (id == L"-cardboard") enabled_.erase(L"cardboard");
+        else if (id != L"crab" && IsEncounterId(id)) enabled_.insert(id);
     }
     Reload();
 }
@@ -126,7 +140,7 @@ void Library::RefreshTrashListener() {
 }
 
 bool Library::WriteEnabled(const EnabledIds& ids) const {
-    std::string bytes;
+    std::string bytes = ids.count(L"cardboard") ? "" : "-cardboard";
     for (const auto& id : ids) {
         if (!bytes.empty()) bytes.push_back(',');
         bytes += winrt::to_string(winrt::hstring(id));

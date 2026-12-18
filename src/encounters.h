@@ -184,6 +184,7 @@ public:
     void ResetVisit(bool firstCertain);
     void Observe(double elapsed, bool asleep, bool guestOut, bool reduceMotion);
     bool Ready(const IdleRules& rules, Presence signal, bool guestOut, bool fits, bool reduceMotion) const;
+    void Promise(bool on) { certain_ = on; if (on) rolled_ = false; }
     bool Certain() const { return certain_; }
     void Roll(int rounds);
     void Interrupt() { roundsLeft_ = 0; }
@@ -288,14 +289,18 @@ public:
         : signalDirectory_(std::move(signalDirectory)) {}
     void SetEnabled(bool enabled, bool userInitiated = false);
     void SetPaused(bool paused);
+    void SetBoxEnabled(bool enabled, bool userInitiated = false);
+    void OtherLeft();
+    bool HandedOff() const { return handedOff_; }
     GuestFrame Frame(Clock::time_point now, std::optional<float> room, bool reduceMotion,
-                     CatResponse cat, bool stageFree = true);
+                     CatResponse cat, bool stageFree = true, bool boxFits = false);
     bool HoldsStage() const { return choreography_ && !choreography_->Hidden(); }
     bool SleepGameActive() const { return choreography_ && choreography_->SleepGameActive(); }
     VisitStatus Status(Clock::time_point now) const;
 
 private:
-    bool enabled_ = false;
+    bool enabled_ = false, boxEnabled_ = false, handedOff_ = false;
+    enum class Next { Either, Crab, Box } next_ = Next::Either;
     bool paused_ = false;
     std::optional<std::filesystem::path> signalDirectory_;
     std::optional<Scene> scene_;

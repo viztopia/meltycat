@@ -49,6 +49,8 @@ struct Pose {
     std::optional<Gdiplus::PointF> peekTarget = std::nullopt;
     float grooveNod = 0;
     float grooveTilt = 0;
+    struct HeadNudge { float x, y, angle; } headNudge{};
+    std::optional<float> tailBrace = std::nullopt;
 
     bool SameDrawing(const Pose& other) const;
 };
