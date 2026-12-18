@@ -119,8 +119,56 @@ private func replay(_ name: String, _ scenario: [String: Any]) {
     check(visit.count == (end["count"] as? NSNumber)?.intValue, "cardboard \(name): count \(visit.count)")
 }
 
+// Until 0.8's slots the cardboard shares the crab's sleep roll: a sure roll, asleep for long enough, with room.
+private func sleepRoll(_ encounters: URL, crabRoom: CGFloat, otherFits: Bool, takes: Bool, seconds: Double = 12)
+    -> (runtime: EncounterRuntime, handedOff: Int, crabSeen: Bool) {
+    let data = try! Data(contentsOf: encounters.appendingPathComponent("crab/crab.meltyencounter"))
+    var runtime = EncounterRuntime(scene: try! SneakSpec.parse(data), firstVisitCertain: true)
+    var handedOff = 0, crabSeen = false
+    var now = 0.0
+    while now < seconds {
+        now += 0.1
+        let step = runtime.advance(now: now, wallClock: 1_800_000_000 + now, asleep: true, deepAsleep: true,
+                                   playerHunting: false, locked: false, catLooking: false, attentionOnGuest: false,
+                                   bracedAtGuest: false, room: crabRoom, reduceMotion: false, otherFits: otherFits,
+                                   otherTakes: { _ in takes })
+        if runtime.handedOff { handedOff += 1 }
+        if step.guest != nil { crabSeen = true }
+    }
+    return (runtime, handedOff, crabSeen)
+}
+
 func cardboardTests(_ encounters: URL) {
     let golden = Golden(encounters)
     check(golden.scenarios.count == 7, "cardboard golden has \(golden.scenarios.count) scenarios")
     for (name, scenario) in golden.scenarios.sorted(by: { $0.key < $1.key }) { replay(name, scenario) }
+
+    // The room a box needs at rest, lid wing open: three cells or nothing, at most six.
+    check(CardboardStage.cells(room: 114) == nil, "cardboard: no visit without room for three cells")
+    check(CardboardStage.cells(room: 115) == 3, "cardboard: three cells in \(CardboardStage.needed(3))")
+    check(CardboardStage.cells(room: CardboardStage.needed(5)) == 5, "cardboard: five cells")
+    check(CardboardStage.cells(room: 1000) == 6, "cardboard: never more than six")
+
+    let given = sleepRoll(encounters, crabRoom: 400, otherFits: true, takes: true)
+    check(given.handedOff == 1 && !given.crabSeen, "cardboard takes the sleep roll it wins, once: \(given.handedOff)")
+    let kept = sleepRoll(encounters, crabRoom: 400, otherFits: true, takes: false)
+    check(kept.handedOff == 0 && kept.crabSeen, "the crab comes when it wins the sleep roll")
+    let alone = sleepRoll(encounters, crabRoom: 400, otherFits: false, takes: true)
+    check(alone.handedOff == 0 && alone.crabSeen, "the crab keeps the roll when the cardboard has no room")
+    let crabless = sleepRoll(encounters, crabRoom: -20, otherFits: true, takes: false)
+    check(crabless.handedOff == 1 && !crabless.crabSeen, "the cardboard comes when only it fits: \(crabless.handedOff) \(crabless.crabSeen)")
+    // Its visit over, the shared cooldown holds the next roll back, through naps and wakings that would each roll.
+    var after = given.runtime
+    after.otherLeft()
+    var rolledAgain = false
+    var now = 12.0
+    while now < 160 {
+        now += 0.1
+        let asleep = (now - 12).truncatingRemainder(dividingBy: 14) > 1
+        _ = after.advance(now: now, wallClock: 1_800_000_000 + now, asleep: asleep, deepAsleep: asleep, playerHunting: false,
+                          locked: false, catLooking: false, attentionOnGuest: false, bracedAtGuest: false, room: 400,
+                          reduceMotion: false, otherFits: true, otherTakes: { _ in true })
+        if after.handedOff { rolledAgain = true }
+    }
+    check(!rolledAgain, "the cooldown after the cardboard's visit holds the next sleep roll")
 }

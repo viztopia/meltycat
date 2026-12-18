@@ -6,6 +6,13 @@ final class CatView: NSView {
     var placement: Placement?
     var guest: EncounterRuntime.Guest?
     var scripted: (show: ScriptedShow, asset: EncounterSpec.Asset?)?
+    var cardboard: CardboardScene?
+    // How far the overlay reaches left of the cat, in cat units, while the cardboard is out.
+    var cardboardExtent: CGFloat = 0
+    // The panel takes the mouse only while the cursor is on the box (see AppDelegate.updateBoxHit); presses and drags
+    // land here in cat units.
+    var onBoxMouse: ((BoxMouse, CGPoint) -> Void)?
+    enum BoxMouse { case down, drag, up }
     // Points the overlay reaches above the cat's headroom, for something falling from higher up.
     var lift: CGFloat = 0
     // Cleared when the skin changes; remade when the pixel grid under the cat moves.
@@ -17,7 +24,8 @@ final class CatView: NSView {
         guard let placement, let spec, let g = NSGraphicsContext.current?.cgContext else { return }
         g.clear(bounds)
         // A guest widens the overlay to the left; the cat keeps its place at the right.
-        let shift = CGPoint(x: (guest?.extent ?? scripted?.show.extent ?? 0) * placement.scale, y: placement.topPadding + lift)
+        let shift = CGPoint(x: (guest?.extent ?? scripted?.show.extent ?? (cardboard != nil ? cardboardExtent : 0)) * placement.scale,
+                            y: placement.topPadding + lift)
         g.translateBy(x: shift.x, y: shift.y)
         g.scaleBy(x: placement.scale, y: placement.scale)
         let backing = window?.backingScaleFactor ?? 2
@@ -29,12 +37,31 @@ final class CatView: NSView {
         }
         if let guest { CrabRenderer.draw(in: g, distance: guest.distance, walk: guest.walk, blink: guest.blink,
                                               alpha: guest.alpha, bubbleAge: guest.bubbleAge, bubblePop: guest.bubblePop) }
+        if let cardboard { CardboardRenderer.drawBack(in: g, cardboard) }
         CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: placement.topPadding / placement.scale, layers: layers)
+        if let cardboard {
+            CardboardRenderer.drawChip(in: g, cardboard)
+            CardboardRenderer.drawFront(in: g, cardboard)
+        }
         // In front of the cat: things land on it.
         if let scripted, let asset = scripted.asset, let shown = scripted.show.shown {
             ScriptedRenderer.draw(asset, shown, in: g)
         }
     }
+}
+
+extension CatView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func catPoint(_ event: NSEvent) -> CGPoint? {
+        guard let placement else { return nil }
+        let p = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: p.x / placement.scale - cardboardExtent, y: (p.y - placement.topPadding - lift) / placement.scale)
+    }
+
+    override func mouseDown(with event: NSEvent) { catPoint(event).map { onBoxMouse?(.down, $0) } }
+    override func mouseDragged(with event: NSEvent) { catPoint(event).map { onBoxMouse?(.drag, $0) } }
+    override func mouseUp(with event: NSEvent) { catPoint(event).map { onBoxMouse?(.up, $0) } }
 }
 
 final class OverlayWindow: NSPanel {

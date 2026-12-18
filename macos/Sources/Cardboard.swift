@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 // 多订了 (Overordered): a cardboard box the cat bites. A port of the browser reference in
 // encounters/cardboard/reference (score.js: the authored scenes; hybrid.js: the one desk interaction), checked against
@@ -704,5 +705,77 @@ final class CardboardVisit {
             }
             return d
         }
+    }
+}
+
+// One cardboard visit on the overlay: its clock, the hand on the box, and the blend into and out of the cat's own pose.
+struct CardboardStage {
+    typealias S = CardboardScore
+    static let id = "cardboard"
+    static let blendSeconds: CGFloat = 0.35
+    // How far left of the cat the box reaches while it walks in, in cat units.
+    static let reach: CGFloat = 300
+
+    let visit: CardboardVisit
+    let origin: TimeInterval
+    // Brought by the sleeping cat's roll rather than by Try; waking the cat sends it home.
+    let asleep: Bool
+    var grab: (catX: CGFloat, boxX: CGFloat)?
+    var endedAt: CGFloat?
+    var cancelled = false
+    var scene: CardboardScene?
+
+    // Room left of the cat a box of n cells needs at rest, with its left lid wing open.
+    static func needed(_ cells: Int) -> CGFloat { 60 + S.pitch * CGFloat(cells - 3) - CardboardVisit.home(cells) + 2 }
+
+    // The largest box that fits, or nil when not even three cells do.
+    static func cells(room: CGFloat) -> Int? { (3...6).last { needed($0) <= room } }
+
+    func time(_ now: TimeInterval) -> CGFloat { max(CGFloat(now - origin), visit.now) }
+
+    func weight(at t: CGFloat) -> CGFloat {
+        let start = S.s(t, 0, Self.blendSeconds)
+        return endedAt.map { start * (1 - S.s(t - $0, 0, Self.blendSeconds)) } ?? start
+    }
+
+    // Where a press takes the box, in cat units: the box face and its open lid, as the reference's grab card.
+    static func grabArea(_ b: S.Box) -> CGRect {
+        let top = 35.6 - 16.3 * S.clamp(b.flap)
+        return CGRect(x: b.x - 54 - b.extra, y: top + b.y, width: 108 + b.extra, height: S.base + 1 - top)
+    }
+
+    // The cat's own pose eased toward the visit's, so the visit neither snaps in nor snaps out.
+    static func blend(_ own: Pose, _ scene: CardboardScene, _ w: CGFloat) -> Pose {
+        if w <= 0 { return own }
+        let to = scene.pose
+        let m = { (a: CGFloat, b: CGFloat) in S.mix(a, b, w) }
+        var p = own
+        p.cursor = CGPoint(x: m(own.cursor.x, to.cursor.x), y: m(own.cursor.y, to.cursor.y))
+        p.swing = m(own.swing, to.swing)
+        p.curl = m(own.curl, 0)
+        p.eyeOpen = m(own.eyeOpen, to.eyeOpen)
+        p.alert = m(own.alert, to.alert)
+        p.tailMotion = m(own.tailMotion, to.tailMotion)
+        p.hunt = m(own.hunt, to.hunt)
+        p.brace = m(own.brace, to.brace)
+        p.tailTwitch = m(own.tailTwitch, to.tailTwitch)
+        p.chatter = m(own.chatter, to.chatter)
+        p.earTwitch = m(own.earTwitch, to.earTwitch)
+        p.squint = m(own.squint, to.squint)
+        p.pawTuckLeft = m(own.pawTuckLeft, to.pawTuckLeft)
+        p.pawTuckRight = m(own.pawTuckRight, to.pawTuckRight)
+        p.tailWave = m(own.tailWave, to.tailWave)
+        p.grooveNod = m(own.grooveNod, 0)
+        p.grooveTilt = m(own.grooveTilt, 0)
+        p.dreamCount = w < 0.5 ? own.dreamCount : 0
+        p.petSymbolCount = w < 0.5 ? own.petSymbolCount : 0
+        if w >= 0.5 {
+            p.tailWavePhase = to.tailWavePhase
+            p.chatterAge = to.chatterAge
+            p.chatterCode = to.chatterCode
+        }
+        p.headNudge = HeadNudge(x: scene.head.x * w, y: scene.head.y * w, angle: scene.head.angle * w)
+        p.tailBrace = m(own.brace, scene.cartonTail)
+        return p
     }
 }

@@ -9,6 +9,7 @@ struct DisplayedFrame {
     var resting: Bool
     var guest: EncounterRuntime.Guest?
     var scripted: ScriptedShow?
+    var boxOut = false
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -46,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // At most one imported encounter plays at a time, and never beside the crab.
     var scripted: ScriptedPlayer?
     var scriptedClock: TimeInterval?
+    var cardboard: CardboardStage?
+    // Who comes on the next sleep roll after being switched on: the crab or the cardboard (see cardboardTakesSleep).
+    var sleepPromise: String?
+    var cardboardSleep: IdleTrigger?
+    var sleepClock: TimeInterval?
     var encountersOpened = false
     var settingsOpened = false
     var couldPlay = false
@@ -71,6 +77,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.state = { [weak self] in (Settings.encounters, self?.encounters) }
         controller.canPlay = { [weak self] in self?.canPlay() ?? false }
         controller.onTry = { [weak self] spec in self?.play(spec) }
+        controller.onTryCardboard = { [weak self] in self?.playCardboard(asleep: false) }
+        controller.onCardboardSwitch = { [weak self] on in self?.switchedCardboard(on) }
+        controller.canPlayCardboard = { [weak self] in self?.canPlayCardboard() ?? false }
         controller.onWorksChanged = { [weak self] in self?.updateTrashWatch() }
         controller.onCancel = { [weak self] id in
             if self?.scripted?.spec.id == id { self?.endScripted() }
@@ -105,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         loadSkin()
+        overlay.catView.onBoxMouse = { [weak self] kind, point in self?.boxMouse(kind, point) }
         if Settings.encounters { encounters = EncounterRuntime.load(firstVisitCertain: false) }
         updateTrashWatch()
         rebuildMenu()
@@ -163,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func locked() {
         sessionLocked = true
         endScripted()
+        cancelCardboard()
     }
 
     @objc func unlocked() {
@@ -232,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func pause() {
         screensAsleep = true
         endScripted()
+        cancelCardboard()
         stopFrames()
         poofs.forEach { $0.orderOut(nil) }
         poofs = []
@@ -422,6 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func toggleEncounters() {
         Settings.encounters.toggle()
         encounters = Settings.encounters ? EncounterRuntime.load(firstVisitCertain: true) : nil
+        if Settings.encounters { sleepPromise = "crab" } else if sleepPromise == "crab" { sleepPromise = nil }
         if encounters == nil { animation.releaseGuest() }
         rebuildMenu()
         if !screensAsleep { frame() }
@@ -447,7 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // A one-off event that finds the stage taken, or the cat away, is dropped rather than queued.
     func canPlay() -> Bool {
-        scripted == nil && (encounters?.stageFree ?? true) && displayed != nil && !sessionLocked && !screensAsleep
+        scripted == nil && cardboard == nil && (encounters?.stageFree ?? true) && displayed != nil && !sessionLocked && !screensAsleep
             && !reduceMotion
     }
 
@@ -645,7 +658,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         animation.groove = groove.update(now: now, mode: reduceMotion ? .off : heardMode)
         var guest: EncounterRuntime.Guest?
         let show = advanceScripted(now: now, perched: perch != nil)
-        if scripted == nil && encounters != nil {
+        let boardRoom = perch.flatMap { cardboardRoom($0.placement) }
+        let board = advanceCardboard(now: now, placement: perch?.placement, room: boardRoom)
+        let cardsFit = cardboardEnabled() && boardRoom.map { CardboardStage.cells(room: $0) != nil } == true
+        let sleepDt = min(max(now - (sleepClock ?? now), 0), 0.1)
+        sleepClock = now
+        if scripted == nil && cardboard == nil && encounters == nil && cardboardEnabled() {
+            rollCardboardAlone(dt: sleepDt, fits: cardsFit)
+        }
+        if scripted == nil && cardboard == nil && encounters != nil {
             let step = encounters!.advance(now: now, wallClock: Date().timeIntervalSince1970,
                                            asleep: animation.asleep, deepAsleep: animation.deepAsleep,
                                            playerHunting: animation.playerHunting, roused: animation.roused,
@@ -653,8 +674,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                            catLooking: animation.catLooking,
                                            attentionOnGuest: animation.attentionOnGuest,
                                            bracedAtGuest: animation.bracedAtGuest,
-                                           room: perch.flatMap { guestRoom($0.placement) }, reduceMotion: reduceMotion)
+                                           room: perch.flatMap { guestRoom($0.placement) }, reduceMotion: reduceMotion,
+                                           otherFits: cardsFit && displayed != nil,
+                                           otherTakes: { [unowned self] crabFits in cardboardTakesSleep(crabFits: crabFits) })
             guest = step.guest
+            if encounters!.handedOff { startSleepCardboard() }
             switch (step.ask, step.guest?.target) {
             case (.doze?, _): animation.dozeForGuest(peekingAt: nil)
             case (.peek?, let target?): animation.dozeForGuest(peekingAt: target)
@@ -672,8 +696,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let placement = perch.placement
-        let pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
+        var pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
                                     tailDirection: placement.tailDirection, newPerch: newPerch, huntTail: spec.huntTail)
+        if let board { pose = CardboardStage.blend(pose, board.scene, board.weight) }
         let resting = pose.alert == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 && pose.earTwitch == 0
             && pose.squint == 0 && pose.petSymbolCount == 0 && pose.grooveNod == 0 && pose.grooveTilt == 0
         // True through the frame that lands the cat in its exact pose, which must be drawn.
@@ -685,7 +710,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overlay.alphaValue = landed ? 1 : appearCloud ? poofCatAlpha(appearing: true, progress: progress) : progress
         }
         let encounterMoved = guestChanged(guest, shown: displayed?.guest) || eyesChanged(pose, shown: displayed?.pose)
-            || show != displayed?.scripted
+            || show != displayed?.scripted || board != nil || displayed?.boxOut == true
         let effects = !poofs.isEmpty || appearStart != nil || encounterMoved
         schedule(effects ? 1.0 / 60 : frameInterval(perched: true, pose: pose, secondsSinceInput: idle, windowMoving: windowMoving))
         let skinID = "\(skin.setting)#\(skinRevision)"
@@ -695,7 +720,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            !ambientRedrawNeeded(from: shown.pose, to: pose, spec: spec,
                                 pixelScale: placement.scale * overlay.backingScaleFactor) { return }
 
-        let extent = (guest?.extent ?? show?.extent ?? 0) * placement.scale
+        let boardExtent = board != nil ? min(boardRoom ?? 0, CardboardStage.reach) : 0
+        let extent = (guest?.extent ?? show?.extent ?? boardExtent) * placement.scale
         let catFrame = CGRect(origin: placement.origin, size: placement.size)
         // Above the headroom, never past the top of the screen's usable area.
         let screenTop = NSScreen.screens.first { $0.frame.minX <= catFrame.minX && catFrame.minX < $0.frame.maxX }
@@ -712,14 +738,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.catView.guest = guest
         overlay.catView.scripted = show.map { ($0, scripted?.spec.asset) }
         overlay.catView.lift = lift
+        overlay.catView.cardboard = board?.scene
+        overlay.catView.cardboardExtent = boardExtent
         overlay.catView.needsDisplay = true
+        updateBoxHit(cursor: cursor, placement: placement)
         if newPerch { overlay.orderFrontRegardless() }
         // Ordered after the overlay so the cloud is in front of the cat it hides.
         if appearing && appearCloud {
             puffIn(around: flipToTopLeft(catFrame, primaryHeight: height), placement: placement, now: now)
         }
         displayed = DisplayedFrame(windowID: perch.windowID, placement: placement, pose: pose, skin: skinID,
-                                   resting: resting, guest: guest, scripted: show)
+                                   resting: resting, guest: guest, scripted: show, boxOut: board != nil)
     }
 }
 
