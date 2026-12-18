@@ -45,11 +45,34 @@ struct Pose {
     // Music: the head dips on a beat and tilts side to side, each from -1 to 1.
     var grooveNod: CGFloat = 0
     var grooveTilt: CGFloat = 0
+    // A guest that holds the cat's head to a point (the cardboard's bite) moves and turns it after it is placed, and may
+    // give the tail a brace of its own so the head's lean doesn't swing it.
+    var headNudge = HeadNudge()
+    var tailBrace: CGFloat?
 
     static let awake = Pose(cursor: CatRenderer.faceCenter)
 }
 
 extension Pose: Equatable {}
+
+struct HeadNudge: Equatable {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var angle: CGFloat = 0
+}
+
+// The head as the cat would place it, for a guest that aims it: its centre, its turn in degrees, and where a point on
+// the face lands (face units, y down, at a depth into the head).
+struct StockHead {
+    var center: CGPoint
+    var angle: CGFloat
+    let project: (CGFloat, CGFloat, CGFloat) -> CGPoint
+
+    func face(_ x: CGFloat, _ y: CGFloat, _ depth: CGFloat = 16) -> CGPoint {
+        let q = project(x, y, depth), a = angle * .pi / 180
+        return CGPoint(x: center.x + q.x * cos(a) - q.y * sin(a), y: center.y + q.x * sin(a) + q.y * cos(a))
+    }
+}
 
 // Components on GDI+'s 0-255 scale, so colours copy over from cat.cpp verbatim.
 struct Argb: Hashable {
@@ -698,6 +721,11 @@ enum CatRenderer {
     // A longhair's fluffy body hangs lower than a shorthair's, so its sleeping head sinks further to lie level with
     // the belly, like a loaf on the ledge.
     private static let longhairSleepDrop: CGFloat = 3
+
+    static func stockHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> StockHead {
+        let head = positionHead(pose, lift: lift, longhair: longhair)
+        return StockHead(center: head.center, angle: head.angle) { head.gaze.project($0, $1, $2) }
+    }
 
     private static func positionHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> HeadPosition {
         let center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift)

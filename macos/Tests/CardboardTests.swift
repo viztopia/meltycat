@@ -1,0 +1,126 @@
+import CoreGraphics
+import Foundation
+
+// Replays encounters/cardboard/reference/golden.json, written from the browser reference, with the same 60 Hz mouse.
+private struct Golden {
+    let root: [String: Any]
+    init(_ encounters: URL) {
+        let url = encounters.appendingPathComponent("cardboard/reference/golden.json")
+        root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+    }
+    var scenarios: [String: [String: Any]] { root["scenarios"] as? [String: [String: Any]] ?? [:] }
+}
+
+private func r4(_ v: Double) -> Double { (v * 1e4).rounded() / 1e4 }
+
+private func numbers(_ value: Any?) -> [Double?] {
+    (value as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue }
+}
+
+private func frameNumbers(_ scene: CardboardScene) -> [String: [Double?]] {
+    let b = scene.box, c = scene.pose
+    let poseValues: [CGFloat] = [c.cursor.x, c.cursor.y, c.alert, c.eyeOpen, c.squint, c.chatter, c.hunt, c.brace,
+                                 scene.cartonTail, c.tailMotion, c.swing, c.tailWave, c.tailWavePhase, c.tailTwitch,
+                                 c.earTwitch, c.pawTuckLeft, c.pawTuckRight]
+    return [
+        "box": [b.x, b.y, b.a, b.flap, b.recoil, b.dent, b.pressure, CGFloat(b.column), b.wing, b.extra, b.leftWing]
+            .map { Double($0) },
+        "pose": poseValues.map { Double($0) },
+        "head": [scene.head.x, scene.head.y, scene.head.angle].map { Double($0) },
+        "fangs": scene.fangs.flatMap { [Double($0.x), Double($0.y)] },
+        "lock": [Double(scene.lock)],
+    ]
+}
+
+private func bitNumbers(_ bit: CardboardScene.Bit) -> [Double?] {
+    [bit.i, bit.x, bit.y, bit.tilt, bit.f, bit.rise, bit.bounce, bit.tip, bit.eye, bit.right, bit.gape, bit.baby,
+     bit.babyFold, bit.babyBlink].map { Double($0) } + [bit.hit.map { Double($0) }]
+}
+
+private func compare(_ name: String, _ label: String, _ got: [Double?], _ want: [Double?], defaults: [Double] = [],
+                     worst: inout (Double, String)) {
+    guard got.count == want.count else {
+        check(false, "cardboard \(name) \(label): \(got.count) values, golden has \(want.count)")
+        return
+    }
+    for (i, (g, w)) in zip(got, want).enumerated() {
+        let expected = w ?? (i < defaults.count ? defaults[i] : nil)
+        switch (g, expected) {
+        case (nil, nil): continue
+        case let (g?, e?):
+            let d = abs(g - e)
+            if d > worst.0 { worst = (d, "\(label)[\(i)] got \(g) want \(e)") }
+        default:
+            check(false, "cardboard \(name) \(label)[\(i)]: got \(String(describing: g)) want \(String(describing: expected))")
+        }
+    }
+}
+
+private func replay(_ name: String, _ scenario: [String: Any]) {
+    let steps = scenario["steps"] as? [[String: Any]] ?? []
+    let frames = scenario["frames"] as? [[String: Any]] ?? []
+    let visit = CardboardVisit(at: 0, mode: .auto)
+    var t = 0.0, next = 0.0, recorded = 0
+    let dt = 1.0 / 60
+    var worst = (0.0, "")
+    func record() {
+        guard t + 1e-9 >= next else { return }
+        next += 0.1
+        guard recorded < frames.count else { recorded += 1; return }
+        let want = frames[recorded]
+        recorded += 1
+        let scene = visit.scene(longhair: false)
+        let got = frameNumbers(scene)
+        // Auto frames carry no box width or wing tuck: the full-width box and an untucked wing.
+        let label = "t=\(want["t"] ?? "")"
+        compare(name, "\(label) box", got["box"]!, numbers(want["box"]), defaults: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                worst: &worst)
+        for key in ["pose", "head", "fangs"] { compare(name, "\(label) \(key)", got[key]!, numbers(want[key]), worst: &worst) }
+        compare(name, "\(label) lock", got["lock"]!, [(want["lock"] as? NSNumber)?.doubleValue], worst: &worst)
+        let bits = want["bits"] as? [[Any]] ?? []
+        check(bits.count == scene.bits.count, "cardboard \(name) \(label): \(scene.bits.count) bits, golden \(bits.count)")
+        for (bit, w) in zip(scene.bits, bits) { compare(name, "\(label) bit", bitNumbers(bit), numbers(w), worst: &worst) }
+        let bumps = want["bumps"] as? [[Any]] ?? []
+        check(bumps.count == scene.bumps.count, "cardboard \(name) \(label): \(scene.bumps.count) bumps, golden \(bumps.count)")
+        check(scene.six == ((want["six"] as? NSNumber)?.intValue == 1), "cardboard \(name) \(label): six")
+    }
+    for step in steps {
+        if let take = (step["take"] as? NSNumber)?.doubleValue {
+            while t < take { t = r4(t + dt); visit.advance(to: t); record() }
+            _ = visit.take(at: t, source: .pointer)
+        } else if step["drop"] != nil {
+            visit.finish(at: t, source: .pointer, cancel: (step["cancel"] as? NSNumber)?.boolValue ?? false)
+        } else if let speed = (step["speed"] as? NSNumber)?.doubleValue {
+            let end = t + ((step["for"] as? NSNumber)?.doubleValue ?? 30)
+            let until = step["until"] as? String
+            let seen = visit.events.count
+            while t < end - 1e-9 && !(until.map { u in visit.events.dropFirst(seen).contains { $0.type == u } } ?? false) {
+                t = r4(t + dt)
+                visit.move(to: visit.x + CGFloat(speed * dt), at: t, source: .pointer)
+                record()
+            }
+        } else if let wait = (step["wait"] as? NSNumber)?.doubleValue {
+            let end = t + wait
+            while t < end - 1e-9 { t = r4(t + dt); visit.advance(to: t); record() }
+        }
+    }
+    check(recorded == frames.count, "cardboard \(name): recorded \(recorded) frames, golden has \(frames.count)")
+    check(worst.0 < 2e-3, "cardboard \(name): worst difference \(worst.0) at \(worst.1)")
+
+    let wantEvents = (scenario["events"] as? [[String: Any]] ?? []).map { e -> String in
+        let k = (e["k"] as? NSNumber).map { "\($0.intValue)" } ?? ""
+        return "\(e["type"] as? String ?? "")\(k)@\(r4((e["t"] as? NSNumber)?.doubleValue ?? -1))"
+    }
+    let gotEvents = visit.events.map { "\($0.type)\($0.k.map(String.init) ?? "")@\(r4($0.t))" }
+    check(gotEvents == wantEvents, "cardboard \(name) events:\n  got  \(gotEvents)\n  want \(wantEvents)")
+    let end = scenario["end"] as? [String: Any] ?? [:]
+    check(visit.mode.name == end["mode"] as? String, "cardboard \(name): ends in \(visit.mode.name), golden \(end["mode"] ?? "")")
+    check(visit.capacity == (end["capacity"] as? NSNumber)?.intValue, "cardboard \(name): capacity \(visit.capacity)")
+    check(visit.count == (end["count"] as? NSNumber)?.intValue, "cardboard \(name): count \(visit.count)")
+}
+
+func cardboardTests(_ encounters: URL) {
+    let golden = Golden(encounters)
+    check(golden.scenarios.count == 7, "cardboard golden has \(golden.scenarios.count) scenarios")
+    for (name, scenario) in golden.scenarios.sorted(by: { $0.key < $1.key }) { replay(name, scenario) }
+}

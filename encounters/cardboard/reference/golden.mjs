@@ -1,0 +1,105 @@
+// Writes golden.json from the browser reference (score.js + hybrid.js, c-ne's silent v2, unchanged) so each
+// platform can check its port number by number. Run: node encounters/cardboard/reference/golden.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {fileURLToPath} from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../../..');
+const once = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(a); return s.replace(a, b); };
+// The same two renderer hooks the reference build adds to cat.js.
+let renderer = fs.readFileSync(path.join(root, 'website/public/cat.js'), 'utf8');
+renderer = once(renderer, 'return {GEO, newPose, draw,', 'return {GEO, _stockHead:positionHead, newPose, draw,');
+const skins = Object.fromEntries(['tuxedo', 'orange-tabby', 'ragdoll'].map(id =>
+  [id, fs.readFileSync(path.join(root, 'skins', id + '.meltycat'), 'utf8')]));
+const code = [renderer, 'const PAPER_SKINS = ' + JSON.stringify(skins) + ';',
+  fs.readFileSync(path.join(here, 'score.js'), 'utf8'), fs.readFileSync(path.join(here, 'hybrid.js'), 'utf8'),
+  'globalThis.out = {PaperScore, Hybrid};'].join('\n');
+const context = vm.createContext({Math, JSON, Object, Array, Number, Map, Set, Symbol, console, TextEncoder});
+vm.runInContext(code, context);
+const {PaperScore: S, Hybrid: H} = context.out;
+
+const r = v => Math.round(v * 1e4) / 1e4;
+const keys = ['alert', 'eyeOpen', 'squint', 'chatter', 'hunt', 'brace', 'cartonTail', 'tailMotion', 'swing',
+  'tailWave', 'tailWavePhase', 'tailTwitch', 'earTwitch', 'pawTuckLeft', 'pawTuckRight'];
+const bitKeys = ['i', 'x', 'y', 'tilt', 'f', 'rise', 'bounce', 'tip', 'eye', 'right', 'gape', 'baby', 'babyFold', 'babyBlink'];
+function frame(d) {
+  const b = d.b, c = d.c.pose;
+  return {
+    t: r(d.t),
+    box: ['x', 'y', 'a', 'flap', 'recoil', 'dent', 'pressure', 'column', 'wing', 'extra', 'leftWing']
+      .map(k => b[k] === undefined ? null : r(b[k])),
+    pose: [r(c.cursor.x), r(c.cursor.y), ...keys.map(k => r(c[k]))],
+    head: [r(c.cartonHead.x), r(c.cartonHead.y), r(c.cartonHead.angle)],
+    fangs: d.c.fangs.flat().flatMap(q => [r(q.x), r(q.y)]),
+    lock: r(d.c.lock),
+    bits: d.bits.map(k => [...bitKeys.map(n => typeof k[n] === 'boolean' ? (k[n] ? 1 : 0) : r(k[n])),
+      k.hit === undefined ? null : r(k.hit)]),
+    bumps: (d.bumps || []).map(q => [r(q.at), r(q.x), r(q.y), q.k]),
+    six: d.six ? 1 : 0,
+  };
+}
+const skin = 'tuxedo';
+
+// A mouse at 60 Hz. Each step is [until, x-speed] in cat units per second, or a named action.
+function run(steps, mode = 'auto', every = 0.1) {
+  const play = new H.Play(0, mode);
+  const frames = [], inputs = [];
+  let t = 0, next = 0;
+  const dt = 1 / 60;
+  const record = () => { if (t + 1e-9 >= next) { frames.push(frame(H.scene(play, skin))); next += every; } };
+  for (const step of steps) {
+    if (step.take !== undefined) {
+      while (t < step.take) { t = r(t + dt); play.advance(t); record(); }
+      const ok = play.takeBox(t, skin, 'mouse', null);
+      inputs.push({t: r(t), take: ok});
+    } else if (step.drop !== undefined) {
+      play.finish(t, 'mouse', !!step.cancel);
+      inputs.push({t: r(t), drop: true, cancel: !!step.cancel});
+    } else if (step.speed !== undefined) {
+      const end = t + (step.for ?? 30), seen = play.events.length;
+      while (t < end - 1e-9 && !(step.until && play.events.slice(seen).some(e => e.type === step.until))) {
+        t = r(t + dt);
+        const x = play.x + step.speed * dt;
+        play.move(x, t, 'mouse');
+        inputs.push({t, x: r(x)});
+        record();
+      }
+    } else if (step.wait !== undefined) {
+      const end = t + step.wait;
+      while (t < end - 1e-9) { t = r(t + dt); play.advance(t); record(); }
+    }
+  }
+  return {steps, inputs, frames, events: play.events.map(e => Object.fromEntries(
+    Object.entries(e).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]))),
+    end: {mode: play.mode, capacity: play.capacity, count: play.count,
+      marks: play.marks.map(m => m && {t: r(m.t), k: m.k, manual: m.manual, x: r(m.x)})}};
+}
+
+// Feed one box: a slow sweep right past every slot, then let go.
+const feed = n => [{speed: 40, for: (H.far(n) - H.home(n)) / 40 + 0.2}, {drop: true}];
+const scenarios = {
+  auto: run([{wait: 13}]),
+  handoffToSix: run([{take: 4.0}, ...feed(3), {wait: 1.4}, {take: 0}, ...feed(4), {wait: 1.4}, {take: 0},
+    ...feed(5), {wait: 1.4}, {take: 0}, ...feed(6), {wait: 16}]),
+  tooLate: run([{wait: 7}, {take: 0}]),
+  fastSweep: run([{take: 2.2}, {speed: 400, for: 0.6}, {drop: true}, {wait: 1}]),
+  holdFull: run([{take: 4.0}, ...feed(3).slice(0, 1), {wait: 2}, {drop: true}, {wait: 1.5}]),
+  reverse: run([{take: 4.0}, {speed: 40, until: 'punch'}, {speed: 40, for: 0.2}, {speed: -40, for: 1.6},
+    {drop: true}, {wait: 0.5}]),
+  cancelPending: run([{take: 4.0}, {speed: 40, until: 'catch'}, {drop: true, cancel: true}, {wait: 0.5}]),
+};
+const out = {
+  about: 'Generated by golden.mjs from score.js + hybrid.js (c-ne, silent v2, unchanged). Skin tuxedo. ' +
+    'box = x y a flap recoil dent pressure column wing extra leftWing; pose = cursor.x cursor.y ' + keys.join(' ') +
+    '; head = cartonHead x y angle; fangs = 2 sides x 3 points; bits = ' + bitKeys.join(' ') + ' hit.',
+  constants: {home3: H.home(3), slotPitch: S.DX, contact: 44, shot: H.shot, changeTime: H.changeTime,
+    rewardTime: r(H.REWARD_TIME), autoDuration: r(H.autoPlan.duration), stockBites: H.stock.bites.map(r)},
+  scenarios,
+};
+fs.writeFileSync(path.join(here, 'golden.json'), JSON.stringify(out));
+for (const [name, s] of Object.entries(scenarios))
+  console.log(name.padEnd(14), s.end.mode, 'cap', s.end.capacity, 'count', s.end.count, 'events',
+    s.events.map(e => e.type + (e.k !== undefined ? e.k : '')).join(' '));
+console.log('bytes', fs.statSync(path.join(here, 'golden.json')).size);
