@@ -4,17 +4,21 @@
 
 <p align="center"><a href="meltycat-encounters-zh.png">中文版</a></p>
 
-Encounters are little things that happen to your cat on the desktop. Two come with MeltyCat:
+Encounters are little things that happen to your cat on the desktop. Three come with MeltyCat:
 
 - **Crab.** While your cat sleeps, a crab sometimes sneaks over. It only moves while the cat's eyes are shut and
   freezes the moment the cat peeks. Once it is spotted right beside the cat, the cat springs up and the crab bolts
   home.
+- **Box.** While your cat sleeps, a cardboard box sometimes turns up and the cat bites a row of holes into it. Grab
+  the box while it bites and feed it to the cat yourself, left and right past its mouth. Each box you fill comes back
+  one cell longer, up to six. With the crab on too, the two take turns.
 - **Paper Ball.** Throw a file away and a crumpled page drops onto the cat's head, bounces off and rolls away.
 
 ## Turn them on
 
-In MeltyCat's menu, choose **Encounters…**. Each Encounter has its own switch, and **Try** shows you the Paper Ball
-right away. Both are off until you turn them on. If you had the crab on in v0.3, it stays on.
+In MeltyCat's menu, choose **Encounters…**. Each Encounter has its own switch, and **Try** shows you the Box or the
+Paper Ball right away. The Box is on from the start; the crab and the Paper Ball are off until you turn them on. If you
+had the crab on in v0.3, it stays on.
 
 ## Let it come while you work with Claude Code or Codex
 
