@@ -338,9 +338,9 @@ HeadPosition PositionHead(const Pose& pose, float lift, bool longhair) {
     const float droop = 1.0f - pose.alert;
     const float settle = droop * droop;
     const float sleepDrop = 5.8f + (longhair ? 3.0f : 0.0f);
-    return {gaze, {center.X + gaze.x * 1.6f + settle * 5.5f + pose.grooveTilt * 1.2f,
-                   center.Y + gaze.y * 1.25f + droop * sleepDrop + pose.grooveNod * 2.4f},
-            -4.0f * gaze.x - 17.0f * droop + 5.0f * pose.grooveTilt, settle};
+    return {gaze, {center.X + gaze.x * 1.6f + settle * 5.5f + pose.grooveTilt * 1.2f + pose.headNudge.x,
+                   center.Y + gaze.y * 1.25f + droop * sleepDrop + pose.grooveNod * 2.4f + pose.headNudge.y},
+            -4.0f * gaze.x - 17.0f * droop + 5.0f * pose.grooveTilt + pose.headNudge.angle, settle};
 }
 
 // Draw one design on both sides. Move the pupil in screen direction after mirroring.
@@ -984,7 +984,9 @@ void SetQuality(Graphics& g) {
 }
 
 void PaintTail(Graphics& g, const Pose& pose, const SkinSpec& skin, float upperBodyBrace) {
-    const auto spine = TailSpine(pose, skin.longhair, skin.huntTail == HuntTail::Gentle);
+    auto tail = pose;
+    tail.brace = pose.tailBrace.value_or(pose.brace);
+    const auto spine = TailSpine(tail, skin.longhair, skin.huntTail == HuntTail::Gentle);
     DrawTail(g, spine, pose.tailDirection < 0, skin, upperBodyBrace);
 }
 
@@ -1092,7 +1094,9 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
         previous_->brace == pose.brace && previous_->alert == pose.alert &&
         previous_->cursor.X == pose.cursor.X && previous_->cursor.Y == pose.cursor.Y &&
         previous_->earTwitch == pose.earTwitch && previous_->grooveTilt == pose.grooveTilt &&
-        previous_->grooveNod == pose.grooveNod;
+        previous_->grooveNod == pose.grooveNod &&
+        previous_->headNudge.x == pose.headNudge.x && previous_->headNudge.y == pose.headNudge.y &&
+        previous_->headNudge.angle == pose.headNudge.angle;
     previous_ = pose;
     previous_->chatterCode = {}; // Never keep a borrowed view across frames.
     if (!sameBody) body_.pixels.clear();
@@ -1147,6 +1151,8 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
 }
 
 bool Pose::SameDrawing(const Pose& other) const {
+    if (headNudge.x != other.headNudge.x || headNudge.y != other.headNudge.y ||
+        headNudge.angle != other.headNudge.angle || tailBrace != other.tailBrace) return false;
     if (swing != other.swing || curl != other.curl || eyeOpen != other.eyeOpen ||
         tailDirection != other.tailDirection || alert != other.alert || tailMotion != other.tailMotion ||
         hunt != other.hunt || brace != other.brace || tailTwitch != other.tailTwitch ||

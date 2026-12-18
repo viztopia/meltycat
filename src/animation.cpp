@@ -233,7 +233,7 @@ void Animation::ObserveLife(Clock::time_point now, bool activity, bool wakingInp
 }
 
 void Animation::Observe(Clock::time_point now, POINT cursor, std::optional<DWORD> inputTick, float scale,
-                        bool overCat, bool windowChanged, bool sleepGame, bool music) {
+                        bool overCat, bool windowChanged, bool sleepGame, bool music, bool guestHoldsCursor) {
     sleepGame_ = sleepGame;
     if (lastObservation_) {
         const float elapsed = std::chrono::duration<float>(now - *lastObservation_).count();
@@ -241,9 +241,9 @@ void Animation::Observe(Clock::time_point now, POINT cursor, std::optional<DWORD
         const float distance = std::hypot(delta.X, delta.Y);
         if (distance > 0) lastCursorMotion_ = now;
         mouseTravel_ = mouseTravel_ * std::exp(-elapsed / 0.38f) + distance;
-        ObservePetting(now, cursor, scale, elapsed, distance, overCat && !sleepGame_);
+        ObservePetting(now, cursor, scale, elapsed, distance, overCat && !sleepGame_ && !guestHoldsCursor);
         const auto previousHunt = huntStage_;
-        if (petting_) {
+        if (petting_ || guestHoldsCursor) {
             huntStage_ = HuntStage::Ordinary;
             fastMotionTime_ = 0;
             fastTravel_ = 0;

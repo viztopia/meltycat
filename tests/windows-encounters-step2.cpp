@@ -867,6 +867,26 @@ void CheckSleepGame(int& failures) {
     Check(departed && !runtime.HoldsStage() && !frame(awake).visible,
           "gate: signal end completes normally without replay or forced doze", failures);
 
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        Runtime shared(signals.Path());
+        const bool crabLast = scenario == 1 || scenario == 3;
+        if (crabLast) shared.SetBoxEnabled(true, true);
+        shared.SetEnabled(scenario != 4, true);
+        if (!crabLast) shared.SetBoxEnabled(true, true);
+        const float room = scenario == 3 ? -12.f : 300.f;
+        shared.Frame(now, room, false, deep, true, scenario != 2);
+        auto visitor = shared.Frame(now + 11s, room, false, deep, true, scenario != 2);
+        const bool boxWins = scenario != 1 && scenario != 2;
+        Check(shared.HandedOff() == boxWins && visitor.visible != boxWins, "shared sleep roll", failures);
+        if (!boxWins) continue;
+        shared.OtherLeft();
+        for (int t = 1; t <= 150; ++t) {
+            auto next = shared.Frame(now + 11s + std::chrono::seconds(t), 300.f, false,
+                                     t % 15 == 1 ? awake : deep, true, true);
+            Check(!shared.HandedOff() && !next.visible, "shared cooldown", failures);
+        }
+    }
+
     Runtime idle(signals.Path());
     idle.SetEnabled(true, true);
     Check(!idle.Frame(now, 300.0f, false, light).visible &&

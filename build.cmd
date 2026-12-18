@@ -38,7 +38,7 @@ lib /nologo /OUT:build\btt.lib build\BTT.obj build\DFT.obj build\Filter.obj buil
 if errorlevel 1 goto failed
 set "MELTYCAT_CXXFLAGS=/nologo /std:c++17 %MELTYCAT_COROUTINES% /O2 /MT /EHsc /W4 /WX /utf-8 /Ibuild /DUNICODE /D_UNICODE /DNOMINMAX /D_WIN32_WINNT=0x0A00"
 cl %MELTYCAT_CXXFLAGS% ^
-   /Fo:build\ /Fe:build\meltycat.exe src\main.cpp src\cat.cpp src\animation.cpp src\tray_menu.cpp src\preferences.cpp ^
+   /Fo:build\ /Fe:build\meltycat.exe src\main.cpp src\cardboard.cpp src\cardboard_renderer.cpp src\cat.cpp src\animation.cpp src\tray_menu.cpp src\preferences.cpp ^
    src\skin_spec.cpp src\skin_library.cpp src\skin_window.cpp src\settings_window.cpp src\poof.cpp src\updates.cpp src\music.cpp build\btt.lib ^
    src\encounters.cpp src\scripted.cpp src\encounter_library.cpp src\encounter_stage.cpp src\encounters_window.cpp src\crab_scene.cpp src\crab_renderer.cpp build\meltycat.res ^
    /link /MACHINE:X64 /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:src\meltycat.manifest ^
@@ -50,6 +50,9 @@ cl %MELTYCAT_CXXFLAGS% /Fo:build\codex-adapter.obj /Fe:build\meltycat-signal.exe
 if errorlevel 1 goto failed
 echo Built "%CD%\build\meltycat-signal.exe"
 if /i "%~1"=="--test" (
+    cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-cardboard.exe tests\windows-cardboard.cpp build\cardboard.obj
+    if errorlevel 1 goto failed
+    node tests\windows-cardboard.mjs || goto failed
     cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-accessories.exe tests\windows-accessories.cpp ^
        build\cat.obj build\skin_spec.obj /link /MACHINE:X64 /SUBSYSTEM:CONSOLE gdiplus.lib windowsapp.lib
     if errorlevel 1 goto failed
@@ -89,7 +92,7 @@ if /i "%~1"=="--test" (
     cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-encounter-files.exe tests\windows-encounter-files.cpp ^
        build\cat.obj build\animation.obj build\tray_menu.obj build\preferences.obj build\skin_spec.obj build\skin_library.obj ^
        build\skin_window.obj build\settings_window.obj build\poof.obj build\updates.obj build\encounters.obj build\scripted.obj build\music.obj build\btt.lib ^
-       build\encounter_library.obj build\encounter_stage.obj build\encounters_window.obj ^
+       build\cardboard.obj build\cardboard_renderer.obj build\encounter_library.obj build\encounter_stage.obj build\encounters_window.obj ^
        build\crab_scene.obj build\crab_renderer.obj build\meltycat.res ^
        /link /MACHINE:X64 /SUBSYSTEM:CONSOLE /MANIFEST:EMBED /MANIFESTINPUT:src\meltycat.manifest ^
        user32.lib gdi32.lib gdiplus.lib dwmapi.lib shell32.lib shcore.lib ole32.lib comdlg32.lib comctl32.lib advapi32.lib windowsapp.lib winhttp.lib wtsapi32.lib uuid.lib mmdevapi.lib
