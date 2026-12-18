@@ -1,6 +1,6 @@
-# Changes from c-ne's silent v2 reference
+# Changes from the original silent v2 reference
 
-`score.js`, `hybrid.js` and `art.js` are c-ne's files. MeltyCat 0.7.5 changes them as below. `golden.json` is generated from
+`score.js`, `hybrid.js` and `art.js` are the original prototype's files. MeltyCat 0.7.5 changes them as below. `golden.json` is generated from
 the files as they are here.
 
 1. `hybrid.js`: the finished box rests where the three-cell box arrives (`sixHome = HOME`, was -21), clear of the cat's face.

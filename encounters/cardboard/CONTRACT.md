@@ -4,8 +4,8 @@ A built-in Encounter since v0.7.5. A cardboard box turns up and the cat bites a 
 you can take the box and feed it to the cat yourself, cell by cell. Each box you fill comes back one cell longer, up
 to six. The six holes then fold up into six paper cats. It is silent.
 
-The game and its look were designed by c-ne ("多订了", silent v2). This folder holds that reference and the changes
-MeltyCat made to it. Platform rules are in [`../CONTRACT.md`](../CONTRACT.md), cited here as *root* with their
+The game and its look began as a browser prototype ("多订了", silent v2). This folder holds that reference and the
+changes MeltyCat made to it. Platform rules are in [`../CONTRACT.md`](../CONTRACT.md), cited here as *root* with their
 section number. Changing this folder takes a PR that both sides review, as for the root.
 
 | File | What it is |
@@ -13,7 +13,7 @@ section number. Changing this folder takes a PR that both sides review, as for t
 | `CONTRACT.md` | This file: when it comes, the visit, the hand on the box, the look, the window |
 | `ACCEPTANCE.md` | The scenarios both builds must pass |
 | `reference/score.js`, `hybrid.js`, `art.js` | The browser reference: the authored scenes, the one desk interaction, the drawing |
-| `reference/CHANGES.md` | Every way MeltyCat differs from c-ne's original reference |
+| `reference/CHANGES.md` | Every way MeltyCat differs from the original reference |
 | `reference/golden.mjs`, `golden.json` | The generator and the replays each build checks its port against (section 6) |
 
 There is no Encounter file: the box is native code in each build, like the crab's renderer. Its values are the
