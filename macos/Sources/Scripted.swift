@@ -10,7 +10,7 @@ struct EncounterError: Error, CustomStringConvertible {
 // What every Encounter file starts with: format, identity and the text people see (CONTRACT.md 3.1).
 struct EncounterMetadata {
     static let maxBytes = 64 * 1024
-    static let builtInIDs: Set<String> = ["crab", "paper-ball"]
+    static let builtInIDs: Set<String> = ["crab", "paper-ball", "cardboard"]
     static let languages: Set<String> = ["en", "zh-CN", "zh-TW", "ja", "ko", "es", "fr", "ru", "th", "vi", "de", "id",
                                          "pt", "tr", "it"]
 
@@ -430,6 +430,8 @@ enum BuiltInEncounters {
     }
 
     static let crab: EncounterMetadata? = data("crab").flatMap { try? SneakSpec.parse($0).metadata }
+    // The crab's sleep roll, which the cardboard shares and uses on its own while the crab is off.
+    static let crabIdle: SneakSpec.Idle? = data("crab").flatMap { try? SneakSpec.parse($0).trigger.idle }
     static let paperBall: EncounterSpec? = data("paper-ball").flatMap { try? EncounterSpec.parse($0, builtIn: true) }
 
     // Built-in Scripted Encounters, in the order they come before imported ones (CONTRACT.md 5.5).

@@ -52,8 +52,9 @@ asks once for permission to record system audio.
 ## Encounters
 
 Turn on **Encounters…** in the menu, and a little crab sometimes sneaks over while your cat naps. Connect Claude
-Code or Codex, and it also visits while your AI works on your request. Turn on the Paper Ball, and every file you
-throw away drops onto the cat's head. You can add Encounters others made, or have your AI make one.
+Code or Codex, and it also visits while your AI works on your request. Now and then a cardboard box turns up too:
+the cat bites holes into it, and you can grab the box and feed it to the cat yourself. Turn on the Paper Ball, and
+every file you throw away drops onto the cat's head. You can add Encounters others made, or have your AI make one.
 
 <table>
   <tr>

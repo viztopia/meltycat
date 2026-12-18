@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 // A small picture of an encounter for its row: the crab by its own renderer, an imported asset by its shapes.
 final class EncounterThumbnail: NSView {
-    enum Look { case crab, asset(EncounterSpec.Asset), none }
+    enum Look { case crab, cardboard, asset(EncounterSpec.Asset), none }
 
     static let size = NSSize(width: 56, height: 44)
     var look = Look.none { didSet { needsDisplay = true } }
@@ -25,6 +25,18 @@ final class EncounterThumbnail: NSView {
             // The renderer puts the footprint's left edge at -distance - width and its bottom on the cat's corner.
             g.translateBy(x: 0, y: size.height - CGFloat(CatGeometry.cornerY))
             CrabRenderer.draw(in: g, distance: -size.width, walk: 0, blink: 0, alpha: 1)
+        case .cardboard:
+            // The closed box as it first arrives, before any bite.
+            var scene = CardboardScore.sample(1, CardboardVisit.autoPlan, longhair: false)
+            scene.box.x = 0
+            scene.box.y = 0
+            scene.box.a = 0
+            let scale: CGFloat = 0.5
+            g.translateBy(x: bounds.midX, y: bounds.midY + 3)
+            g.scaleBy(x: scale, y: scale)
+            g.translateBy(x: 0, y: -55)
+            CardboardRenderer.drawBack(in: g, scene)
+            CardboardRenderer.drawFront(in: g, scene)
         case .asset(let asset):
             let scale = min(30 / asset.size.width, 30 / asset.size.height, 2)
             g.translateBy(x: bounds.midX, y: bounds.midY)
@@ -97,6 +109,10 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
     var state: (() -> (enabled: Bool, runtime: EncounterRuntime?))?
     var canPlay: (() -> Bool)?
     var onTry: ((EncounterSpec) -> Void)?
+    var onTryCardboard: (() -> Void)?
+    var onCardboardSwitch: ((Bool) -> Void)?
+    var canPlayCardboard: (() -> Bool)?
+    private var cardboardTry: NSButton?
     var onWorksChanged: (() -> Void)?
     // Ends the Encounter with this id at once if it is on stage: switched off, removed or updated.
     var onCancel: ((String) -> Void)?
@@ -220,6 +236,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
     func refreshTry() {
         let free = canPlay?() ?? false
         tryButtons.forEach { $0.isEnabled = free }
+        cardboardTry?.isEnabled = canPlayCardboard?() ?? false
     }
 
     private func rebuild(_ works: [EncounterSpec]) {
@@ -234,6 +251,15 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         var rows = [row(look: .crab, name: crab?.name(for: language) ?? "", badge: words.builtIn, details: [
             small(crab?.description(for: language) ?? "", color: .secondaryLabelColor), crabStatus, crabGuide,
         ], actions: [], toggle: crabSwitch)]
+        let boxSwitch = NSSwitch()
+        boxSwitch.state = Settings.encounterEnabled(CardboardStage.id) ? .on : .off
+        boxSwitch.target = self
+        boxSwitch.action = #selector(switchedCardboard(_:))
+        let boxTry = iconButton("play.circle", words.tryButton, #selector(tryCardboard), CardboardStage.id)
+        cardboardTry = boxTry
+        rows.append(row(look: .cardboard, name: CardboardStage.name(for: language), badge: words.builtIn, details: [
+            small(words.cardboardAbout, color: .secondaryLabelColor), small(words.asleep, color: .tertiaryLabelColor),
+        ], actions: [boxTry], toggle: boxSwitch))
         let builtIns = BuiltInEncounters.scripted
         let imported = works.sorted { $0.name(for: language).localizedStandardCompare($1.name(for: language)) == .orderedAscending }
         for spec in builtIns + imported {
@@ -336,6 +362,17 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func switchedCardboard(_ sender: NSSwitch) {
+        Settings.setEncounterEnabled(CardboardStage.id, sender.state == .on)
+        onCardboardSwitch?(sender.state == .on)
+        update()
+    }
+
+    @objc private func tryCardboard() {
+        onTryCardboard?()
+        update()
+    }
+
     @objc private func switchedCrab() {
         onToggle?()
         update()
@@ -430,6 +467,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
 struct WorksText {
     var intro, dropHint, builtIn, tryButton, removeButton, refused, update, cancel, trash: String
     var byFormat, removeFormat, removedFormat, importedFormat, updateFormat: String
+    var cardboardAbout = "", asleep = ""
 
     func by(_ author: String, _ version: String) -> String {
         byFormat.replacingOccurrences(of: "{author}", with: author).replacingOccurrences(of: "{version}", with: version)
@@ -452,11 +490,15 @@ var worksText: WorksText {
                     removeButton: "卸载", refused: "无法导入", update: "更新", cancel: "取消",
                     trash: "把文件移到废纸篓时", byFormat: "{author} · {version}", removeFormat: "卸载「{name}」？",
                     removedFormat: "已卸载「{name}」", importedFormat: "已导入「{name}」",
-                    updateFormat: "用 {version} 更新「{name}」？")
+                    updateFormat: "用 {version} 更新「{name}」？",
+                    cardboardAbout: "有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。",
+                    asleep: "小猫睡着时")
         : WorksText(intro: "Little things that happen to your cat on the desktop. Each can be switched on or off.",
                     dropHint: "Drop an encounter file here, or paste its text",
                     builtIn: "Built in", tryButton: "Try", removeButton: "Remove", refused: "Couldn't import",
                     update: "Update", cancel: "Cancel", trash: "When you move a file to the Trash",
                     byFormat: "{author} · {version}", removeFormat: "Remove “{name}”?", removedFormat: "Removed “{name}”",
-                    importedFormat: "Imported “{name}”", updateFormat: "Update “{name}” to {version}?")
+                    importedFormat: "Imported “{name}”", updateFormat: "Update “{name}” to {version}?",
+                    cardboardAbout: "A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth.",
+                    asleep: "While the cat sleeps")
 }

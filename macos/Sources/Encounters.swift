@@ -367,6 +367,9 @@ struct IdleTrigger {
 
     mutating func roundEnded() { roundsLeft = max(0, roundsLeft - 1) }
 
+    // A guest was just switched on: the next roll hits, as when the switch was first turned on.
+    mutating func promise() { certain = true }
+
     // The player sent the guest home: the visit is over, whatever rounds were left.
     mutating func shooed() { roundsLeft = 0 }
 
@@ -723,6 +726,8 @@ struct EncounterRuntime {
     private var lastDistance: CGFloat?
     private var walk: CGFloat = 0
     private var blink = CrabBlink()
+    // True for the frame in which the sleep roll went to another guest instead of the crab.
+    private(set) var handedOff = false
 
     init(scene: SneakSpec, firstVisitCertain: Bool) {
         self.scene = scene
@@ -741,6 +746,11 @@ struct EncounterRuntime {
     // No guest is out, so the stage is free for another encounter.
     var stageFree: Bool { loop.phase == .hidden }
 
+    // Another guest shares the crab's sleep roll and cooldown (the cardboard, until 0.8's slots): its visit has ended.
+    mutating func otherLeft() { idle?.left() }
+
+    mutating func promiseSleepVisit() { idle?.promise() }
+
     // After the screens wake, read the signals before anything else moves.
     mutating func pollSoon() { nextPoll = -.infinity }
 
@@ -749,8 +759,10 @@ struct EncounterRuntime {
     mutating func advance(now: TimeInterval, wallClock: TimeInterval, asleep: Bool, deepAsleep: Bool,
                           playerHunting: Bool, roused: Bool = false, locked: Bool, catLooking: Bool,
                           attentionOnGuest: Bool,
-                          bracedAtGuest: Bool, room: CGFloat?, reduceMotion: Bool)
+                          bracedAtGuest: Bool, room: CGFloat?, reduceMotion: Bool, otherFits: Bool = false,
+                          otherTakes: (_ crabFits: Bool) -> Bool = { _ in false })
         -> (guest: Guest?, ask: GuestChoreography.Ask?) {
+        handedOff = false
         if now >= nextPoll && !locked {
             signals = SignalReader.directory.map { SignalReader.pass(directory: $0, now: wallClock, log: &log) } ?? []
             heard.note(signals, at: wallClock)
@@ -763,8 +775,14 @@ struct EncounterRuntime {
         let wasOut = loop.phase == .hidden
         if idle != nil {
             let fits = room.map { $0 >= scene.choreography.nearDistance } ?? false
+            let signal = presence, before = idle!.roundsLeft
             presence = idle!.update(dt: dt, asleep: asleep, deep: deepAsleep, signal: presence, guestOut: wasOut,
-                                    fits: fits, reduceMotion: reduceMotion, paused: locked)
+                                    fits: fits || otherFits, reduceMotion: reduceMotion, paused: locked)
+            if before == 0 && idle!.roundsLeft > 0 && otherFits && (!fits || otherTakes(fits)) {
+                idle!.shooed()
+                presence = signal
+                handedOff = true
+            }
         }
         let home = loop.phase == .hidden || loop.phase == .leaving
         let onStage = !home && loop.phase != .frozen
