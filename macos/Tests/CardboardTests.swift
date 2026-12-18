@@ -169,6 +169,16 @@ func cardboardTests(_ encounters: URL) {
         check(auto.scene(longhair: false).alpha < 0.05, "cardboard: the auto box has faded by the end of its exit")
     }
 
+    // Named in every language the crab is named in, English as the fallback.
+    do {
+        let crab = try! JSONSerialization.jsonObject(with: Data(contentsOf: encounters.appendingPathComponent("crab/crab.meltyencounter")))
+            as! [String: Any]
+        let languages = (crab["name"] as! [String: String]).keys
+        for language in languages { check(CardboardStage.names[language] != nil, "cardboard: no name in \(language)") }
+        check(CardboardStage.names.count == languages.count, "cardboard: names for languages the crab doesn't have")
+        check(CardboardStage.name(for: "zh-CN") == "纸箱" && CardboardStage.name(for: "xx") == "Box", "cardboard: names")
+    }
+
     // On until the user switches it off, unlike the other guests; an explicit choice is kept.
     let saved = UserDefaults.standard.dictionary(forKey: "encounterEnabled")
     UserDefaults.standard.removeObject(forKey: "encounterEnabled")

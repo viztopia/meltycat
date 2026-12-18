@@ -746,6 +746,13 @@ final class CardboardVisit {
 struct CardboardStage {
     typealias S = CardboardScore
     static let id = "cardboard"
+    // In the languages the crab is named in.
+    static let names = [
+        "en": "Box", "zh-CN": "纸箱", "zh-TW": "紙箱", "ja": "段ボール", "ko": "상자", "es": "Caja", "fr": "Carton",
+        "ru": "Коробка", "th": "กล่อง", "vi": "Hộp giấy", "de": "Karton", "id": "Kardus", "pt": "Caixa", "tr": "Kutu",
+        "it": "Scatola",
+    ]
+    static func name(for language: String) -> String { names[language] ?? names["en"]! }
     static let blendSeconds: CGFloat = 0.35
     // How far left of the cat the box reaches while it walks in, in cat units.
     static let reach: CGFloat = 300

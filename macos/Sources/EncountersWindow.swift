@@ -257,7 +257,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         boxSwitch.action = #selector(switchedCardboard(_:))
         let boxTry = iconButton("play.circle", words.tryButton, #selector(tryCardboard), CardboardStage.id)
         cardboardTry = boxTry
-        rows.append(row(look: .cardboard, name: words.cardboardName, badge: words.builtIn, details: [
+        rows.append(row(look: .cardboard, name: CardboardStage.name(for: language), badge: words.builtIn, details: [
             small(words.cardboardAbout, color: .secondaryLabelColor), small(words.asleep, color: .tertiaryLabelColor),
         ], actions: [boxTry], toggle: boxSwitch))
         let builtIns = BuiltInEncounters.scripted
@@ -467,7 +467,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
 struct WorksText {
     var intro, dropHint, builtIn, tryButton, removeButton, refused, update, cancel, trash: String
     var byFormat, removeFormat, removedFormat, importedFormat, updateFormat: String
-    var cardboardName = "", cardboardAbout = "", asleep = ""
+    var cardboardAbout = "", asleep = ""
 
     func by(_ author: String, _ version: String) -> String {
         byFormat.replacingOccurrences(of: "{author}", with: author).replacingOccurrences(of: "{version}", with: version)
@@ -490,7 +490,7 @@ var worksText: WorksText {
                     removeButton: "卸载", refused: "无法导入", update: "更新", cancel: "取消",
                     trash: "把文件移到废纸篓时", byFormat: "{author} · {version}", removeFormat: "卸载「{name}」？",
                     removedFormat: "已卸载「{name}」", importedFormat: "已导入「{name}」",
-                    updateFormat: "用 {version} 更新「{name}」？", cardboardName: "纸箱",
+                    updateFormat: "用 {version} 更新「{name}」？",
                     cardboardAbout: "有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。",
                     asleep: "小猫睡着时")
         : WorksText(intro: "Little things that happen to your cat on the desktop. Each can be switched on or off.",
@@ -499,7 +499,6 @@ var worksText: WorksText {
                     update: "Update", cancel: "Cancel", trash: "When you move a file to the Trash",
                     byFormat: "{author} · {version}", removeFormat: "Remove “{name}”?", removedFormat: "Removed “{name}”",
                     importedFormat: "Imported “{name}”", updateFormat: "Update “{name}” to {version}?",
-                    cardboardName: "Box",
                     cardboardAbout: "A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth.",
                     asleep: "While the cat sleeps")
 }
