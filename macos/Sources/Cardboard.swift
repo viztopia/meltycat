@@ -315,6 +315,8 @@ struct CardboardScene {
     var six: Bool
     var noChip: Bool
     var longhair: Bool
+    // The whole box fades with this as it leaves.
+    var alpha: CGFloat = 1
 
     var pose: Pose { cat.pose }
     var head: HeadNudge { cat.nudge }
@@ -327,9 +329,11 @@ struct CardboardScene {
 final class CardboardVisit {
     typealias S = CardboardScore
     enum Mode: Equatable {
-        case auto, doneAuto, manual, swap, reward, done
+        case auto, doneAuto, manual, swap, reward, done, leaving, gone
         var name: String {
             switch self {
+            case .leaving: "leaving"
+            case .gone: "gone"
             case .auto: "auto"
             case .doneAuto: "done-auto"
             case .manual: "manual"
@@ -369,7 +373,11 @@ final class CardboardVisit {
     static let maxStep: CGFloat = 17.8, refractory: CGFloat = 0.304
     static let releaseAt = stock.free + 0.026
     static let rewardTime = stock.duration - releaseAt
-    static let changeTime: CGFloat = 1.22, startTime: CGFloat = 1.13, sixHome: CGFloat = -21
+    static let changeTime: CGFloat = 1.22, startTime: CGFloat = 1.13, sixHome: CGFloat = -53
+    // Nobody touches the box for this long (or holds it still for the longer time): it packs up and goes.
+    static let idleLeave: CGFloat = 6, heldIdleLeave: CGFloat = 20, leaveTime: CGFloat = 0.6
+    // How a box fades as it slides away at the end of its plan.
+    static func exitFade(_ t: CGFloat, _ p: S.Plan) -> CGFloat { 1 - S.s(t, p.exit + 0.1, p.exit + 0.7) }
     static let sixIDs = [-3, -2, -1, 0, 1, 2], sixOrder = [2, 1, 0, -1, -2, -3]
     static let sixProps: S.Plan = {
         var p = stock
@@ -514,6 +522,21 @@ final class CardboardVisit {
                 prime = nil
                 bite = nil
             }
+            let still = now - lastMotion
+            if mode == .manual, completed == nil, bite == nil,
+               held == nil ? still >= Self.idleLeave : still >= Self.heldIdleLeave {
+                held = nil
+                prime = nil
+                mode = .leaving
+                startAt = now
+                transitionFrom = x
+                emit("leave")
+            }
+        case .leaving:
+            if now - startAt >= Self.leaveTime {
+                mode = .gone
+                emit("end-leave")
+            }
         case .swap:
             if now - startAt >= Self.changeTime {
                 capacity += 1
@@ -534,7 +557,7 @@ final class CardboardVisit {
                 mode = .done
                 emit("end-reward")
             }
-        case .doneAuto, .done:
+        case .doneAuto, .done, .gone:
             break
         }
     }
@@ -667,7 +690,17 @@ final class CardboardVisit {
     func scene(longhair: Bool) -> CardboardScene {
         switch mode {
         case .auto, .doneAuto:
-            return S.sample(autoTime, Self.autoPlan, longhair: longhair)
+            var d = S.sample(autoTime, Self.autoPlan, longhair: longhair)
+            d.alpha = Self.exitFade(autoTime, Self.autoPlan)
+            return d
+        case .leaving, .gone:
+            let age = min(now - startAt, Self.leaveTime)
+            var d = manualFrame(longhair: longhair, Override(
+                x: S.mix(transitionFrom, -218, S.s(age, 0.02, 0.54)), capacity: capacity, marks: marks,
+                flap: 1 - S.s(age, 0.06, 0.32), y: -5.7 * S.peak(age, 0.10, 0.24, 0.47),
+                a: -3.9 * S.peak(age, 0.10, 0.24, 0.47), recoil: 0))
+            d.alpha = 1 - S.s(age, 0.15, 0.55)
+            return d
         case .manual:
             return manualFrame(longhair: longhair)
         case .swap:
@@ -693,6 +726,7 @@ final class CardboardVisit {
             d.box.extra = CGFloat(n - 3) * S.pitch
             d.box.leftWing = S.mix(1, 0.125, S.s(elapsed, 0.16, 0.85))
             d.six = true
+            d.alpha = Self.exitFade(ref, Self.stock)
             d.bits = Self.sixIDs.filter { $0 > 2 - n }.map { i in
                 var bit = S.littleAt(ref, Self.sixProps, i)
                 let phase = ref - Self.stock.again - 0.69 - CGFloat(i + 3) * 0.081
@@ -726,7 +760,12 @@ struct CardboardStage {
     var scene: CardboardScene?
 
     // Room left of the cat a box of n cells needs at rest, with its left lid wing open.
-    static func needed(_ cells: Int) -> CGFloat { 60 + S.pitch * CGFloat(cells - 3) - CardboardVisit.home(cells) + 2 }
+    static func needed(_ cells: Int) -> CGFloat {
+        let held = 60 + S.pitch * CGFloat(cells - 3) - CardboardVisit.home(cells)
+        // The finished box at rest, its left wing tucked to an eighth.
+        let finished = 43 + 0.125 * 17 + S.pitch * CGFloat(cells - 3) - CardboardVisit.sixHome
+        return max(held, finished) + 2
+    }
 
     // The largest box that fits, or nil when not even three cells do.
     static func cells(room: CGFloat) -> Int? { (3...6).last { needed($0) <= room } }

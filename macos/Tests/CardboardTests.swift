@@ -143,6 +143,32 @@ func cardboardTests(_ encounters: URL) {
     check(golden.scenarios.count == 7, "cardboard golden has \(golden.scenarios.count) scenarios")
     for (name, scenario) in golden.scenarios.sorted(by: { $0.key < $1.key }) { replay(name, scenario) }
 
+    // A box nobody holds, or one held still for long, packs up and goes; it fades out as it leaves, like the other exits.
+    do {
+        let visit = CardboardVisit(at: 0, mode: .manual)
+        visit.take(at: 1, source: .pointer)
+        visit.move(to: visit.x + 2, at: 1.1, source: .pointer)
+        visit.finish(at: 1.2, source: .pointer)
+        visit.advance(to: 1.1 + CardboardVisit.idleLeave - 0.05)
+        check(visit.mode == .manual, "cardboard: an untouched box waits \(CardboardVisit.idleLeave) s")
+        visit.advance(to: 1.1 + CardboardVisit.idleLeave + 0.05)
+        check(visit.mode == .leaving, "cardboard: then it leaves, got \(visit.mode.name)")
+        visit.advance(to: 1.1 + CardboardVisit.idleLeave + 0.4)
+        check(visit.scene(longhair: false).alpha < 1, "cardboard: the leaving box fades")
+        visit.advance(to: 1.1 + CardboardVisit.idleLeave + 2)
+        check(visit.mode == .gone, "cardboard: and is gone, got \(visit.mode.name)")
+        let held = CardboardVisit(at: 0, mode: .manual)
+        held.take(at: 1, source: .pointer)
+        held.advance(to: 1 + CardboardVisit.idleLeave + 1)
+        check(held.mode == .manual, "cardboard: a box in hand doesn't leave after \(CardboardVisit.idleLeave) s")
+        held.advance(to: 1 + CardboardVisit.heldIdleLeave + 0.05)
+        check(held.mode == .leaving && held.held == nil, "cardboard: held still \(CardboardVisit.heldIdleLeave) s, it leaves")
+        let auto = CardboardVisit(at: 0, mode: .auto)
+        check(auto.scene(longhair: false).alpha == 1, "cardboard: the arriving box is solid")
+        auto.advance(to: CardboardVisit.autoPlan.exit + 1)
+        check(auto.scene(longhair: false).alpha < 0.05, "cardboard: the auto box has faded by the end of its exit")
+    }
+
     // On until the user switches it off, unlike the other guests; an explicit choice is kept.
     let saved = UserDefaults.standard.dictionary(forKey: "encounterEnabled")
     UserDefaults.standard.removeObject(forKey: "encounterEnabled")
@@ -156,6 +182,8 @@ func cardboardTests(_ encounters: URL) {
     check(CardboardStage.cells(room: 114) == nil, "cardboard: no visit without room for three cells")
     check(CardboardStage.cells(room: 115) == 3, "cardboard: three cells in \(CardboardStage.needed(3))")
     check(CardboardStage.cells(room: CardboardStage.needed(5)) == 5, "cardboard: five cells")
+    // The finished box rests where the three-cell box arrives, clear of the cat's face, so six cells need more room.
+    check(abs(CardboardStage.needed(6) - 181.125) < 0.01, "cardboard: six cells need 181.125, got \(CardboardStage.needed(6))")
     check(CardboardStage.cells(room: 1000) == 6, "cardboard: never more than six")
 
     let given = sleepRoll(encounters, crabRoom: 400, otherFits: true, takes: true)

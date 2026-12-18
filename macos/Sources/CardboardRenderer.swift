@@ -86,7 +86,23 @@ enum CardboardRenderer {
 
     // MARK: Behind the cat
 
-    static func drawBack(in g: CGContext, _ d: CardboardScene) {
+    // Draws `body` at the scene's fade, as one layer so overlapping parts don't show through each other.
+    private static func faded(_ g: CGContext, _ d: CardboardScene, _ body: () -> Void) {
+        if d.alpha <= 0 { return }
+        if d.alpha >= 1 { return body() }
+        g.saveGState()
+        g.setAlpha(d.alpha)
+        g.beginTransparencyLayer(auxiliaryInfo: nil)
+        body()
+        g.endTransparencyLayer()
+        g.restoreGState()
+    }
+
+    static func drawBack(in g: CGContext, _ d: CardboardScene) { faded(g, d) { back(g, d) } }
+    static func drawFront(in g: CGContext, _ d: CardboardScene) { faded(g, d) { front(g, d) } }
+    static func drawChip(in g: CGContext, _ d: CardboardScene) { faded(g, d) { chip(g, d) } }
+
+    private static func back(_ g: CGContext, _ d: CardboardScene) {
         let b = d.box, p = d.plan, t = d.t
         let extra = b.extra
         let L = { (x: CGFloat) in x - extra }
@@ -121,7 +137,8 @@ enum CardboardRenderer {
             line(g, [-32, 32.6, -25, 32.6], color("#9D593169"), 0.72)
             g.restoreGState()
         }
-        for side: CGFloat in [-1, 1] {
+        // Only the far end has a wall and a lid wing: the end by the cat is open, so its head can go in.
+        for side: CGFloat in [-1] {
             g.saveGState()
             if side == -1 && extra != 0 { g.translateBy(x: -extra, y: 0) }
             g.scaleBy(x: side, y: 1)
@@ -410,7 +427,7 @@ enum CardboardRenderer {
         g.restoreGState()
     }
 
-    static func drawFront(in g: CGContext, _ d: CardboardScene) {
+    private static func front(_ g: CGContext, _ d: CardboardScene) {
         let t = d.t, p = d.plan, b = d.box, c = d.cat
         if b.x < -210 { return }
         g.setLineJoin(.round)
@@ -451,7 +468,7 @@ enum CardboardRenderer {
     }
 
     // The chip that clings to the last fang, then flies off with a little spit. Drawn between the cat and the box front.
-    static func drawChip(in g: CGContext, _ d: CardboardScene) {
+    private static func chip(_ g: CGContext, _ d: CardboardScene) {
         if d.noChip { return }
         let p = d.plan, t = d.t, c = d.cat
         let when = p.spitAt ?? p.wake + 3.61, z = p.spitAt == nil ? t - p.wake - 3.61 : t - p.spitAt!

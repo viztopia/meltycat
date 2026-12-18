@@ -13,7 +13,7 @@ const Hybrid=(()=>{
  const CONTACT=44,home=n=>HOME+(n-3)*14.9,slot=k=>DX*(1-k),goal=k=>CONTACT-slot(k),far=n=>goal(n-1)+8;
  const shot={reach:11.8,hit:.071,duration:.316,rate:158,maxStep:17.8,refractory:.304};
  const releaseAt=stock.free+.026, REWARD_TIME=stock.duration-releaseAt;
- const changeTime=1.22, startTime=1.13, sixHome=-21;
+ const changeTime=1.22, startTime=1.13, sixHome=HOME; // MeltyCat 0.7.5: was -21; see CHANGES.md
  const sixIDs=[-3,-2,-1,0,1,2], sixOrder=[2,1,0,-1,-2,-3];
  const sixTimes=[.0,.29,.61,.94,1.29,1.69].map(dt=>stock.wake+dt);
  const sixLooks=sixOrder.map((_,i)=>stock.wake+2.46+i*.113);

@@ -63,14 +63,22 @@ extension AppDelegate {
             animation.guestHoldsCursor = false
         }
         stage.visit.advance(to: t)
-        if stage.endedAt == nil && (stage.visit.mode == .doneAuto || stage.visit.mode == .done) { stage.endedAt = t }
+        // The box let go of the hand itself, as when it packed up after standing still.
+        if stage.grab != nil && stage.visit.held == nil {
+            stage.grab = nil
+            animation.guestHoldsCursor = false
+        }
+        let finished: [CardboardVisit.Mode] = [.doneAuto, .done, .gone]
+        if stage.endedAt == nil && finished.contains(stage.visit.mode) { stage.endedAt = t }
         if let ended = stage.endedAt, t - ended >= CardboardStage.blendSeconds {
             cardboard = nil
             releaseBox()
             cardboardLeft(asleep: stage.asleep)
             return nil
         }
-        let scene = stage.visit.scene(longhair: spec.isLonghair)
+        var scene = stage.visit.scene(longhair: spec.isLonghair)
+        // A box sent home early fades out with the cat's return to its own pose.
+        if stage.cancelled { scene.alpha *= stage.weight(at: t) }
         stage.scene = scene
         cardboard = stage
         return (scene, stage.weight(at: t))
