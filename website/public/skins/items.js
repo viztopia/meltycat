@@ -354,7 +354,7 @@ function expand(item, wear) {
 
 // Neck things go under the head's front shapes but over its back shapes; hats go last so they sit on everything.
 const ORDER = {back: 0, tail: 1, neck: 2, face: 3, head: 4};
-const MAX_WORN = 8, MAX_SHAPES = 40;
+const MAX_WORN = 8, MAX_SHAPES = 40, MAX_COLORWAYS = 6;
 const builtIn = id => ITEMS.find(i => i.id === id) || null;
 
 // The points of the shapes' paths, how far they reach, the depth of the head's curved front at a point (as cat.js
@@ -507,6 +507,13 @@ function bake(item, wear, from) {
   // An outline colour picked where it is worn becomes a role of its own.
   const pickedLine = wear.lineColor && wear.lines !== false && item.shapes.some(s => s.line);
   if (pickedLine) out.roles.line = wear.lineColor;
+  // Worn in another palette, that palette leads and the item's own stays on the list as Original.
+  if (item.colorways) {
+    const same = colors => Object.keys(item.roles).every(k => colors[k] === out.roles[k]);
+    const ways = [{name: {en: 'Original', 'zh-CN': '原色'}, colors: item.roles}, ...item.colorways].filter(w => !same(w.colors))
+      .slice(0, MAX_COLORWAYS).map(w => ({name: w.name, colors: {...w.colors, ...(pickedLine ? {line: wear.lineColor} : {})}}));
+    if (ways.length) out.colorways = ways;
+  }
   if (item.over) out.over = true;
   if (item.anchor) out.anchor = [F(item.anchor[0] + (wear.dx ?? 0)), F(item.anchor[1] + (wear.dy ?? 0))];
   if (item.tilt !== undefined) out.tilt = item.tilt;
@@ -529,7 +536,7 @@ function bake(item, wear, from) {
 function checkItem(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('an item is a JSON object');
   for (const key of Object.keys(raw)) {
-    if (!['name', 'from', 'slot', 'roles', 'shapes', 'anchor', 'tilt', 'at', 'over'].includes(key)) throw new Error(`${key}: unknown key`);
+    if (!['name', 'from', 'slot', 'roles', 'colorways', 'shapes', 'anchor', 'tilt', 'at', 'over'].includes(key)) throw new Error(`${key}: unknown key`);
   }
   const item = {};
   if ('name' in raw) {
@@ -552,6 +559,24 @@ function checkItem(raw) {
     throw new Error('roles: 1 to 3 colours, each a lowercase name and a #RRGGBB colour, and an outline colour named line if wanted');
   }
   item.roles = Object.fromEntries(roles.map(([k, c]) => [k, c.toUpperCase()]));
+  // Other palettes the maker chose: each gives every colour of the item, so picking one leaves nothing of the last.
+  if ('colorways' in raw) {
+    const list = raw.colorways, seen = [JSON.stringify(item.roles)];
+    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_COLORWAYS) throw new Error(`colorways: 1 to ${MAX_COLORWAYS}`);
+    const named = v => typeof v === 'string' && v.trim() && [...v].length <= 20;
+    item.colorways = list.map((w, i) => {
+      const colors = w && w.colors && typeof w.colors === 'object' && !Array.isArray(w.colors) ? w.colors : {};
+      const keys = Object.keys(colors);
+      const ok = w && typeof w === 'object' && Object.keys(w).every(k => k === 'name' || k === 'colors') &&
+        (named(w.name) || w.name && typeof w.name === 'object' && Object.values(w.name).length && Object.values(w.name).every(named)) &&
+        keys.length === Object.keys(item.roles).length && keys.every(k => Object.hasOwn(item.roles, k) && typeof colors[k] === 'string' && HEX.test(colors[k]));
+      if (!ok) throw new Error(`colorways[${i}]: {"name": up to 20 characters, "colors": a #RRGGBB colour for each of the roles}`);
+      const way = {name: w.name, colors: Object.fromEntries(Object.keys(item.roles).map(k => [k, colors[k].toUpperCase()]))};
+      if (seen.includes(JSON.stringify(way.colors))) throw new Error(`colorways[${i}]: the same colours as the roles or another colourway`);
+      seen.push(JSON.stringify(way.colors));
+      return way;
+    });
+  }
   const isEyes = item.slot === 'eyes', most = isEyes ? 32 : MAX_SHAPES;
   if (!Array.isArray(raw.shapes) || raw.shapes.length < 1 || raw.shapes.length > most) throw new Error(`shapes: 1 to ${most}`);
   // A colour, a fade's end or an outline: a role name, or [role, tone].

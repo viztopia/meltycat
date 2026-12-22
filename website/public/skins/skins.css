@@ -60,7 +60,7 @@ button,input,select{font:inherit;color:inherit}
 .tunebar{display:flex;align-items:center;gap:12px;margin-top:14px}
 .tunebar #wearing{font-size:13px;font-weight:800;opacity:.6}
 /* The edit button is a tool on the bench: a dashed cut line on paper at rest, ink on hover, solid yellow while editing. */
-.tunebtn{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 18px 0 15px;border:0;border-radius:12px;background:var(--sheet);color:var(--ink);font-weight:900;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;outline:1.5px dashed rgba(29,27,46,.55);outline-offset:-1.5px}
+.tunebtn{position:relative;display:inline-flex;flex:none;white-space:nowrap;align-items:center;gap:8px;min-height:42px;padding:0 18px 0 15px;border:0;border-radius:12px;background:var(--sheet);color:var(--ink);font-weight:900;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;outline:1.5px dashed rgba(29,27,46,.55);outline-offset:-1.5px}
 :lang(zh-CN) .tunebtn{font-size:14px;letter-spacing:.04em}
 .tunebtn:hover{background:var(--ink);color:#fff;outline-color:var(--ink)}
 .tunebtn:hover .ico{color:var(--eye)}
@@ -129,6 +129,11 @@ button,input,select{font:inherit;color:inherit}
 .seg{display:inline-flex;padding:3px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--line)}
 .seg button{min-height:32px;padding:0 16px;border:0;border-radius:999px;background:transparent;font-weight:800;font-size:14px;cursor:pointer;opacity:.6}
 .seg button[aria-pressed=true]{background:var(--ink);color:#fff;opacity:1}
+.ways{display:flex;flex-wrap:wrap;gap:8px}
+.ways button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px 0 5px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.ways button i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(29,27,46,.18)}
+.ways button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.ways button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
 .sw{position:relative;display:flex;align-items:center;gap:9px;min-height:44px;padding:5px 10px 5px 6px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);font-size:14px;font-weight:800;cursor:pointer}
 .sw:hover{box-shadow:inset 0 0 0 1px rgba(29,27,46,.35)}

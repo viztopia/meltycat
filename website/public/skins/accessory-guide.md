@@ -29,6 +29,7 @@ One JSON object, and nothing after it:
 | `name` | yes | What it is, up to 40 characters |
 | `slot` | yes | Where it goes: `head`, `face`, `neck`, `back`, `tail` or `eyes`. This only decides where it sits and what it moves with |
 | `roles` | yes | 1 to 3 named colours, `#RRGGBB`. Names are lowercase letters and digits, such as `main`, `trim`, `gem`. People can recolour each role. A fourth, named `line`, may hold an outline colour |
+| `colorways` | no | 1 to 6 more palettes for the same drawing, which people pick with one click. Below |
 | `shapes` | yes | 1 to 40 shapes, drawn in order, later ones on top |
 | `anchor` | no | `[x, y]`, the point it grows, shrinks and turns around. Put it where the thing touches the cat |
 | `tilt` | no | `true` if people may turn it (hats, glasses, clips, flowers) |
@@ -55,6 +56,22 @@ Each shape:
 
 A path may hold several closed parts; overlapping parts are filled even-odd, so a circle inside a circle makes a ring.
 
+## Colourways
+
+`roles` is the item's own palette. To offer it in other colours too, add `colorways`; the shapes stay as they are:
+
+```json
+"roles": {"main": "#C8303A", "trim": "#E3B04B"},
+"colorways": [
+  {"name": {"en": "Blue", "zh-CN": "蓝"}, "colors": {"main": "#27458F", "trim": "#E3B04B"}},
+  {"name": "Silver", "colors": {"main": "#5A6FA8", "trim": "#C9D0DC"}}
+]
+```
+
+Each has a `name`, up to 20 characters or one for each language, and `colors` with a colour for every role, `line` too if
+there is one, even those that stay the same. No two may be alike, nor the same as `roles`. Two or three that look clearly
+different are plenty. Write shades as tones of a role, such as `["main", -0.2]`, so they change with it.
+
 ## Where things are
 
 **Head and face** (`head`, `face`) and **neck** are drawn in head space: origin at the centre of the face, x to the
@@ -63,6 +80,7 @@ eyes at (−13.6, −1) and (13.6, −1), the chin near y 27. The cat's head tur
 
 - `head` is for things that sit on top of the skull: hats, crowns, berets. A hat's brim should sit near y −24 and run
   from about x −16 to x 28. The site gives every head item a gentle dome so it turns with the head as one piece.
+  Its top should be no higher than y −55: when the cat stretches up to hunt, the app's window cuts off anything above.
 - `face` is for things on the face or by the ears: glasses, clips, flowers, bows, blush. A face shape lies on the
   curved face like a sticker, which suits blush, a painted mark or a shadow cast on the face. Mark the shapes that
   stand in front of the face `"lift": true`: the site puts all of them on one gentle dome a little in front of the
@@ -101,4 +119,5 @@ shut eye with `closed`, hanging below the lid line. Several such items can be wo
 ## Checks
 
 The site checks the reply before the cat wears it, and the gallery checks it again: the keys above and no others,
-1 to 3 roles, 1 to 40 shapes (32 for eyes), absolute paths within ±200. Two examples from the built-in wardrobe follow.
+1 to 3 roles, up to 6 colourways, 1 to 40 shapes (32 for eyes), absolute paths within ±200. Two examples from the
+built-in wardrobe follow.
