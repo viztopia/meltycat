@@ -263,5 +263,23 @@ for (const item of Wardrobe.ITEMS.filter(i => i.slot === 'eyes')) {
   if (!item.over) check(item.shapes.some(s => s.closed), `${item.id}: a full pair has a shut eye`);
 }
 
+// Colourways: other palettes the maker chose. Baking an item worn in one puts it first and keeps the maker's own as Original.
+const RED = {main: '#C8303A', trim: '#E3B04B'}, BLUE = {main: '#27458F', trim: '#E3B04B'}, PINK = {main: '#E982AC', trim: '#A65392'};
+const dyed = {slot: 'face', roles: RED, colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: BLUE}, {name: 'Pink', colors: PINK}],
+  shapes: [{c: 'main', line: ['main', -.5], d: 'M 0 0 L 9 0 L 4 -9 Z'}, {c: 'trim', d: 'M 2 -1 L 7 -1 L 4 -6 Z'}]};
+const dyeable = Wardrobe.checkItem(plain(dyed)), waysOf = i => i.colorways.map(w => [w.name.en ?? w.name, w.colors.main]);
+check(JSON.stringify(waysOf(dyeable)) === '[["Blue","#27458F"],["Pink","#E982AC"]]', 'colourways are kept in order');
+for (const [label, colorways] of [['none', []], ['seven', Array(7).fill(dyed.colorways[0])], ['a missing colour', [{name: 'Half', colors: {main: '#27458F'}}]],
+  ['an unknown colour', [{name: 'Extra', colors: {...BLUE, edge: '#000000'}}]], ['no name', [{colors: BLUE}]], ['a long name', [{name: 'x'.repeat(21), colors: BLUE}]],
+  ['the roles again', [{name: 'Same', colors: RED}]], ['two alike', [{name: 'A', colors: BLUE}, {name: 'B', colors: BLUE}]]]) {
+  rejects({...plain(dyed), colorways}, /colorways/, `colourways with ${label}`);
+}
+check(JSON.stringify(waysOf(Wardrobe.bake(dyeable, {}))) === JSON.stringify(waysOf(dyeable)), 'baking keeps the colourways');
+const blue = Wardrobe.bake(dyeable, {colors: BLUE});
+check(blue.roles.main === BLUE.main && JSON.stringify(waysOf(blue)) === '[["Original","#C8303A"],["Pink","#E982AC"]]', 'baked in a colourway, it leads and the original stays');
+const outlined = Wardrobe.bake(dyeable, {lineColor: '#00AA55'});
+check(outlined.colorways.every(w => w.colors.line === '#00AA55'), 'a picked outline colour joins every colourway');
+for (const baked of [blue, outlined]) try { Wardrobe.checkItem(plain(baked)); } catch (e) { check(false, `baked colourways are valid: ${e.message}`); }
+
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
 console.log('wardrobe ok');

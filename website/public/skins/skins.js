@@ -12,7 +12,7 @@ const T = {
     lines: 'Outline', on: 'On', off: 'Off',
     eyesHint: 'Eyes stay where the eyes are. Try Asleep and Hunting above to see them shut and on the hunt.',
     overHint: "These sit on the cat's own eyes and keep its eye colour. Several can be worn, with a full pair too.",
-    lineColor: 'Outline colour', fadeStart: 'Top colour', fadeEnd: 'Bottom colour',
+    lineColor: 'Outline colour', colorways: 'Colourways', original: 'Original', fadeStart: 'Top colour', fadeEnd: 'Bottom colour',
     ownEyes: 'This cat draws its own eyes, so their colours are not here.',
     wornEyes: n => `Wearing ${n}: change their colours there.`,
     styleNeeds: 'Outlines, fades and drawn eyes need MeltyCat 0.7 or later; older versions draw them flat, with plain eyes.',
@@ -57,7 +57,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     cat: 'Cat', myCat: 'My cat', wearing: list => 'Wearing: ' + list.join(', '),
     colors: {coat: 'Coat', face: 'Face', ear: 'Ears', tail: 'Tail', ruff: 'Ruff', iris: 'Eyes', pupil: 'Pupils', eyelid: 'Sleepy eyes', outline: 'Outline', faceOutline: 'Face outline', ruffEdge: 'Ruff outline', whisker: 'Whiskers', mouth: 'Mouth (chattering)'},
     parts: {head: 'Face', ear: 'Ears', body: 'Body', farPaw: 'Right front paw', nearPaw: 'Left front paw', paws: 'Paws', ruff: 'Ruff', tail: 'Tail'},
-    roles: {iris: 'Iris', deep: 'Dark', light: 'Light', lash: 'Lashes', line: 'Outline', main: 'Colour', band: 'Band', trim: 'Trim', metal: 'Metal', gem: 'Gem', stripe: 'Stripe', petal: 'Petals', center: 'Centre', frame: 'Frame', lens: 'Lenses', bell: 'Bell', lining: 'Lining', edge: 'Edge', leaf: 'Leaves', coal: 'Coal', ring: 'Ring'},
+    roles: {iris: 'Iris', deep: 'Dark', light: 'Light', lash: 'Lashes', line: 'Outline', main: 'Colour', band: 'Band', belt: 'Belt', trim: 'Trim', metal: 'Metal', gem: 'Gem', stripe: 'Stripe', petal: 'Petals', center: 'Centre', frame: 'Frame', lens: 'Lenses', bell: 'Bell', lining: 'Lining', edge: 'Edge', leaf: 'Leaves', coal: 'Coal', ring: 'Ring'},
     fur: 'Fur', moreColors: 'More colours', marks: n => `Markings (${n})`, mark: n => `Marking ${n}`, bands: 'Tail stripes', show: 'Show', hide: 'Hide',
     hatShape: 'Hat shape', rounded: 'Rounded', flat: 'Flat', chinFront: 'In front of the chin', chinBehind: 'Behind the chin',
     along: 'Along the tail', size: 'Size', across: 'Left–right', updown: 'Up–down', tilt: 'Tilt',
@@ -89,7 +89,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     lines: '描边', on: '开', off: '关',
     eyesHint: '眼睛固定在眼睛的位置。点上面的「睡着」「捕猎」，看闭眼和捕猎时的样子。',
     overHint: '叠在猫原来的眼睛上，眼睛颜色还是猫自己的；可以叠好几件，也能和一整副眼睛一起戴。',
-    lineColor: '描边颜色', fadeStart: '上端颜色', fadeEnd: '下端颜色',
+    lineColor: '描边颜色', colorways: '配色', original: '原色', fadeStart: '上端颜色', fadeEnd: '下端颜色',
     ownEyes: '这只猫的眼睛是自己画的，所以这里没有眼睛颜色。',
     wornEyes: n => `现在戴着「${n}」，眼睛颜色在它那里改。`,
     styleNeeds: '描边、渐变和自己画的眼睛要 MeltyCat 0.7 及以后才看得到；旧版本会画成单色、默认眼睛。',
@@ -134,7 +134,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     cat: '猫', myCat: '我的猫', wearing: list => '戴着：' + list.join('、'),
     colors: {coat: '毛色', face: '脸', ear: '耳朵', tail: '尾巴', ruff: '围脖', iris: '眼睛', pupil: '瞳孔', eyelid: '睡眼', outline: '轮廓线', faceOutline: '脸的轮廓线', ruffEdge: '围脖轮廓线', whisker: '胡须', mouth: '嘴里（咔咔咔时）'},
     parts: {head: '脸上', ear: '耳朵', body: '身上', farPaw: '右前爪', nearPaw: '左前爪', paws: '爪子', ruff: '围脖', tail: '尾巴'},
-    roles: {iris: '虹膜', deep: '深色', light: '亮色', lash: '睫毛', line: '描边', main: '颜色', band: '带子', trim: '镶边', metal: '金属', gem: '宝石', stripe: '条纹', petal: '花瓣', center: '花心', frame: '镜框', lens: '镜片', bell: '铃铛', lining: '内衬', edge: '边', leaf: '叶子', coal: '煤球', ring: '环'},
+    roles: {iris: '虹膜', deep: '深色', light: '亮色', lash: '睫毛', line: '描边', main: '颜色', band: '带子', belt: '腰带', trim: '镶边', metal: '金属', gem: '宝石', stripe: '条纹', petal: '花瓣', center: '花心', frame: '镜框', lens: '镜片', bell: '铃铛', lining: '内衬', edge: '边', leaf: '叶子', coal: '煤球', ring: '环'},
     fur: '毛', moreColors: '更多颜色', marks: n => `花纹（${n}）`, mark: n => `花纹 ${n}`, bands: '尾巴条纹', show: '显示', hide: '隐藏',
     hatShape: '帽子的样子', rounded: '立体', flat: '平面', chinFront: '露在下巴前', chinBehind: '藏在下巴后',
     along: '在尾巴上', size: '大小', across: '左右', updown: '上下', tilt: '歪一点',
@@ -738,6 +738,18 @@ for (const b of EDIT_BUTTONS) b.addEventListener('click', () => {
   else startEdit();
 });
 
+// The item's own colours first, as Original, then the maker's other palettes.
+const colorwaysOf = item => item.colorways ? [{name: T.original, colors: item.roles}, ...item.colorways] : [];
+const inWay = (item, colors, way) => Object.keys(item.roles).every(k => colors[k] === way.colors[k]);
+function markWays(key) {
+  const item = itemOf(state.outfit[key]), colors = {...item.roles, ...(tuneOf(key).colors || {})}, ways = colorwaysOf(item);
+  document.querySelectorAll('#tunebox [data-way]').forEach(b => b.setAttribute('aria-pressed', inWay(item, colors, ways[+b.dataset.way])));
+}
+// A colourway's colours side by side in one dot, outline left out.
+function paletteDot(colors) {
+  const list = Object.entries(colors).filter(([k]) => k !== 'line').map(([, c]) => hex7(c)), n = list.length;
+  return `linear-gradient(90deg,${list.map((c, i) => `${c} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(',')})`;
+}
 function swatch(label, color, attrs) {
   const c = hex7(color);
   return `<label class="sw"><i style="background:${c}"></i>${esc(label)}<input type="color" value="${c}" ${attrs}></label>`;
@@ -820,12 +832,15 @@ function renderTune() {
   }
   const key = focus, item = itemOf(state.outfit[key]), slot = item.slot, tune = tuneOf(key), a = aboutOf(key);
   const colors = {...item.roles, ...(tune.colors || {})};
+  const ways = colorwaysOf(item);
   box.innerHTML = `<div class="fields">
       <input class="itemname" data-about="name" value="${esc(a.name)}" maxlength="40" aria-label="${esc(T.itemName)}">
       <label class="field"><span>${T.catBy}</span><input data-about="author" value="${esc(a.author)}" placeholder="${esc(T.anon)}" maxlength="40"></label>
       <label class="field"><span>${T.catLine}</span><input data-about="line" value="${esc(a.line)}" maxlength="80"></label>
       <label class="field"><span>${T.catTags}</span><input data-about="tags" value="${esc(a.tags)}" placeholder="${esc(T.tagsHint)}" maxlength="80"></label>
     </div>
+    ${ways.length ? `<div class="ways" role="group" aria-label="${esc(T.colorways)}">${ways.map((w, i) =>
+      `<button type="button" data-s="${key}" data-way="${i}" aria-pressed="${inWay(item, colors, w)}"><i style="background:${paletteDot(w.colors)}"></i>${esc(name(w.name))}</button>`).join('')}</div>` : ''}
     <div class="swatches">${Object.entries(colors).map(([role, c]) => swatch(ROLE[role] || role, c, `data-s="${key}" data-r="${esc(role)}"`)).join('')}</div>
     ${slot === 'head' ? `<div class="seg" role="group" aria-label="${T.hatShape}"><button type="button" data-s="${key}" data-flat="" aria-pressed="${!tune.flat}">${T.rounded}</button><button type="button" data-s="${key}" data-flat="1" aria-pressed="${!!tune.flat}">${T.flat}</button></div>` : ''}
     ${slot === 'neck' ? `<div class="seg" role="group"><button type="button" data-s="${key}" data-tk="" aria-pressed="${!tune.tucked}">${T.chinFront}</button><button type="button" data-s="${key}" data-tk="1" aria-pressed="${!!tune.tucked}">${T.chinBehind}</button></div>` : ''}
@@ -866,6 +881,13 @@ $('tunebox').addEventListener('click', e => {
   if (eye) { const i = eye.dataset.t === 'bands' ? 'bands' : +eye.dataset.t; state.hidden = state.hidden.includes(i) ? state.hidden.filter(x => x !== i) : [...state.hidden, i]; refresh(); return; }
   const flat = t.closest('[data-flat]'), hat = flat && tuneOf(+flat.dataset.s);
   if (hat) { if (flat.dataset.flat) hat.flat = true; else delete hat.flat; refresh(); return; }
+  const way = t.closest('[data-way]'), dyed = way && tuneOf(+way.dataset.s);
+  if (dyed) {
+    const i = +way.dataset.way, item = itemOf(dyed);
+    if (i) dyed.colors = {...item.colorways[i - 1].colors}; else delete dyed.colors;
+    delete dyed.lineColor;
+    refresh(); return;
+  }
   const ln = t.closest('[data-ln]'), lined = ln && tuneOf(+ln.dataset.s);
   if (lined) { if (ln.dataset.ln) lined.lines = false; else delete lined.lines; refresh(); return; }
   const tk = t.closest('[data-tk]'), neck = tk && tuneOf(+tk.dataset.s);
@@ -931,6 +953,7 @@ $('tunebox').addEventListener('input', e => {
       const alpha = (item.roles[role] || '').length === 9 ? item.roles[role].slice(7) : '';
       tune.colors = {...tune.colors, [role]: t.value.toUpperCase() + alpha};
       t.previousElementSibling.style.background = t.value;
+      markWays(slot);
     } else if (t.dataset.k) {
       const k = t.dataset.k, v = +t.value;
       tune[k] = v;
