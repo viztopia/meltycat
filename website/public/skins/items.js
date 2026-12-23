@@ -73,6 +73,7 @@ const ITEMS = [
   // Head
   {id: 'beret', slot: 'head', name: {en: 'Beret', 'zh-CN': '贝雷帽'}, anchor: [6, -24], tilt: true,
     roles: {main: '#2E7D5B', band: '#F1E7CC'},
+    colorways: [{name: {en: 'Burgundy', 'zh-CN': '酒红'}, colors: {main: '#9C2F3E', band: '#F1E7CC'}}],
     shapes: [
       {c: ['main', -.18], d: 'M -16 -25.6 C -21 -30 -14.6 -39.6 .6 -41.8 C 14.6 -43.6 27.4 -39.4 30.2 -32.8 C 32 -28.8 30 -25.6 25.6 -24.6 C 13.6 -22.8 -4 -22.8 -12 -23.8 C -14 -24.2 -15.4 -24.8 -16 -25.6 Z'},
       {c: 'main', d: 'M -13.6 -27.6 C -15.6 -33 -8.6 -38.8 3 -40.2 C 14.6 -41.2 24.4 -38 27.6 -32.2 C 20 -35.4 10 -36.4 1 -35.6 C -5 -35 -10.6 -31.8 -13.6 -27.6 Z'},
@@ -82,6 +83,7 @@ const ITEMS = [
     ]},
   {id: 'santa', slot: 'head', name: {en: 'Santa hat', 'zh-CN': '圣诞帽'}, anchor: [6, -24], tilt: true,
     roles: {main: '#D63A3A', trim: '#FBF7EE'},
+    colorways: [{name: {en: 'Green', 'zh-CN': '绿'}, colors: {main: '#2F7D4A', trim: '#FBF7EE'}}],
     shapes: [
       {c: ['main', -.2], d: 'M -12 -26 C -10 -40 2 -52 18 -54 C 28 -55 37 -50 41 -42 C 36 -46 29 -47 23 -44 C 19 -38 22 -30 24 -26 C 14 -21.5 -2 -21.5 -12 -26 Z'},
       {c: 'main', d: 'M -10.6 -27 C -8.4 -39 2.4 -50 16.4 -51.6 C 24 -52.4 31 -49.6 35.6 -44.4 C 30 -45.8 25 -44.6 21.4 -41.4 C 18.6 -36.4 20.2 -30.6 21.6 -27 C 12 -22 -1 -22 -10.6 -27 Z'},
@@ -93,6 +95,7 @@ const ITEMS = [
     ]},
   {id: 'crown', slot: 'head', name: {en: 'Little crown', 'zh-CN': '小王冠'}, anchor: [5, -26], tilt: true,
     roles: {metal: '#E8B84A', gem: '#E2506A'},
+    colorways: [{name: {en: 'Silver', 'zh-CN': '银'}, colors: {metal: '#C9D0DC', gem: '#4A7FD6'}}],
     shapes: [
       {c: ['metal', -.2], d: 'M -8 -24 L -9.6 -37 L -3.4 -31 L 2.6 -40.6 L 8.4 -31 L 14.6 -37.4 L 13.6 -24 C 6 -22.6 -1 -22.6 -8 -24 Z'},
       {c: 'metal', d: 'M -7 -25.2 L -8.4 -35.2 L -3.2 -29.6 L 2.6 -38.4 L 8.2 -29.6 L 13.4 -35.4 L 12.6 -25.2 C 6 -24 -1 -24 -7 -25.2 Z'},
@@ -105,11 +108,13 @@ const ITEMS = [
     ]},
   {id: 'head-bow', slot: 'face', name: {en: 'Ribbon bow', 'zh-CN': '蝴蝶结发饰'}, anchor: [22, -30], tilt: true,
     roles: {main: '#F08AAE', stripe: '#FFFFFF'},
+    colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {main: '#7DAEE6', stripe: '#FFFFFF'}}],
     shapes: bowShapes(22, -30, 22, 'main', null).map(s => ({...s, d: mapPath(s.d, (x, y) => { const a = .5, dx = x - 22, dy = y + 30; return [22 + dx * Math.cos(a) - dy * Math.sin(a), -30 + dx * Math.sin(a) + dy * Math.cos(a)]; })}))},
 
   // Face
   {id: 'ear-flower', slot: 'face', name: {en: 'Ear flower', 'zh-CN': '耳边小花'}, anchor: [24, -28], tilt: true,
     roles: {petal: '#FFF6F0', center: '#F2C14E'},
+    colorways: [{name: {en: 'Purple', 'zh-CN': '紫'}, colors: {petal: '#AE93E6', center: '#F6D26B'}}],
     shapes: [
       ...[0, 1, 2, 3, 4].map(i => ({c: i % 2 ? ['petal', -.06] : 'petal', d: petal(24, -28, -Math.PI / 2 + i * 2 * Math.PI / 5 + .3, 7.6, 3.6)})),
       {c: 'center', d: circle(24, -28, 2)},
@@ -117,6 +122,7 @@ const ITEMS = [
     ]},
   {id: 'glasses', slot: 'face', name: {en: 'Round glasses', 'zh-CN': '圆眼镜'}, anchor: [0, -1], tilt: true,
     roles: {frame: '#3B2F2A', lens: '#FFFFFF22'},
+    colorways: [{name: {en: 'Red', 'zh-CN': '红'}, colors: {frame: '#C8354B', lens: '#FFFFFF22'}}],
     shapes: [
       {c: 'lens', d: circle(-13.6, -1, 10.4), lift: true}, {c: 'lens', d: circle(13.6, -1, 10.4), lift: true},
       {c: 'frame', d: ring(-13.6, -1, 11.4, 1.5), lift: true}, {c: 'frame', d: ring(13.6, -1, 11.4, 1.5), lift: true},
@@ -125,6 +131,7 @@ const ITEMS = [
     ]},
   {id: 'star-clip', slot: 'face', name: {en: 'Star clip', 'zh-CN': '星星发夹'}, anchor: [-20, -26], tilt: true,
     roles: {main: '#F6C744'},
+    colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {main: '#7DAEE6'}}],
     shapes: [
       {c: ['main', -.22], d: star(-19.6, -25.4, 6.6, 2.9, .18)},
       {c: 'main', d: star(-20, -26, 5.8, 2.5, .18)},
@@ -134,9 +141,11 @@ const ITEMS = [
   // Neck
   {id: 'bow-tie', slot: 'neck', name: {en: 'Bow tie', 'zh-CN': '领结'}, anchor: [2, 27],
     roles: {main: '#23306A', stripe: '#E3C062'},
+    colorways: [{name: {en: 'Red', 'zh-CN': '红'}, colors: {main: '#B02E3C', stripe: '#F1E7CC'}}],
     shapes: bowShapes(2, 27.4, 26, 'main', 'stripe', [2.5, -7])},
   {id: 'bell-collar', slot: 'neck', name: {en: 'Bell collar', 'zh-CN': '铃铛项圈'}, anchor: [2, 25],
     roles: {band: '#C8354B', bell: '#F0C24B'},
+    colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {band: '#4C7BD9', bell: '#F0C24B'}}],
     shapes: [
       {layer: 'back', c: 'band', d: 'M -24 18 C -12 25.6 16 25.6 30 18 L 30.4 22.4 C 16 30 -12 30 -24.6 22.4 Z', asleep: 'M -21.5 11 C -9.5 18.6 18.5 18.6 32.5 11 L 32.9 15.4 C 18.5 23 -9.5 23 -22.1 15.4 Z'},
       {c: 'band', d: 'M -10 25.8 C -3 27.6 7 27.6 14 25.8 L 14 28.6 C 7 30.4 -3 30.4 -10 28.6 Z', asleep: 'M -7.5 18.8 C -0.5 20.6 9.5 20.6 16.5 18.8 L 16.5 21.6 C 9.5 23.4 -0.5 23.4 -7.5 21.6 Z'},
@@ -147,6 +156,7 @@ const ITEMS = [
     ]},
   {id: 'scarf', slot: 'neck', name: {en: 'Knit scarf', 'zh-CN': '毛线围巾'}, anchor: [2, 24],
     roles: {main: '#E2574C', stripe: '#FBF3E4'},
+    colorways: [{name: {en: 'Green', 'zh-CN': '绿'}, colors: {main: '#3C8060', stripe: '#FBF3E4'}}],
     shapes: [
       {layer: 'back', c: ['main', -.15], d: 'M -27 14 C -12 24 18 24 33 14 L 34 22 C 18 32 -12 32 -27.6 22 Z', asleep: 'M -24.5 7 C -9.5 17 20.5 17 35.5 7 L 36.5 15 C 20.5 25 -9.5 25 -25.1 15 Z'},
       {c: 'main', d: 'M -16 22.6 C -4 28 12 28 22 22.6 C 23.4 25.6 23 28.6 21.6 30.4 C 10 34.6 -4 34.6 -15.4 30.4 C -17 28.4 -17.4 25.2 -16 22.6 Z', asleep: 'M -13.5 15.6 C -1.5 21 14.5 21 24.5 15.6 C 25.9 18.6 25.5 21.6 24.1 23.4 C 12.5 27.6 -1.5 27.6 -12.9 23.4 C -14.5 21.4 -14.9 18.2 -13.5 15.6 Z'},
@@ -159,6 +169,7 @@ const ITEMS = [
   // Back
   {id: 'capelet', slot: 'back', name: {en: 'Capelet', 'zh-CN': '小披肩'}, anchor: [110, 60],
     roles: {main: '#3A8F6A', lining: '#F3EAD3', trim: '#D8B65C'},
+    colorways: [{name: {en: 'Red', 'zh-CN': '红'}, colors: {main: '#A83242', lining: '#F3EAD3', trim: '#D8B65C'}}],
     // A short shawl over the shoulders: it falls in soft waves and flares at the back, where the lining shows.
     shapes: [
       {c: 'lining', d: 'M 84 47 C 98 41 116 41.4 129 45 C 137 47.6 142 55 141 64 C 140.4 70 137.6 75 133.4 78.4 C 129 76.6 124.6 77 121 79.4 C 116.6 77.4 112 77.6 108.4 80 C 104 78 99.4 78.2 95.8 80.4 C 93.6 78.8 91.4 79.2 90 80.2 C 85.4 73 82.4 60 84 47 Z'},
@@ -176,6 +187,7 @@ const ITEMS = [
     ]},
   {id: 'wings', slot: 'back', name: {en: 'Little wings', 'zh-CN': '小翅膀'}, anchor: [104, 42],
     roles: {main: '#FFFFFF', edge: '#BFD7F2'},
+    colorways: [{name: {en: 'Black', 'zh-CN': '黑'}, colors: {main: '#3A3844', edge: '#7A7690'}}],
     shapes: [
       {c: ['edge', -.1], d: 'M 100 46 C 96 36 98 24 108 16 C 112 13 117 13 118 16 C 115 18 114.6 21 117 22 C 113 24 112.6 27.6 115.4 28.6 C 111.6 30.6 111.4 34 114 35.4 C 110 37.6 106 41.6 103.6 46.6 Z'},
       {c: 'main', d: 'M 101 45.4 C 97.6 36 99.6 25 108.4 17.8 C 111.4 15.6 114.8 15.2 116 16.6 C 113.4 18.4 112.8 21.4 115 22.8 C 111.6 24.6 111 28 113.4 29.4 C 110 31.4 109.6 34.4 111.8 35.8 C 108.4 37.6 105.4 41 103.4 45.4 Z'},
@@ -186,12 +198,14 @@ const ITEMS = [
   // Tail
   {id: 'tail-ribbon', slot: 'tail', name: {en: 'Ribbon', 'zh-CN': '尾巴蝴蝶结'}, at: 15,
     roles: {main: '#F08AAE'},
+    colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {main: '#7DAEE6'}}],
     shapes: [
       {c: ['main', -.15], d: 'M -2 -4.8 L 2.2 -4.8 L 2.4 4.8 L -2.2 4.8 Z'},
       ...bowShapes(0, -7.4, 18, 'main', null),
     ]},
   {id: 'tail-bell', slot: 'tail', name: {en: 'Bell', 'zh-CN': '尾巴铃铛'}, at: 16,
     roles: {band: '#4C7BD9', bell: '#F0C24B'},
+    colorways: [{name: {en: 'Red', 'zh-CN': '红'}, colors: {band: '#C8354B', bell: '#F0C24B'}}],
     shapes: [
       {c: 'band', d: 'M -1.8 -4.9 L 1.8 -4.9 L 1.9 4.9 L -1.9 4.9 Z'},
       {c: ['bell', -.25], d: circle(.4, 9.2, 4)},
@@ -208,6 +222,7 @@ const ITEMS = [
     // A snowman: an outline a shade lighter than the hat lets a black hat show on a black cat.
     {id: 'top-hat', slot: 'head', name: {en: 'Top hat', 'zh-CN': '小礼帽'}, anchor: [5, -26], tilt: true,
       roles: {main: '#2B2A33', band: '#C8354B', leaf: '#2F7D4A'},
+      colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {main: '#2B2A33', band: '#3F74B5', leaf: '#DCE8F2'}}],
       shapes: [
         {c: ['main', .12], to: ['main', -.2], line: ['main', .33], lw: .6, d: ellipse(5, -25.2, 20, 3.4)},
         {c: ['main', .17], to: ['main', .06], line: ['main', .33], lw: .6,
@@ -221,6 +236,7 @@ const ITEMS = [
       ]},
     {id: 'snowman-scarf', slot: 'neck', name: {en: 'Snowman scarf', 'zh-CN': '雪人围巾'}, anchor: [2, 24],
       roles: {main: '#C8303A', stripe: '#2F7D4A'},
+      colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {main: '#3667B0', stripe: '#EEF3F8'}}],
       // Chunky knit: its ribs are lines its outline draws. Knotted in front, one tail long and one short.
       shapes: [
         {layer: 'back', c: ['main', -.08], to: ['main', -.32], line: ['main', -.45], lw: .42, d: 'M -27.5 13.5 C -12 24 18 24 33.5 13.5 L 34.6 22.6 C 18 33 -12 33 -28.2 22.6 Z'},
@@ -268,6 +284,7 @@ const ITEMS = [
     // thin line for the shut eye.
     {id: 'sleepy-eyes', slot: 'eyes', name: {en: 'Sleepy eyes', 'zh-CN': '困困眼'},
       roles: {iris: '#9DBF6A', deep: '#23251C', light: '#FFFFF7'},
+      colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {iris: '#74AEDD', deep: '#23251C', light: '#FFFFF7'}}],
       shapes: [
         {c: 'iris', d: 'M -9.4 -2.6 C -3 -3.4 3 -3.4 9.4 -2.6 C 9.4 3.6 5.2 8.8 0 8.8 C -5.2 8.8 -9.4 3.6 -9.4 -2.6 Z',
           braced: 'M -9.6 -3.2 C -5 -9.4 5 -9.4 9.6 -3.2 C 9.6 3.6 5.2 9 0 9 C -5.2 9 -9.6 3.6 -9.6 -3.2 Z'},

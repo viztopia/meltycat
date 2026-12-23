@@ -138,7 +138,7 @@ for (const [id, wear] of [['santa', {size: 1.3, dx: 4, dy: -2, tilt: 12, colors:
   ['tail-bell', {at: 20, size: 1.2}], ['glasses', {}]]) {
   const item = Wardrobe.ITEMS.find(i => i.id === id);
   const baked = Wardrobe.bake(item, wear);
-  check(JSON.stringify(Object.keys(baked)) === JSON.stringify(['name', 'slot', 'roles', ...['anchor', 'tilt', 'at'].filter(k => k in item), 'shapes']), `${id}: baked keys ${Object.keys(baked)}`);
+  check(JSON.stringify(Object.keys(baked)) === JSON.stringify(['name', 'slot', 'roles', ...['colorways', 'anchor', 'tilt', 'at'].filter(k => k in item), 'shapes']), `${id}: baked keys ${Object.keys(baked)}`);
   try { Wardrobe.checkItem(plain(baked)); } catch (e) { check(false, `${id}: baked item is valid: ${e.message}`); }
   const before = paths(Wardrobe.dress([{item: id, ...wear}])), after = paths(Wardrobe.dress([{item: 'x'}], () => Wardrobe.checkItem(plain(baked))));
   check(JSON.stringify(before) === JSON.stringify(after), `${id}: baked looks the same worn plain\n${before[0]}\n${after[0]}`);
@@ -280,6 +280,18 @@ check(blue.roles.main === BLUE.main && JSON.stringify(waysOf(blue)) === '[["Orig
 const outlined = Wardrobe.bake(dyeable, {lineColor: '#00AA55'});
 check(outlined.colorways.every(w => w.colors.line === '#00AA55'), 'a picked outline colour joins every colourway');
 for (const baked of [blue, outlined]) try { Wardrobe.checkItem(plain(baked)); } catch (e) { check(false, `baked colourways are valid: ${e.message}`); }
+
+// The built-in items worth a second palette carry one, seen on a cat; what is only itself in its own colours carries none.
+const ONE_COLOUR = ['carrot-nose', 'coal-eyes', 'long-lashes', 'sparkle-eyes'];
+for (const item of Wardrobe.ITEMS) {
+  check(!!item.colorways === !ONE_COLOUR.includes(item.id), `${item.id} ${ONE_COLOUR.includes(item.id) ? 'keeps to its own colours' : 'comes in a second palette'}`);
+  for (const way of item.colorways || []) {
+    check(way.name.en && way.name['zh-CN'], `${item.id}: a colourway is named in both languages`);
+    const worn = [{item: item.id, colors: way.colors}], raw = JSON.parse(cat(Wardrobe.dress(worn)));
+    if (item.slot === 'eyes') raw.eyeLayers = Wardrobe.eyes(worn);
+    try { MeltyCat.parseSkin(JSON.stringify(raw)); } catch (e) { check(false, `${item.id} in ${way.name.en}: ${e.message}`); }
+  }
+}
 
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
 console.log('wardrobe ok');
