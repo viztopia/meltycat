@@ -725,6 +725,7 @@ struct App {
         if (hasPerch && !observed) placement = displayed->placement;
         POINT position{};
         const bool hasCursor = GetCursorPos(&position) != FALSE;
+        const auto previousCursor = cursor;
         if (hasCursor) cursor = position;
         const bool newPerch = !displayed || displayed->placement.target != placement.target;
         const bool samePlacement = hasPerch && displayed && displayed->placement == placement;
@@ -816,10 +817,17 @@ struct App {
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
         if (newPerch) weather.Leave();
         if (snowOn) {
+            // Observe existing cursor samples only after the cat and guests have handled input.
+            std::optional<snow::Stroke> stroke;
+            if (trayMenu.brushSnow && samePlacement && hasCursor && !opening.taken &&
+                !weather.shed && (weather.shown || !weather.air.empty()) &&
+                (previousCursor.x!=cursor.x || previousCursor.y!=cursor.y)) {
+                stroke.emplace(placement.LocalCursor(previousCursor), localCursor);
+            }
             weather.heavy = trayMenu.heavySnow;
             const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
             weather.Advance(seconds, animation.AsleepFromInput(), pose, opening, skin, placement.BoxRoom(),
-                            std::max(-98.f, top));
+                            std::max(-98.f, top), stroke);
         }
         auto scene = opening.holding ? std::nullopt :
             box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);

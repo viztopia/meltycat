@@ -85,6 +85,7 @@ public:
     bool MusicEnabled() const { return musicEnabled_; }
     bool snowEnabled = true;
     bool heavySnow = false;
+    bool brushSnow = true;
     const SkinText& Text() const;
     const UpdateText& UpdateLabels() const;
     const EncountersText& EncountersLabels() const;

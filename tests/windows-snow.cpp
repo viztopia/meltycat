@@ -42,6 +42,31 @@ void CheckSnow() {
     }
     printf("65 s depth %.3f\n",w.Depth());
     assert(w.Depth()>9 && !w.ledge.empty);
+    {
+        auto trial=w;
+        trial.air.clear();
+        trial.due=0;
+        const snow::Stroke back({96,40},{138,40}), ledge({-80,69},{-35,69});
+        const auto original=trial.coat.h;
+        assert(!trial.Brush({{105,40},{105,40}},now,230,.03));
+        assert(!trial.Brush(back,now,230,.5));
+        assert(trial.coat.h==original);
+        trial.Advance(now,true,pose,opening,black,230,-98,back);
+        assert(trial.coat.Height(119)<w.coat.Height(119)*.6);
+        assert(trial.shown->heights[238]<w.shown->heights[238]);
+        assert(trial.coat.Height(50)==w.coat.Height(50) && !trial.air.empty());
+        assert(trial.ledge.h==w.ledge.h && !trial.shed);
+        assert(trial.Brush(ledge,now,230,.03));
+        assert(trial.ledge.Height(-55)<w.ledge.Height(-55)*.6);
+        assert(trial.ledge.Height(-110)==w.ledge.Height(-110));
+        trial.air={{-60,-50,20,1.2,0,0,6,now,snow::Ground::Edge}};
+        trial.Advance(now+.03,true,pose,opening,black,230,-98,snow::Stroke({-80,-50},{-40,-50}));
+        assert(trial.air[0].blown && trial.air[0].x>-60);
+        assert(trial.air[0].windX>0 && trial.air[0].windX<225);
+        trial.Leave();
+        assert(trial.air.empty() && trial.ledge.empty);
+        printf("PASS brush, drift and independent surfaces\n");
+    }
     // With no new landings the surface stays fixed. A flick only disturbs its own ear.
     for (int side : {-1,1}) {
         auto trial=w;
