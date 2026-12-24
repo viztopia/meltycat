@@ -820,7 +820,7 @@ struct App {
             // Observe existing cursor samples only after the cat and guests have handled input.
             std::optional<snow::Stroke> stroke;
             if (trayMenu.brushSnow && samePlacement && hasCursor && !opening.taken &&
-                !weather.shed && (weather.shown || !weather.air.empty()) &&
+                !weather.shed && weather.shown &&
                 (previousCursor.x!=cursor.x || previousCursor.y!=cursor.y)) {
                 stroke.emplace(placement.LocalCursor(previousCursor), localCursor);
             }

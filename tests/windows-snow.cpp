@@ -52,20 +52,40 @@ void CheckSnow() {
         assert(!trial.Brush(back,now,230,.5));
         assert(trial.coat.h==original);
         trial.Advance(now,true,pose,opening,black,230,-98,back);
-        assert(trial.coat.Height(119)<w.coat.Height(119)*.6);
-        assert(trial.shown->heights[238]<w.shown->heights[238]);
+        assert(trial.coat.Height(119)<1 && trial.shown->heights[238]<1);
+        assert(trial.random==w.random);
+        for (const auto& f : trial.air) {
+            assert(f.ground==snow::Ground::Air && f.vx>0 && f.Y(.05)>f.top && f.life<.27);
+        }
         assert(trial.coat.Height(50)==w.coat.Height(50) && !trial.air.empty());
         assert(trial.ledge.h==w.ledge.h && !trial.shed);
+        auto reverse=trial;
+        reverse.air.clear();
+        assert(reverse.Brush({{-35,69},{-80,69}},now,230,.03));
+        assert(!reverse.air.empty());
+        for (const auto& f : reverse.air) assert(f.vx<0);
         assert(trial.Brush(ledge,now,230,.03));
-        assert(trial.ledge.Height(-55)<w.ledge.Height(-55)*.6);
+        assert(trial.ledge.Height(-55)<1 && trial.ledge.h==reverse.ledge.h);
         assert(trial.ledge.Height(-110)==w.ledge.Height(-110));
-        trial.air={{-60,-50,20,1.2,0,0,6,now,snow::Ground::Edge}};
-        trial.Advance(now+.03,true,pose,opening,black,230,-98,snow::Stroke({-80,-50},{-40,-50}));
-        assert(trial.air[0].blown && trial.air[0].x>-60);
-        assert(trial.air[0].windX>0 && trial.air[0].windX<225);
+        trial.air={{-60,-50,20,1.2,1.4,5,6,now,snow::Ground::Edge}};
+        auto control=trial;
+        for (int i=1;i<=30;++i) {
+            double time=now+i*.03;
+            float y=float(trial.air[0].Y(time-now));
+            trial.Advance(time,true,pose,opening,black,230,-98,snow::Stroke({-80,y},{-40,y}));
+            control.Advance(time,true,pose,opening,black,230,-98);
+            assert(trial.air.size()==control.air.size());
+            for (size_t j=0;j<trial.air.size();++j) {
+                const auto& f=trial.air[j];
+                const auto& ref=control.air[j];
+                assert(f.X(time-f.born)==ref.X(time-ref.born) && f.Y(time-f.born)==ref.Y(time-ref.born));
+                assert(f.life==ref.life && f.ground==ref.ground);
+            }
+        }
+        assert(trial.coat.h==control.coat.h && trial.ledge.h==control.ledge.h);
         trial.Leave();
         assert(trial.air.empty() && trial.ledge.empty);
-        printf("PASS brush, drift and independent surfaces\n");
+        printf("PASS single-pass sweep and unchanged airborne trajectories\n");
     }
     // With no new landings the surface stays fixed. A flick only disturbs its own ear.
     for (int side : {-1,1}) {

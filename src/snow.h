@@ -224,10 +224,8 @@ enum class Ground { Cat, Edge, Air };
 struct Flake {
     double x, top, speed, radius, phase, sway, life, born;
     Ground ground;
-    // Ear crumbs travel outwards under gravity, never depositing a second time.
+    // Detached crumbs are ballistic and never deposit again.
     double vx=0;
-    double windX=0, windY=0;
-    bool blown=false, foreground=false;
     double X(double age) const { return x+sway*sin(phase+age*1.3)+vx*age; }
     double Y(double age) const { return top+speed*age+(vx!=0 ? 210*age*age : 0); }
 };
@@ -237,11 +235,20 @@ struct Stroke {
     Stroke(Gdiplus::PointF from,Gdiplus::PointF to)
         : x(from.X), y(from.Y), dx(to.X-x), dy(to.Y-y), length(std::hypot(dx,dy)) {}
 
-    // Integrate along the entire cursor path, even if it crossed the pile between frames.
-    double Weight(double px,double py,double radius) const {
-        if (length==0) return 0;
-        double t=std::clamp(((px-x)*dx+(py-y)*dy)/(length*length),0.,1.);
-        return Ease(1-std::hypot(px-x-t*dx,py-y-t*dy)/radius)*std::min(1.,length/radius);
+    // Distance between the cursor stroke and a vertical column of visible snow.
+    double Distance(double px,double top,double bottom) const {
+        auto endpoint=[&](double cx,double cy) {
+            return std::hypot(cx-px,cy-std::clamp(cy,top,bottom));
+        };
+        if (dx!=0) {
+            double t=(px-x)/dx;
+            if (t>=0 && t<=1 && y+t*dy>=top && y+t*dy<=bottom) return 0;
+        }
+        auto edge=[&](double py) {
+            double t=std::clamp(((px-x)*dx+(py-y)*dy)/(length*length),0.,1.);
+            return std::hypot(px-x-t*dx,py-y-t*dy);
+        };
+        return std::min({endpoint(x,y),endpoint(x+dx,y+dy),edge(top),edge(bottom)});
     }
 };
 
@@ -332,37 +339,33 @@ struct Weather {
         return true;
     }
     bool Brush(const Stroke& stroke,double now,double room,double dt) {
-        if (stroke.length<.1 || stroke.length>220 || dt<=0 || dt>.1) return false;
-        const double speed=std::min(1.,stroke.length/(dt*750));
-        const double ux=stroke.dx/stroke.length, uy=stroke.dy/stroke.length;
-        for (auto& f : air) {
-            if (f.vx!=0) continue;
-            const double age=now-f.born;
-            const double force=stroke.Weight(f.X(age),f.Y(age),32)*(130+135*speed);
-            if (force<=0) continue;
-            f.blown=true;
-            f.windX=std::clamp(f.windX+force*ux,-225.,225.);
-            f.windY=std::clamp(f.windY+force*(uy*.65-.28),-130.,105.);
-        }
-        if (!shown || shown->pile!=pile) return false;
+        if (!shown || shown->pile!=pile || stroke.length<.1 || stroke.length>220 || dt<=0 || dt>.1)
+            return false;
+        const double direction=stroke.dx/stroke.length;
         double removed=0;
-        int tossed=0;
-        auto pick=[&]{return std::generate_canonical<double,53>(random);};
-        auto sweep=[&](double x,double y,double& depth,double step) {
-            const double amount=depth*(1-exp(-1.55*stroke.Weight(x,y,10)));
-            if (amount<=0) return;
-            depth-=amount;
-            if (depth<.04) depth=0;
-            removed+=amount*step;
-            if (tossed>=12 || removed<(tossed+1)*7) return;
-            ++tossed;
-            double vx=ux*(32+speed*96)+52*(pick()-.5);
-            air.push_back({x,y,-24-46*pick()-32*speed+uy*15,.9+1.35*pick(),0,0,.38+.25*pick(),
-                           now,Ground::Air,vx==0 ? 1 : vx});
+        int crumbs=0;
+        auto sweep=[&](double x,double bottom,double height,double& depth,double step) {
+            if (depth<=0 || height<=.05) return;
+            const double distance=stroke.Distance(x,bottom-height,bottom);
+            if (distance>=7) return;
+            // Clear the centre in one pass. Only the narrow fringe leaves loose grains.
+            const double old=depth;
+            const double edge=Hash(int(x*2)+800);
+            depth*=Ease((distance-1.1-edge*.9) / 5.);
+            // A few small remnants break up the cut, without drifting back into it.
+            if (distance<1 && Hash(int(x)+720)>.88) depth=std::min(old,.3+.55*edge);
+            if (depth<.05) depth=0;
+            removed+=(old-depth)*step;
+            // Short, dry scatter. Keep the random sequence of the snowfall untouched.
+            if (crumbs>=5 || removed<(crumbs+1)*15) return;
+            ++crumbs;
+            double u=Hash(int(x*2)+crumbs), v=Hash(int(x*2)+311);
+            double vx=direction*(50+45*u)+(v-.5)*18;
+            air.push_back({x,bottom-.6*height,8+24*v,.9+.45*u,0,0,.16+.08*u,now,
+                           Ground::Air,vx==0 ? 1 : vx});
         };
         if (settles && shown->coated && !shown->shed) {
-            for (int i=0;i<N;++i) if (shown->heights[i]>.05)
-                sweep(Coat::X(i),pile->base[i]-.65*shown->heights[i],coat.h[i],.5);
+            for (int i=0;i<N;++i) sweep(Coat::X(i),pile->base[i],shown->heights[i],coat.h[i],.5);
             coat.empty=std::none_of(coat.h.begin(),coat.h.end(),[](double v){return v>0;});
         }
         if (!ledge.empty) {
@@ -370,38 +373,11 @@ struct Weather {
                 const double x=Ledge::X(i);
                 if (x < -room || shown->ledge.h[i]<=0) continue;
                 if (x>=0 && pile && pile->base[Coat::Index(x)]!=Pile::none) continue;
-                sweep(x,cat::cornerY-.65*shown->ledge.h[i],ledge.h[i],1);
+                sweep(x,cat::cornerY,shown->ledge.h[i],ledge.h[i],1);
             }
             ledge.empty=std::none_of(ledge.h.begin(),ledge.h.end(),[](double v){return v>0;});
         }
         return removed>0;
-    }
-
-    bool Drift(Flake& f,double now,double dt,double room,double top) const {
-        const double decay=exp(-6*dt);
-        f.x+=f.windX*(1-decay)/6;
-        f.top+=f.windY*(1-decay)/6;
-        f.windX*=decay;
-        f.windY*=decay;
-        const double age=now-f.born;
-        double x=f.X(age), y=f.Y(age);
-        if (y<top) { f.top+=top-y; f.windY=0; y=top; }
-        const int i=Coat::Index(x);
-        double floorY=cat::cornerY+48;
-        f.ground=Ground::Air;
-        if (i>=0 && i<N && pile->base[i]!=Pile::none) {
-            if (f.foreground) floorY=cat::cornerY;
-            else {
-                floorY=pile->base[i]-(shown && !shown->shed ? shown->heights[i] : 0);
-                f.ground=Ground::Cat;
-            }
-        } else if (x>=-room && x<=cat::cornerX) {
-            floorY=cat::cornerY-ledge.Height(x);
-            f.ground=Ground::Edge;
-        }
-        if (y+f.radius<floorY) return false;
-        f.life=age;
-        return true;
     }
     void Spawn(double now,double room,double top) {
         auto pick=[&]{return std::generate_canonical<double,53>(random);};
@@ -422,7 +398,6 @@ struct Weather {
             y-=ledge.Height(x);
         }
         air.push_back({x,top,speed,r,pick()*6.2831853,2+4*pick(),std::max(10.,y-r-top)/speed,now,ground});
-        air.back().foreground=ground==Ground::Air && y==cat::cornerY;
     }
     void Advance(double now,bool asleep,cat::Pose& pose,const Opening& opening,
                  const std::shared_ptr<const cat::SkinSpec>& current,double room,double top,
@@ -484,8 +459,8 @@ struct Weather {
         double rate=(heavy?30:18)*std::clamp(fallingFor/(heavy?6:12),.12,1.);
         due=falling ? due+std::min(.3,elapsed)*rate : 0;
         while (due>=1) { --due; Spawn(now,room,top); }
-        air.erase(std::remove_if(air.begin(),air.end(),[&](Flake& f) {
-            if (f.blown ? !Drift(f,now,dt,room,top) : now-f.born<f.life) return false;
+        air.erase(std::remove_if(air.begin(),air.end(),[&](const Flake& f) {
+            if (now-f.born<f.life) return false;
             Land(f,room);
             return true;
         }),air.end());
