@@ -1,0 +1,529 @@
+import CoreGraphics
+import Foundation
+
+private let tick: CGFloat = 1.0 / 60
+
+private func asleepPose() -> Pose {
+    var p = Pose.awake
+    p.alert = 0
+    p.eyeOpen = 0
+    p.tailMotion = 0
+    return p
+}
+
+private struct Seeded: RandomNumberGenerator {
+    var state: UInt64 = 7
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
+// The weather as the app runs it, flakes and all, with a flat cat from 25 to the corner.
+private struct Weather {
+    var snow = Snow()
+    var sky = SnowSky(random: Seeded())
+    var now = 0.0
+    var room: CGFloat = 400
+    var born: [Flake] = []
+    var landed: [Flake] = []
+
+    init(room: CGFloat = 400) { self.room = room }
+
+    mutating func step(asleep: Bool = true, alert: CGFloat = 0, taken: Bool = false, opening: Bool = false) {
+        now += Double(tick)
+        snow.advance(dt: tick, asleep: asleep, alert: alert, stageTaken: taken, opening: opening)
+        let room = room
+        born += sky.advance(now: now, perSecond: snow.flakesPerSecond, top: -98) { x in
+            x > 152 || x < -room ? (120, .nothing) : x > 25 ? (40, .cat) : (72, .ledge)
+        }
+        for f in sky.landed(now: now) {
+            landed.append(f)
+            snow.land(f, room: room)
+        }
+    }
+
+    mutating func run(_ seconds: CGFloat, asleep: Bool = true, alert: CGFloat = 0, taken: Bool = false, opening: Bool = false) {
+        for _ in 0..<Int((seconds / tick).rounded()) { step(asleep: asleep, alert: alert, taken: taken, opening: opening) }
+    }
+}
+
+private func flake(at x: CGFloat, on ground: Flake.Ground = .ledge) -> Flake {
+    Flake(x: x, top: -90, land: 72, ground: ground, speed: 25, sway: 0, phase: 0, radius: 1.4, born: 0)
+}
+
+func stageOpeningTests() {
+    var opening = StageOpening()
+    opening.update(taken: false, ready: false)
+    check(!opening.holding, "opening: an empty stage holds nothing")
+    opening.update(taken: true, ready: true)
+    check(!opening.holding, "opening: a ready cat keeps nobody waiting")
+    opening.update(taken: true, ready: false)
+    check(!opening.holding, "opening: a guest already playing is never stopped")
+    opening.update(taken: false, ready: false)
+    opening.update(taken: true, ready: false)
+    check(opening.holding, "opening: a new guest waits for the cat")
+    opening.update(taken: true, ready: false)
+    check(opening.holding, "opening: and goes on waiting")
+    opening.update(taken: true, ready: true)
+    check(!opening.holding, "opening: until the cat is ready")
+    opening.update(taken: false, ready: false)
+    opening.update(taken: true, ready: false)
+    opening.update(taken: false, ready: false)
+    check(!opening.holding, "opening: a guest that leaves while waiting frees the stage")
+}
+
+func snowTests() {
+    var w = Weather()
+    w.run(5, asleep: false, alert: 1)
+    check(!w.snow.falling && w.snow.coat.isEmpty && w.snow.ready, "snow: none while the cat is awake")
+
+    w.run(3.5)
+    check(w.snow.falling && !w.born.isEmpty && w.snow.coat.isEmpty && w.snow.ledge.isEmpty,
+          "snow: nothing lies before the first flakes are down")
+    w.run(30)
+    check(w.snow.depth > 2 && w.snow.depth < 0.7 * Snow.full, "snow: about half a coat when a guest may come, got \(w.snow.depth)")
+    w.run(120)
+    check(w.snow.depth > 0.98 * Snow.full && w.snow.depth <= Snow.full, "snow: stops at a full coat")
+    var minute = Weather()
+    while minute.snow.depth < 0.95 * Snow.full && minute.now < 300 { minute.step() }
+    check(minute.now > 50 && minute.now < 70, "snow: a full coat in about a minute, took \(minute.now)")
+
+    // Time alone adds nothing: the coat grows when a flake lands on it, and only there.
+    var still = Snow()
+    for _ in 0..<3600 { still.advance(dt: tick, asleep: true, alert: 0, stageTaken: false, opening: false) }
+    check(still.coat.isEmpty && still.ledge.isEmpty, "snow: none piles up by itself")
+    still.land(flake(at: 90, on: .cat), room: 400)
+    check(still.coat.height(90) > 0.2 && still.coat.height(76) == 0 && still.coat.height(104) == 0, "snow: a flake adds snow where it lands")
+    var past = SnowBed.ledge
+    past.land(190, 1) { _ in 6 }
+    past.land(-280, 1) { _ in 6 }
+    check(past.isEmpty, "snow: beyond either end there is nothing to land on")
+    let speck = still.coat
+    still.land(flake(at: 90, on: .nothing), room: 400)
+    check(still.coat == speck, "snow: one that falls past adds none")
+    var nap = Weather(), stray = 0, before = nap.snow.coat
+    for _ in 0..<Int(40 / tick) {
+        let known = nap.landed.count
+        nap.step()
+        let hits = nap.landed[known...].filter { $0.ground == .cat }.map { $0.position($0.life).x }
+        for x in stride(from: CGFloat(20), to: 160, by: 1) where nap.snow.coat.height(x) != before.height(x) {
+            if !hits.contains(where: { abs($0 - x) < 22 }) { stray += 1 }
+        }
+        before = nap.snow.coat
+    }
+    check(stray == 0, "snow: the coat changes only around a flake that has just landed, \(stray) times elsewhere")
+
+    // A guest on stage: it goes on falling, but not onto the cat.
+    var guest = Weather()
+    guest.run(60, taken: true)
+    check(guest.snow.falling && guest.snow.coat.isEmpty, "snow: none settles on the cat while a guest is out")
+
+    // The stage opens: the cat clears itself, lies down again, and only then is ready.
+    var opened = w
+    check(!opened.snow.ready, "snow: a snowed cat isn't ready")
+    opened.step(taken: true, opening: true)
+    check(opened.snow.shed?.shakes == true && opened.snow.shed?.lying == true, "snow: a thick coat is shaken off lying down")
+    var waited: CGFloat = 0
+    while !opened.snow.ready && waited < 5 {
+        opened.step(taken: true, opening: true)
+        waited += tick
+    }
+    check(opened.snow.ready && waited > 1 && waited < 2.2, "snow: ready within about two seconds, took \(waited)")
+    check(opened.snow.falling, "snow: still falling after the shake")
+
+    var thin = Weather()
+    thin.run(12)
+    check(!thin.snow.coat.isEmpty && !thin.snow.ready, "snow: even a dusting is cleared first")
+    thin.step(taken: true, opening: true)
+    check(thin.snow.shed?.shakes == false, "snow: a thin coat slides off")
+
+    // Waking by itself needs no opening.
+    var woken = w
+    woken.step(asleep: false, alert: 0.1)
+    check(woken.snow.shed?.shakes == true && woken.snow.shed?.lying == false, "snow: waking shakes it off")
+    woken.run(3, asleep: false, alert: 1)
+    check(woken.snow.ready && !woken.snow.falling, "snow: gone after waking, and what still comes down doesn't stay")
+    woken.run(60, asleep: false, alert: 1)
+    check(woken.snow.ledge.isEmpty, "snow: the ledge clears once it stops")
+    check(woken.snow.shown.ledge.isEmpty && woken.snow.shown.coat.isEmpty, "snow: and nothing of it is still drawn")
+
+    var off = w.snow
+    off.stop()
+    check(off.ready && !off.falling && off.ledge.isEmpty, "snow: switched off, nothing is left")
+}
+
+// Whoever has just come, holding it means its own clock doesn't move: the crab, the cardboard and a Scripted file alike.
+func heldGuestTests(_ encounters: URL) {
+    let sneak = try! SneakSpec.parse(Data(contentsOf: encounters.appendingPathComponent("crab/crab.meltyencounter")))
+    var runtime = EncounterRuntime(scene: sneak, firstVisitCertain: true)
+    var now = 0.0
+    func step(_ locked: Bool) -> EncounterRuntime.Guest? {
+        now += 1.0 / 60
+        return runtime.advance(now: now, wallClock: now, asleep: true, deepAsleep: true, playerHunting: false, locked: locked,
+                               catLooking: false, attentionOnGuest: false, bracedAtGuest: false, room: 400,
+                               reduceMotion: false).guest
+    }
+    while runtime.stageFree && now < 60 { _ = step(false) }
+    let came = step(true)
+    check(came != nil, "held: the crab has come")
+    for _ in 0..<600 { _ = step(true) }
+    check(step(true) == came, "held: the crab hasn't moved after ten seconds")
+    let far = came!.distance
+    for _ in 0..<1200 { _ = step(false) }
+    check(step(false)!.distance < far, "held: let go, it sneaks over")
+
+    let ball = try! EncounterSpec.parse(Data(contentsOf: encounters.appendingPathComponent("paper-ball/paper-ball.meltyencounter")),
+                                        builtIn: true)
+    var held = ScriptedPlayer(ball), fresh = ScriptedPlayer(ball)
+    for _ in 0..<600 { _ = held.advance(dt: 0) }
+    check(held.advance(dt: 0.5).asset == fresh.advance(dt: 0.5).asset, "held: the paper ball starts from its beginning")
+
+    let stage = CardboardStage(visit: CardboardVisit(at: 0, mode: .auto), origin: 100, asleep: true)
+    check(stage.time(100) == 0 && stage.weight(at: 0) == 0, "held: the cardboard's clock starts where it is put")
+}
+
+func shakeOffTests() {
+    let down = asleepPose()
+    for lying in [true, false] {
+        let own = lying ? down : Pose.awake
+        check(ShakeOff.pose(own, age: ShakeOff.seconds, lying: lying) == own, "shake-off: ends in the cat's own pose")
+    }
+    var lifted: CGFloat = 0, tilt: CGFloat = 0
+    for i in 0..<120 {
+        let p = ShakeOff.pose(down, age: CGFloat(i) * tick, lying: true)
+        lifted = max(lifted, p.alert)
+        tilt = max(tilt, abs(p.grooveTilt))
+        check(p.eyeOpen == 0, "shake-off: a sleeping cat's eyes stay shut")
+    }
+    check(lifted > 0.5 && tilt > 3, "shake-off: the head comes up and shakes")
+    var stirring = down
+    stirring.alert = 0.05
+    let before = ShakeOff.pose(stirring, age: 0.8, lying: true), after = ShakeOff.pose(stirring, age: 0.8, lying: false)
+    check(abs(before.alert - after.alert) < 0.01, "shake-off: woken in the middle of it, the head doesn't drop")
+    check(ShakeOff.pose(.awake, age: 0.6, lying: false).eyeOpen == 0, "shake-off: an awake cat shuts its eyes for it")
+}
+
+private func evenCoat(_ depth: CGFloat) -> SnowBed {
+    var bed = SnowBed.coat
+    if depth > 0 { for x in stride(from: CGFloat(0), to: 170, by: 0.5) { bed.land(x, 40) { _ in depth } } }
+    return bed
+}
+
+func snowPileTests() {
+    for skin in [Skin.black, .siberian] {
+        let pile = SnowPile(BuiltinSkins.spec(skin))
+        check(pile.heights(evenCoat(0)).allSatisfy { $0 == 0 }, "snow pile: nothing without snow")
+        let some = pile.heights(evenCoat(3)), full = pile.heights(evenCoat(Snow.full))
+        check(full.max()! > some.max()! && full.max()! < 2 * Snow.full, "snow pile: deeper snow lies thicker")
+        check(zip(pile.floor, full).allSatisfy { $0 != nil || $1 == 0 }, "snow pile: only on the cat")
+        for (heights, name) in [(some, "thin"), (full, "deep")] {
+            let steep = (1..<heights.count).filter { i in
+                guard let a = pile.floor[i - 1], let b = pile.floor[i] else { return false }
+                let left = a - heights[i - 1], right = b - heights[i], higher = left < right ? i - 1 : i
+                return heights[higher] > 0.2 && abs(left - right) > 2.1 * SnowPile.step
+            }
+            check(steep.isEmpty, "snow pile: \(name) snow slides off what is too steep, \(steep.count) columns don't")
+        }
+        check(pile.onHead.contains(true) && zip(pile.floor, pile.onHead).contains { $0 != nil && !$1 },
+              "snow pile: some on the head, some on the back")
+
+        let rump = { (heights: [CGFloat]) in heights.indices.filter { SnowPile.x($0) > CGFloat(CatGeometry.cornerX) }.map { heights[$0] }.max()! }
+        check(rump(full) > 1, "snow pile: it goes on over the rump, past the window's edge, got \(rump(full))")
+
+        // Along a smooth back its top is not: how far it strays from its own running mean.
+        guard skin == .black else { continue }
+        let rough = { (heights: [CGFloat]) -> CGFloat in
+            let back = heights.indices.filter { (100...125).contains(SnowPile.x($0)) }, top = { (i: Int) in pile.floor[i]! - heights[i] }
+            return back.map { i in abs(top(i) - (i - 10...i + 10).map(top).reduce(0, +) / 21) }.max()!
+        }
+        check(rough(full) > 0.6 && rough(full) < 2.5, "snow pile: deep snow is uneven on top, got \(rough(full))")
+        let thin = pile.heights(evenCoat(1.2))
+        check(rough(thin) < 0.6 * rough(full), "snow pile: thin snow less so, got \(rough(thin))")
+    }
+}
+
+// Where the snow meets the fur: in places it only sits on the tips, in others it comes down over them in small patches.
+func snowContactTests() {
+    let deep = (0..<SnowPile.count).map { SnowPile.over($0, Snow.full) }
+    check(deep.min()! >= 0.15 && deep.max()! <= 3.8, "contact: from the tips to a small patch, got \(deep.min()!) to \(deep.max()!)")
+    let thinner = deep.filter { $0 < 1 }.count, wider = deep.filter { $0 > 2.5 }.count
+    check(thinner > deep.count / 20 && wider > deep.count / 20, "contact: some of each, \(thinner) and \(wider) of \(deep.count)")
+    let steps = zip(deep, deep.dropFirst()).map { abs($0 - $1) }
+    check(steps.max()! < 1.1, "contact: patches, not teeth, steps up to \(steps.max()!)")
+    check((0..<SnowPile.count).allSatisfy { SnowPile.over($0, 0) == 0 && abs(SnowPile.over($0, 2.5) - deep[$0] / 2) < 1e-9 },
+          "contact: thin snow reaches less far down")
+}
+
+// Asleep, an ear flicks: a little snow jumps off around it, the rest stays on the ear.
+func earSnowTests() {
+    var w = Weather()
+    w.run(90)
+    func flick(_ snow: inout Snow, _ side: CGFloat, _ pile: SnowPile) {
+        for i in 0...9 { snow.twitch(side * sin(.pi * CGFloat(i) / 9)) { pile } }
+    }
+    for skin in [Skin.black, .siberian] {
+        let pile = SnowPile(BuiltinSkins.spec(skin))
+        var middles: [CGFloat] = []
+        for side in [CGFloat(1), -1] {
+            var once = w.snow
+            flick(&once, side, pile)
+            let lost = w.snow.coat.heights.indices.filter { once.coat.heights[$0] != w.snow.coat.heights[$0] }.map { once.coat.x($0) }
+            guard let from = lost.min(), let to = lost.max() else {
+                check(false, "ear: \(skin) \(side): a flick sheds snow")
+                continue
+            }
+            middles.append((from + to) / 2)
+            check(to - from < 50 && to < 95, "ear: only around that ear, not from \(from) to \(to)")
+            let least = lost.map { once.coat.height($0) / w.snow.coat.height($0) }.min()!
+            check(least > 0.4 && least < 0.85, "ear: and only some of it, \(least) left")
+            check((1...5).contains(once.crumbs.count) && once.crumbs.allSatisfy { $0.vx * side > 0 },
+                  "ear: a few bits fly outward, \(once.crumbs.count)")
+            check(once.shed == nil && once.ledge == w.snow.ledge, "ear: it is no shake")
+            let deepest = lost.map { w.snow.coat.height($0) - once.coat.height($0) }.max()!
+            check(deepest > 1.5 && deepest <= 3, "ear: never more than three units deep, got \(deepest)")
+            check(lost.allSatisfy { x in pile.onHead[Int((x - SnowPile.left) / SnowPile.step)] }, "ear: only off the head")
+            var later = once
+            for _ in 0..<Int(0.7 / tick) { later.advance(dt: tick, asleep: true, alert: 0, stageTaken: false, opening: false) }
+            check(later.crumbs.isEmpty, "ear: what jumped off is gone in a moment")
+            var twice = once
+            flick(&twice, side, pile)
+            check(twice.coat != once.coat && twice.crumbs.count > once.crumbs.count, "ear: a second flick sheds again")
+
+            let heights = pile.heights(w.snow.coat), rest = pile.flicked(heights, 0), up = pile.flicked(heights, side)
+            check(rest.floor == pile.floor && rest.heights == heights, "ear: at rest the snow lies as it did")
+            let moved = pile.floor.indices.filter { up.floor[$0] != pile.floor[$0] }.map(SnowPile.x)
+            check(!moved.isEmpty && moved.max()! < 95 && moved.max()! - moved.min()! < 50, "ear: what is left goes with the ear")
+            check(pile.floor.indices.allSatisfy { i in
+                guard let was = pile.floor[i], let now = up.floor[i] else { return true }
+                return now - up.heights[i] >= was - heights[i] - 0.01 || up.heights[i] == 0
+            }, "ear: no snow is lifted above where it lay")
+        }
+        check(middles.count == 2 && middles[0] > middles[1] + 10, "ear: each side its own, \(middles)")
+        var bare = Snow()
+        flick(&bare, 1, pile)
+        check(bare.crumbs.isEmpty, "ear: nothing to shed without snow")
+        var up = w
+        up.step(asleep: false, alert: 0.5)
+        let shaking = up.snow
+        flick(&up.snow, 1, pile)
+        check(up.snow == shaking, "ear: the whole shake keeps its own rule")
+    }
+}
+
+// One flake more and the picture changes where it fell, nowhere else, also when it joins two patches into one.
+func coatPictureTests() {
+    let spec = BuiltinSkins.spec(.black), pile = SnowPile(spec)
+    func picture(_ snow: Snow) -> [UInt8] {
+        let c = CGContext(data: nil, width: 340, height: 200, bitsPerComponent: 8, bytesPerRow: 340 * 4,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.translateBy(x: 0, y: 200)
+        c.scaleBy(x: 2, y: -2)
+        c.translateBy(x: 0, y: 24)
+        SnowRenderer.drawCat(in: c, pose: asleepPose(), spec: spec, headroom: 24, layers: nil, SnowScene(snow, room: 400).map { ($0, pile) })
+        return Array(UnsafeBufferPointer(start: c.data!.assumingMemoryBound(to: UInt8.self), count: 340 * 200 * 4))
+    }
+    var w = Weather(), before = picture(w.snow), known = 0, shown = w.snow.shown, far = 0, worst = 0
+    for _ in 0..<Int(30 / tick) {
+        w.step()
+        guard w.snow.shown.coat != shown.coat else { continue }
+        shown = w.snow.shown
+        let hits = w.landed[known...].map { $0.position($0.life).x }, after = picture(w.snow)
+        known = w.landed.count
+        for x in 0..<340 where !hits.contains(where: { abs($0 - CGFloat(x) / 2) < 30 }) {
+            for y in 0..<200 {
+                let i = (y * 340 + x) * 4, change = (0..<3).map { abs(Int(after[i + $0]) - Int(before[i + $0])) }.max()!
+                worst = max(worst, change)
+                if change > 20 { far += 1 }
+            }
+        }
+        before = after
+    }
+    check(far == 0, "coat: away from the flakes nothing changes, \(far) pixels do, by up to \(worst)")
+}
+
+// Drawing hooks: the cat itself must come out exactly as without them.
+func coverHookTests() {
+    var order: [String] = []
+    let c = CGContext(data: nil, width: 224, height: 190, bitsPerComponent: 8, bytesPerRow: 224 * 4,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.translateBy(x: 0, y: 190)
+    c.scaleBy(x: 1, y: -1)
+    CatRenderer.draw(in: c, pose: asleepPose(), spec: BuiltinSkins.spec(.black), headroom: 24,
+                     overBody: { _ in order.append("body") }, overHead: { _ in order.append("head") })
+    check(order == ["body", "head"], "cover: drawn after the body and after the head")
+    let bytes = Array(UnsafeBufferPointer(start: c.data!.assumingMemoryBound(to: UInt8.self), count: 224 * 190 * 4))
+    check(bytes == render(asleepPose()), "cover: the cat is unchanged")
+}
+
+func flakeTests() {
+    var gentle = Weather()
+    gentle.run(40)
+    let born = gentle.born
+    check(born.count > 200, "flakes: they come while it snows")
+    let early = born.filter { $0.born < 8 }.count, late = born.filter { $0.born >= 32 }.count
+    check(early * 2 < late, "flakes: few at first")
+    for f in born {
+        let start = f.position(0), end = f.position(f.life)
+        check(start.y == -98 && end.y > start.y, "flakes: they fall")
+        check(end.x > Snowfall.left - 8 && end.x < Snowfall.right + 8, "flakes: they stay near the cat")
+    }
+    let edge = born.filter { $0.x < Snowfall.left + 50 }.count, middle = born.filter { abs($0.x) < 25 }.count
+    check(edge * 3 < middle, "flakes: they thin out toward the side instead of ending in a line")
+
+    var sky = SnowSky(random: Seeded()), up: [Flake] = [], down = 0
+    for i in 0..<600 { up += sky.advance(now: Double(i) / 60, perSecond: 5, top: -90) { _ in (72, .ledge) } }
+    for i in 0..<1200 {
+        let now = 10 + Double(i) / 60
+        check(sky.advance(now: now, perSecond: 0, top: -90) { _ in (72, .ledge) }.isEmpty, "flakes: none when it stops")
+        for f in sky.landed(now: now) {
+            check(f.born + Double(f.life) <= now, "flakes: down only when the fall is over")
+            down += 1
+        }
+    }
+    check(down == up.count && down > 30, "flakes: each lands once, also after it stops")
+    _ = sky.advance(now: 31, perSecond: 60, top: -90) { _ in (72, .ledge) }
+    _ = sky.advance(now: 31.2, perSecond: 60, top: -90) { _ in (72, .ledge) }
+    sky.clear()
+    check(sky.landed(now: 60).isEmpty, "flakes: none land where the cat has left")
+}
+
+func ledgeTests() {
+    var one = Snow()
+    one.land(flake(at: -50), room: 400)
+    check(one.ledge.height(-50) > 0.1 && one.ledge.height(-62) == 0 && one.ledge.height(-38) == 0, "ledge: a flake leaves a speck where it lands")
+
+    var w = Weather()
+    w.run(120)
+    let xs = stride(from: Snowfall.left, through: 20, by: 1).map { w.snow.ledge.height($0) }
+    check(xs.max()! > 5 && xs.max()! < 8, "ledge: a thick cover in the end, got \(xs.max()!)")
+    check(zip(xs, xs.dropFirst()).allSatisfy { abs($0 - $1) < 0.6 }, "ledge: no steps in it")
+    let far = xs.prefix(15).max()!, mid = xs[70], near = xs[140]
+    check(far < 0.25 && mid < near && near > 4.5, "ledge: thins out to nothing on the left: \(far) \(mid) \(near)")
+    var short = Weather(room: 60)
+    short.run(120)
+    check(short.snow.ledge.height(-61) == 0 && short.snow.ledge.height(-40) > 3, "ledge: ends where the window does")
+}
+
+// Drawn a few times a second at most, however thick it falls, and only when something has landed.
+func shownSnowTests() {
+    var w = Weather(), drawn = w.snow.shown, changes = 0
+    for _ in 0..<Int(20 / tick) {
+        w.step()
+        if w.snow.shown != drawn { changes += 1 }
+        drawn = w.snow.shown
+    }
+    check(changes > 20 && changes <= 80, "shown: redrawn at most four times a second, \(changes) in 20 s")
+    check(!drawn.ledge.isEmpty && !drawn.coat.isEmpty, "shown: both the ledge and the coat")
+}
+
+// A pointer drawn through the snow, frame by frame, over the flat cat of `Weather` or past it.
+private func stroke(_ snow: inout Snow, from a: CGPoint, to b: CGPoint, seconds: CGFloat) {
+    let frames = max(1, Int((seconds / tick).rounded()))
+    var last = a
+    for n in 1...frames {
+        let u = CGFloat(n) / CGFloat(frames)
+        let next = CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+        let coat = snow.coat
+        snow.brush(from: last, to: next, seconds: seconds / CGFloat(frames)) { x in x > 25 ? (40 - coat.height(x), 40) : nil }
+        last = next
+    }
+}
+
+func brushTests() {
+    var full = Weather()
+    full.run(90)
+    let before = full.snow
+    let left = { (s: Snow, x: CGFloat) in s.ledge.height(x) / before.ledge.height(x) }
+
+    var slow = before
+    stroke(&slow, from: CGPoint(x: -90, y: 70), to: CGPoint(x: -30, y: 70), seconds: 0.6)
+    check(left(slow, -60) < 0.1, "brush: a slow stroke clears the ledge, left \(left(slow, -60))")
+    check(left(slow, -110) == 1 && left(slow, -10) == 1, "brush: only where it went")
+    check(slow.coat == before.coat, "brush: the cat's snow has no part in it")
+    check(slow.shown.ledge == slow.ledge, "brush: it shows at once")
+    check(!slow.crumbs.isEmpty && slow.crumbs.count <= 60, "brush: some of it flies up, got \(slow.crumbs.count)")
+
+    var quick = before
+    stroke(&quick, from: CGPoint(x: -60, y: -140), to: CGPoint(x: -60, y: 260), seconds: 0.12)
+    check(left(quick, -60) > 0.6 && left(quick, -60) < 0.98, "brush: a quick crossing leaves a shallow mark, left \(left(quick, -60))")
+
+    var still = before
+    stroke(&still, from: CGPoint(x: -60, y: 69), to: CGPoint(x: -60, y: 69), seconds: 2)
+    check(still.ledge == before.ledge && still.crumbs.isEmpty, "brush: a pointer at rest digs no hole")
+    stroke(&still, from: CGPoint(x: -90, y: 40), to: CGPoint(x: -30, y: 40), seconds: 0.6)
+    stroke(&still, from: CGPoint(x: -90, y: 90), to: CGPoint(x: -30, y: 90), seconds: 0.6)
+    check(still.ledge == before.ledge, "brush: past it above or below, nothing moves")
+
+    let edge = stride(from: CGFloat(-80), to: -40, by: 1).map { quick.ledge.height($0) }
+    check(zip(edge, edge.dropFirst()).allSatisfy { abs($0 - $1) < 0.7 }, "brush: the mark has soft edges")
+
+    // Skimming the top takes the top.
+    var skim = before
+    stroke(&skim, from: CGPoint(x: -90, y: 61), to: CGPoint(x: -30, y: 61), seconds: 0.6)
+    check(left(skim, -60) > 0.2 && left(skim, -60) < 0.95, "brush: skimming takes only the top, left \(left(skim, -60))")
+
+    // The cat's own snow, and the cat none the wiser.
+    var stroked = before
+    stroke(&stroked, from: CGPoint(x: 70, y: 34), to: CGPoint(x: 110, y: 34), seconds: 0.5)
+    check(stroked.coat.height(90) < 0.1 * before.coat.height(90), "brush: a slow stroke clears the cat's back")
+    check(stroked.coat.height(45) == before.coat.height(45) && stroked.ledge == before.ledge, "brush: and no more than that")
+    check(stroked.shed == nil && stroked.falling, "brush: it is no shake, and the snow goes on")
+
+    // Waking takes what the pointer left, and the ledge can still be brushed while the cat is up.
+    var up = full
+    up.snow = stroked
+    up.step(asleep: false, alert: 0.1)
+    check(up.snow.shed?.coat == stroked.coat, "brush: the cat then shakes off what is left")
+    stroke(&up.snow, from: CGPoint(x: -90, y: 70), to: CGPoint(x: -30, y: 70), seconds: 0.6)
+    check(up.snow.ledge.height(-60) < 0.6 && up.snow.shed?.coat == stroked.coat, "brush: the ledge is there to brush, shake or no shake")
+
+    // New snow mends it, and the crumbs are soon gone.
+    var mended = full
+    mended.snow = slow
+    mended.run(2.5)
+    check(mended.snow.crumbs.isEmpty, "brush: what flew up is down again")
+    mended.run(90)
+    check(mended.snow.ledge.height(-60) > 0.8 * before.ledge.height(-60), "brush: falling snow fills it in again")
+
+    var none = Snow()
+    stroke(&none, from: CGPoint(x: -90, y: 70), to: CGPoint(x: 110, y: 34), seconds: 0.6)
+    check(none.crumbs.isEmpty && none.ledge.isEmpty && none.coat.isEmpty, "brush: no snow, nothing to brush")
+    check(SnowScene(none, room: 100) == nil, "brush: and nothing to draw")
+    var last = slow
+    last.leaveLedge()
+    check(SnowScene(last, room: 100) != nil, "brush: crumbs are drawn until they are gone")
+}
+
+// The strokes both builds answer for, ambience/replays/brush.json.
+func brushReplayTests(_ ambience: URL) {
+    struct Replay: Decodable {
+        struct Stroke: Decodable { var name: String, from, to: [CGFloat], seconds: CGFloat, heights: [[CGFloat]] }
+        var tolerance, depth, stepsPerSecond: CGFloat, strokes: [Stroke]
+    }
+    guard let data = try? Data(contentsOf: ambience.appendingPathComponent("replays/brush.json")),
+          let replay = try? JSONDecoder().decode(Replay.self, from: data), replay.strokes.count == 4 else {
+        check(false, "brush replay: can't be read")
+        return
+    }
+    var even = SnowBed.ledge
+    for x in stride(from: Snowfall.left + 1, to: CGFloat(CatGeometry.cornerX), by: 1) { even.land(x, 60) { _ in replay.depth } }
+    let ledge = CGFloat(CatGeometry.cornerY)
+    for stroke in replay.strokes {
+        var bed = even, last = CGPoint(x: stroke.from[0], y: stroke.from[1])
+        let steps = Int((stroke.seconds * replay.stepsPerSecond).rounded())
+        for n in 1...steps {
+            let u = CGFloat(n) / CGFloat(steps), lying = bed
+            let next = CGPoint(x: stroke.from[0] + (stroke.to[0] - stroke.from[0]) * u, y: stroke.from[1] + (stroke.to[1] - stroke.from[1]) * u)
+            _ = bed.brush(from: last, to: next, seconds: stroke.seconds / CGFloat(steps)) { (ledge - lying.height($0), ledge) }
+            last = next
+        }
+        let worst = stroke.heights.map { abs(bed.height($0[0] + 0.5) - $0[1]) }.max()!
+        check(worst <= replay.tolerance, "brush replay: \(stroke.name) is off by \(worst)")
+    }
+}

@@ -31,7 +31,8 @@ after a macOS prototype was play-tested on 2026-12-03. Values marked *provisiona
 measurements; they are listed again under [Open items](#8-open-items). Cat Life (4.5: light and deep sleep, sleep
 interruption, music as the cat's own activity) and the sleep-dependent visit rules (3.2.2) were added after
 play-testing on macOS on 2026-12-04 and a review on 2026-12-05; the file format stays v1. v0.7.5 adds the Box
-(`cardboard/`), which shares the idle roll (3.3) with the crab, after play-testing on macOS on 2026-12-18.
+(`cardboard/`), which shares the idle roll (3.3) with the crab, after play-testing on macOS on 2026-12-18. v0.8 adds
+the opening (5.6).
 
 ## 1. Terms
 
@@ -648,6 +649,13 @@ reduce motion off.
 - **Several enabled Encounters on the same event**: one plays, chosen by a fixed order: built-ins first, then
   imported ones by `id`. Nothing is random and nothing alternates.
 - **Real input** keeps its priority over every request (4.2), whatever is on stage.
+
+### 5.6 Opening
+
+A guest that has just taken the stage starts once the cat is ready for it. Until then its clock stands at its very first
+moment, it isn't shown and asks nothing. It doesn't know that it is waiting, and the stage doesn't know what the cat is
+busy with; today the only thing is getting snow off itself (the [Ambience contract](../ambience/CONTRACT.md), 4). A
+cat that is ready keeps nobody waiting, and a guest already playing is never stopped. This goes for every Encounter alike.
 
 ## 6. Settings and window
 
