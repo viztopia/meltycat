@@ -3,6 +3,7 @@
 #include "skin_spec.h"
 
 #include <memory>
+#include <functional>
 #include <string_view>
 
 namespace cat {
@@ -77,7 +78,11 @@ private:
 
 bool HitsPettingArea(Gdiplus::PointF cursor, const Pose& pose, const SkinSpec& skin, float headroom);
 std::array<Gdiplus::PointF, tailSegments + 1> TailSpine(const Pose& pose, bool longhair, bool gentle);
-void Draw(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin, float headroom);
+struct HeadTransform { Gdiplus::PointF center; float angle; };
+HeadTransform StockHead(const Pose& pose, bool longhair);
+using PaintLayer = std::function<void(Gdiplus::Graphics&)>;
+void Draw(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin, float headroom,
+          const PaintLayer& overBody = {}, const PaintLayer& overHead = {});
 void DrawDreamOverlay(Gdiplus::Graphics& graphics, const Pose& pose);
 void DrawTrayIcon(Gdiplus::Graphics& graphics, const SkinSpec& skin);
 

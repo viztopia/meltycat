@@ -83,6 +83,7 @@ public:
     PoofMode PoofCloudMode() const { return poofMode_; }
     bool EncountersEnabled() const { return encountersEnabled_; }
     bool MusicEnabled() const { return musicEnabled_; }
+    bool SnowEnabled() const { return snowEnabled_; }
     const SkinText& Text() const;
     const UpdateText& UpdateLabels() const;
     const EncountersText& EncountersLabels() const;
@@ -120,6 +121,7 @@ private:
     PoofMode poofMode_ = PoofMode::Quiet;
     bool encountersEnabled_ = false;
     bool musicEnabled_ = false;
+    bool snowEnabled_ = false;
     bool autoCheckUpdates_ = true;
     std::optional<std::chrono::seconds> lastUpdateCheck_;
 };

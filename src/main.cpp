@@ -8,6 +8,7 @@
 #include "encounters_window.h"
 #include "settings_window.h"
 #include "updates.h"
+#include "snow.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -305,6 +306,76 @@ bool FindPlacement(HWND foreground, HWND overlay, int catSize, Placement& placem
     return PlaceOnFrame(target, frame, work, factor / 100.0f, catSize, placement);
 }
 
+class SnowWindow {
+    HWND window_ = nullptr;
+    Surface surface_;
+    struct Dot { int radius; std::vector<UINT> pixels; };
+    std::array<Dot, 8> dots_{};
+    float scale_ = 0;
+    double last_ = -1;
+
+    void Prepare(float scale) {
+        scale_ = scale;
+        for (int i=0;i<8;++i) {
+            const double radius = (.9+1.5*i/7)*scale;
+            auto& dot = dots_[i];
+            const int r = int(ceil(radius+1));
+            dot.radius = r;
+            dot.pixels.clear();
+            for (int y=-r;y<=r;++y) for (int x=-r;x<=r;++x) {
+                const double edge = radius-sqrt(double(x*x+y*y));
+                const double white = .96*std::clamp(edge+.5,0.,1.);
+                const double rim = .35*std::clamp(edge+.9,0.,1.)*(1-white);
+                auto channel = [&](int value) { return UINT(255*white+value*rim); };
+                dot.pixels.push_back((channel(255)<<24)|(channel(143)<<16)|(channel(169)<<8)|channel(196));
+            }
+        }
+    }
+public:
+    ~SnowWindow() { if (window_) DestroyWindow(window_); }
+    void Hide() {
+        if (window_ && last_>=0) ShowWindow(window_,SW_HIDE);
+        last_ = -1;
+    }
+    void Draw(const snow::Weather& weather,const Placement& p,double now,bool raise) {
+        if (weather.air.empty() && weather.grains.empty()) return Hide();
+        if (!raise && weather.grains.empty() && last_>=0 && now-last_<.029) return;
+        if (!window_) window_=CreateOverlay(L"MeltyCat snow");
+        if (!window_) return;
+        if (p.scale!=scale_) Prepare(p.scale);
+        const int w=int(ceil(450*scale_)), h=int(ceil(226*scale_));
+        if (!surface_.Resize(w,h)) return;
+        auto pixels=reinterpret_cast<UINT*>(surface_.Pixels());
+        std::fill_n(pixels,w*h,0u);
+        for (const auto& f : weather.air) {
+            double age=now-f.born;
+            int cx=int(lround((240+f.X(age))*scale_)), cy=int(lround((102+f.Y(age))*scale_));
+            double radius=f.vx!=0 ? f.radius*std::min(1.,(f.life-age)/.18) : f.radius;
+            if (radius<.45) continue;
+            const auto& dot=dots_[size_t(std::clamp(lround((radius-.9)*7/1.5),0L,7L))];
+            int r=dot.radius;
+            for (int y=std::max(-r,-cy);y<=std::min(r,h-1-cy);++y)
+                for (int x=std::max(-r,-cx);x<=std::min(r,w-1-cx);++x) {
+                    auto& dst=pixels[(cy+y)*w+cx+x];
+                    dst=std::max(dst,dot.pixels[(y+r)*(2*r+1)+x+r]);
+                }
+        }
+        if (!weather.grains.empty()) {
+            Gdiplus::Bitmap bitmap(w,h,w*4,PixelFormat32bppPARGB,surface_.Pixels());
+            Gdiplus::Graphics g(&bitmap);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.ScaleTransform(scale_,scale_);
+            g.TranslateTransform(240,102);
+            for (const auto& grain : weather.grains) {
+                double t=now-grain.born;
+                snow::DrawGrain(g,grain.X(t),grain.Y(t),grain.r);
+            }
+        }
+        POINT pos{p.origin.x-lround(240*scale_),p.origin.y+p.topPadding-lround(102*scale_)};
+        if (Present(window_,surface_,pos,255,raise || last_<0)) last_=now;
+    }
+};
+
 struct DisplayedFrame {
     Placement placement;
     cat::Pose pose;
@@ -316,9 +387,10 @@ struct DisplayedFrame {
     std::optional<encounters::AssetPosition> asset;
 
     std::optional<cardboard::Scene> box = std::nullopt;
+    snow::Snapshot snowScene{};
 
     bool SameDrawing(const DisplayedFrame& other) const {
-        if (box || other.box) return false;
+        if (box || other.box || snowScene != other.snowScene || TopOutset()!=other.TopOutset()) return false;
         if (placement.scale != other.placement.scale || placement.topPadding != other.placement.topPadding ||
             skin != other.skin || !pose.SameDrawing(other.pose) || !guest.SameDrawing(other.guest) ||
             scripted != other.scripted || !(asset == other.asset) || LeftOutset() != other.LeftOutset()) return false;
@@ -339,12 +411,14 @@ struct DisplayedFrame {
         const float extent = box ? 300.0f : scripted ? scripted->scripted->left : guest.visible ? guest.leftExtent : 0;
         // A scripted path needs room for its keys even when the foreground window is narrow.
         const LONG edge = scripted ? placement.work.left : placement.leftEdge;
-        return std::clamp(Pixels(extent), 0L, std::max(0L, placement.origin.x - edge));
+        const LONG extra = snowScene && !snowScene->ledge.empty ?
+            std::clamp(Pixels(230), 0L, std::max(0L, placement.origin.x - placement.leftEdge)) : 0;
+        return std::max(extra, std::clamp(Pixels(extent), 0L, std::max(0L, placement.origin.x - edge)));
     }
 
     LONG TopOutset() const {
-        if (!scripted) return 0;
-        const LONG rise = Pixels(scripted->scripted->top) - placement.topPadding;
+        LONG rise = scripted ? Pixels(scripted->scripted->top) - placement.topPadding : 0;
+        if (snowScene && snowScene->shed) rise = std::max(rise, Pixels(46));
         return std::clamp(rise, 0L, std::max(0L, placement.origin.y - placement.work.top));
     }
 
@@ -369,7 +443,7 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* 
     const LONG width = catWidth + left + frame.RightOutset(catWidth);
     const LONG height = catHeight + top + frame.BottomOutset(catHeight);
     if (!surface.Resize(width, height)) return false;
-    if (cache && !frame.box && !frame.guest.visible && !frame.scripted) {
+    if (cache && !frame.snowScene && !frame.box && !frame.guest.visible && !frame.scripted) {
         cache->Render(surface.Pixels(), frame.pose, frame.skin, width, height, placement.topPadding, placement.scale);
         return true;
     }
@@ -378,9 +452,10 @@ bool RenderCat(Surface& surface, const DisplayedFrame& frame, cat::RasterCache* 
     g.Clear(Gdiplus::Color(0, 0, 0, 0));
     g.TranslateTransform(static_cast<float>(left), static_cast<float>(placement.topPadding + top));
     g.ScaleTransform(placement.scale, placement.scale);
+    if (frame.snowScene) snow::DrawLedge(g, *frame.snowScene, placement.BoxRoom());
     encounters::DrawCrab(g, frame.guest);
     if (frame.box) cardboard::DrawBack(g, *frame.box);
-    cat::Draw(g, frame.pose, *frame.skin, placement.topPadding / placement.scale);
+    snow::DrawCat(g, frame.pose, *frame.skin, placement.topPadding / placement.scale, frame.snowScene);
     if (frame.box) cardboard::DrawFront(g, *frame.box);
     if (frame.asset && frame.scripted && frame.scripted->scripted->asset) {
         encounters::DrawVectorAsset(g, *frame.scripted->scripted->asset, *frame.asset);
@@ -408,7 +483,7 @@ public:
         std::memcpy(surface.Pixels(), base_.Pixels(), static_cast<std::size_t>(size.cx) * size.cy * 4);
         Gdiplus::Bitmap bitmap(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB, surface.Pixels());
         Gdiplus::Graphics graphics(&bitmap);
-        graphics.TranslateTransform(0.0f, static_cast<float>(frame.placement.topPadding));
+        graphics.TranslateTransform(float(frame.LeftOutset()), float(frame.placement.topPadding + frame.TopOutset()));
         graphics.ScaleTransform(frame.placement.scale, frame.placement.scale);
         cat::DrawDreamOverlay(graphics, frame.pose);
         return true;
@@ -452,6 +527,12 @@ public:
             catOnly.guest = {};
             catOnly.scripted.reset();
             catOnly.asset.reset();
+            if (catOnly.snowScene) {
+                auto snow = std::make_shared<snow::Scene>(*catOnly.snowScene);
+                snow->ledge = {};
+                catOnly.snowScene = snow;
+                snapshotTop_ = catOnly.TopOutset();
+            }
             RenderCat(snapshot_, catOnly);
         }
     }
@@ -474,7 +555,7 @@ public:
                 const auto size = snapshot_.Size();
                 Gdiplus::Bitmap cat(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB, snapshot_.Pixels());
                 const auto offset = static_cast<float>(margin);
-                DrawWithOpacity(g, cat, {offset, offset, static_cast<float>(size.cx), static_cast<float>(size.cy)},
+                DrawWithOpacity(g, cat, {offset, offset - snapshotTop_, static_cast<float>(size.cx), static_cast<float>(size.cy)},
                                 PoofCatOpacity(false, reduceMotion_, progress) * (opacity_ / 255.0f));
             }
             if (!reduceMotion_) {
@@ -497,6 +578,7 @@ private:
     HWND window_;
     bool visible_ = false;
     Surface surface_;
+    LONG snapshotTop_ = 0;
     Surface snapshot_;
 };
 
@@ -516,6 +598,10 @@ struct App {
     POINT cursor{};
     Surface surface;
     DreamRaster dreams;
+    snow::Weather weather;
+    snow::Opening opening;
+    SnowWindow sky;
+    std::optional<snow::Stroke::Position> brushCursor;
     cat::Animation animation;
     music::Capture musicCapture;
     music::MusicMood musicMood;
@@ -669,27 +755,40 @@ struct App {
         const bool switchedWindow = observed && displayed && displayed->placement.target != placement.target;
         if (switchedWindow && box.Held()) box.CancelDrag();
         box.CheckButton();
+        auto occupied = [&] { return scriptedStage.Active() || box.Active() || encounters.HoldsStage(); };
+        const bool waiting = !weather.Ready() && (opening.holding || (!opening.taken && occupied()));
         animation.Observe(now, cursor, inputTick, placement.scale, overCat, switchedWindow,
-                          encounters.SleepGameActive() || box.Sleeping(), musicPresent, box.Held());
+                          !waiting && (encounters.SleepGameActive() || box.Sleeping()), musicPresent, box.Held());
 
         const bool crabEnabled = trayMenu.EncountersEnabled();
         const bool boxEnabled = encounterLibrary.Enabled(L"cardboard");
         encounters.SetEnabled(crabEnabled);
         encounters.SetBoxEnabled(boxEnabled);
-        encounters.SetPaused(paused);
+        const bool previouslyHeld = opening.holding;
         const auto listener = encounterLibrary.FirstTrashListener();
         const bool scriptedWasActive = static_cast<bool>(scriptedStage.Active());
         const bool crabWasActive = encounters.HoldsStage();
         const bool reduceMotion = (boxEnabled || box.Active() || crabEnabled || listener || scriptedWasActive ||
-                                   encountersFocused || musicPresent) && ReduceMotion();
+                                   encountersFocused || musicPresent || trayMenu.SnowEnabled()) && ReduceMotion();
+        const bool snowOn = trayMenu.SnowEnabled() && !reduceMotion && !paused;
+        if (!snowOn) weather.Stop();
+        auto openStage = [&] {
+            opening.Update(occupied(), weather.Ready());
+            encounters.SetPaused(paused || opening.holding);
+            if (opening.holding || previouslyHeld) {
+                if (box.Active()) box.HoldStart(now);
+                if (scriptedStage.Active()) scriptedStage.HoldStart(now);
+            }
+        };
+        openStage();
         const bool canDraw = observed && hasPerch && !paused;
         const bool available = canDraw && !reduceMotion;
         auto scripted = scriptedStage.Frame(now, available, encounterLibrary);
         const auto room = hasPerch ? std::optional<float>(placement.GuestRoom()) : std::nullopt;
         const int cells = available ? cardboard::Cells(placement.BoxRoom()) : 0;
         const bool boxWasActive = box.Active();
-        if (box.Advance(now, cells, canDraw, animation.SleepInterrupted() || !boxEnabled)) encounters.OtherLeft();
-        const auto guest = boxWasActive ? encounters::GuestFrame{} : encounters.Frame(now, room, reduceMotion,
+        if (!opening.holding && box.Advance(now, cells, canDraw, animation.SleepInterrupted() || !boxEnabled)) encounters.OtherLeft();
+        auto guest = boxWasActive ? encounters::GuestFrame{} : encounters.Frame(now, room, reduceMotion,
                                             {animation.CatLooking(), animation.AttentionOnGuest(), animation.BracedAtGuest(),
                                              animation.AsleepFromInput(), animation.DeepAsleep(), animation.SleepInterrupted(),
                                              animation.SleepInterruption() == cat::Animation::Interruption::Music},
@@ -701,7 +800,12 @@ struct App {
             scriptedStage.Start(listener, false, now);
             scripted = scriptedStage.Frame(now, available, encounterLibrary);
         }
-        if (scriptedStage.Active()) scripted.ApplyRequest(animation);
+        openStage();
+        if (opening.holding) {
+            guest = {};
+            scripted = {};
+            animation.ReleaseGuest();
+        } else if (scriptedStage.Active()) scripted.ApplyRequest(animation);
         else guest.ApplyRequest(animation);
         encountersWindow.SetTryAvailable(encountersFocused && free && !scriptedStage.Active(), cells != 0);
 
@@ -710,6 +814,10 @@ struct App {
             grooveAt = now;
         }
         if (!hasPerch) {
+            brushCursor.reset();
+            sky.Hide();
+            weather.Leave();
+            if (opening.holding) weather.Stop();
             if (displayed) ShowWindow(overlay, SW_HIDE);
             displayed.reset();
             arrival.reset();
@@ -718,7 +826,27 @@ struct App {
 
         const auto& skin = trayMenu.ActiveSkin();
         auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
-        auto scene = box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);
+        const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
+        if (newPerch) weather.Leave();
+        if (!snowOn || !hasCursor || opening.taken || newPerch)
+            brushCursor.reset();
+        if (snowOn) {
+            // Observe existing cursor samples only after the cat and guests have handled input.
+            std::optional<snow::Stroke> stroke;
+            if (hasCursor && !opening.taken) {
+                const snow::Stroke::Position point{
+                    (cursor.x-placement.origin.x)/double(placement.scale),
+                    (cursor.y-placement.origin.y-placement.topPadding)/double(placement.scale)};
+                if (brushCursor && samePlacement && weather.shown)
+                    stroke.emplace(*brushCursor,point);
+                brushCursor=point;
+            }
+            const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
+            weather.Advance(seconds, animation.AsleepFromInput(), pose, opening, skin, placement.BoxRoom(),
+                            std::max(-98.f, top), stroke);
+        }
+        auto scene = opening.holding ? std::nullopt :
+            box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);
         const bool arriving = arrival.has_value();
         BYTE opacity = 255;
         if (arrival) {
@@ -734,17 +862,22 @@ struct App {
             : PerchFrameInterval(pose, inputTick && GetTickCount() - *inputTick < 800);
         if ((musicPresent && !reduceMotion) || groove.Amount() > 0)
             nextFrame = std::min(nextFrame, frameInterval * 2);
+        if (weather.falling || !weather.air.empty()) nextFrame = std::min(nextFrame, frameInterval * 2);
+        if (weather.shed || !weather.grains.empty()) nextFrame = frameInterval;
+        if (!newPerch) sky.Draw(weather, placement, seconds, false);
         const bool resting = pose.alert == 0 && pose.eyeOpen == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 &&
                              pose.earTwitch == 0 && pose.squint == 0 && pose.petSymbolCount == 0 &&
                              pose.grooveNod == 0 && pose.grooveTilt == 0;
         if (!arriving && resting && samePlacement && displayed->resting && displayed->skin == skin &&
-            !guestChanged &&
+            !guestChanged && weather.shown == displayed->snowScene &&
             pose.pawTuckLeft == displayed->pose.pawTuckLeft && pose.pawTuckRight == displayed->pose.pawTuckRight) {
             return nextFrame;
         }
 
-        const DisplayedFrame frame{placement, pose, skin, resting, opacity, guest, scriptedStage.Active(), scripted.asset, std::move(scene)};
+        const DisplayedFrame frame{placement, pose, skin, resting, opacity, guest,
+            opening.holding ? nullptr : scriptedStage.Active(), scripted.asset, std::move(scene), weather.shown};
         if (!PresentCat(overlay, surface, dreams, frame, displayed, newPerch)) return nextFrame;
+        if (newPerch) sky.Draw(weather, placement, seconds, true);
         if (event == PerchEvent::Appear && style == PoofStyle::Cloud) {
             // The arrival cloud is above the main overlay.
             poofs.emplace_back(placement, now, false);
@@ -1025,11 +1158,14 @@ int Run(HINSTANCE instance, const std::filesystem::path& file) {
     }
 
     app.RegisterTrayIcon();
-    SetTimer(app.overlay, updateTimer, updateIntervalMs, nullptr);
-    app.StartUpdateCheck(false);
-    app.trayMenu.RefreshStartupRegistration();
-    RegisterSkinAssociation();
-    RegisterDocumentAssociation(encounters::encounterExtension, L"meltycat.encounter", L"meltycat encounter");
+    // Keep the installed app's startup path and file associations during the preview.
+    if (ExecutablePath().filename() != L"meltycat-snow.exe") {
+        SetTimer(app.overlay, updateTimer, updateIntervalMs, nullptr);
+        app.StartUpdateCheck(false);
+        app.trayMenu.RefreshStartupRegistration();
+        RegisterSkinAssociation();
+        RegisterDocumentAssociation(encounters::encounterExtension, L"meltycat.encounter", L"meltycat encounter");
+    }
     if (encounters::IsEncounterFile(file)) app.encountersWindow.Show(file);
     else if (!file.empty()) app.skinWindow.Show(file);
     FrameTimer timer;
