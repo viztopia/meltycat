@@ -413,6 +413,34 @@ extension Language {
     ]
 }
 
+// What is in the air around the cat: a menu of its own.
+struct AmbienceText {
+    var title: String
+    var snow: String
+}
+
+extension Language {
+    var ambienceText: AmbienceText { Self.ambienceTexts[setting] ?? Self.ambienceTexts["en"]! }
+
+    private static let ambienceTexts: [String: AmbienceText] = [
+        "zh-CN": AmbienceText(title: "氛围", snow: "下雪"),
+        "zh-TW": AmbienceText(title: "氛圍", snow: "下雪"),
+        "en": AmbienceText(title: "Ambience", snow: "Snow"),
+        "ja": AmbienceText(title: "雰囲気", snow: "雪"),
+        "ko": AmbienceText(title: "분위기", snow: "눈"),
+        "es": AmbienceText(title: "Ambiente", snow: "Nieve"),
+        "fr": AmbienceText(title: "Ambiance", snow: "Neige"),
+        "ru": AmbienceText(title: "Атмосфера", snow: "Снег"),
+        "th": AmbienceText(title: "บรรยากาศ", snow: "หิมะ"),
+        "vi": AmbienceText(title: "Bầu không khí", snow: "Tuyết"),
+        "de": AmbienceText(title: "Atmosphäre", snow: "Schnee"),
+        "id": AmbienceText(title: "Suasana", snow: "Salju"),
+        "pt": AmbienceText(title: "Ambiente", snow: "Neve"),
+        "tr": AmbienceText(title: "Atmosfer", snow: "Kar"),
+        "it": AmbienceText(title: "Atmosfera", snow: "Neve"),
+    ]
+}
+
 // Opening at login: the menu item, and what to do when macOS runs the app from a temporary copy.
 struct LoginText {
     var openAtLogin: String

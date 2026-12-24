@@ -74,6 +74,10 @@ jobs:
             echo "No Swift sources in macos/Sources yet; skipping macOS build."
           fi
 
+      - name: Test the macOS build
+        if: steps.probe.outputs.present == 'true'
+        run: bash macos/test.sh
+
       # The MeltyCat certificate keeps the app's identity across versions, so a permission granted once (system audio
       # for music) survives updates. Secrets never reach builds of pull requests from forks; those sign ad hoc.
       - name: Import the signing certificate

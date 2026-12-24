@@ -918,6 +918,15 @@ do {
               "\(language.setting) has its own music strings")
         check(!text.nodAlong.contains("(") && !text.nodAlong.contains("（"), "\(language.setting) music item is no longer a test")
     }
+    check(Ambience(rawValue: "none") == Ambience.none && Ambience(rawValue: "snow") == .snow, "ambience: the names the settings keep")
+    check(Language(setting: "zh-CN")!.ambienceText.title == "氛围" && Language(setting: "en")!.ambienceText.title == "Ambience",
+          "ambience: called what it is called")
+    for language in Language.all {
+        let text = language.ambienceText
+        check(!text.title.isEmpty && !text.snow.isEmpty, "\(language.setting) has every ambience string")
+        check(language.setting == "en" || text.snow != Language(setting: "en")!.ambienceText.snow,
+              "\(language.setting) has its own ambience strings")
+    }
     for language in Language.all {
         let text = language.skinText, en = Language(setting: "en")!.skinText
         check(!text.skinsPage.isEmpty && text.accessoryFile.contains("meltycat.app"),
@@ -1030,6 +1039,20 @@ musicPlayersTests()
 catSizeTests()
 skinPopupTests()
 cardboardTests(URL(fileURLWithPath: CommandLine.arguments[3]))
+stageOpeningTests()
+snowTests()
+heldGuestTests(URL(fileURLWithPath: CommandLine.arguments[3]))
+shakeOffTests()
+snowPileTests()
+snowContactTests()
+earSnowTests()
+ledgeTests()
+shownSnowTests()
+coatPictureTests()
+coverHookTests()
+flakeTests()
+brushTests()
+brushReplayTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("ambience"))
 
 print(failures == 0 ? "OK" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

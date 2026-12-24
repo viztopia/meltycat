@@ -258,7 +258,10 @@ enum CatRenderer {
     }
 
     // With `layers`, the body and head come from images it keeps; one Layers serves one skin.
-    static func draw(in g: CGContext, pose: Pose, spec: SkinSpec, headroom: CGFloat, layers: Layers? = nil) {
+    // `overBody` and `overHead` draw what lies on the cat: right after the body, before the head covers it, and right
+    // after the head.
+    static func draw(in g: CGContext, pose: Pose, spec: SkinSpec, headroom: CGFloat, layers: Layers? = nil,
+                     overBody: ((CGContext) -> Void)? = nil, overHead: ((CGContext) -> Void)? = nil) {
         g.setShouldAntialias(true)
         let tucks = pawTucks(pose, spec)
         let brace = upperBodyBrace(pose, headroom)
@@ -281,6 +284,7 @@ enum CatRenderer {
         if let layers {
             layers.draw(.body, in: g, key: Layers.Key(pose: nil, values: [brace, pose.brace, tucks.far, tucks.near]),
                         headroom: headroom, paintBody)
+            overBody?(g)
             // Music and a guest's nudge only move and turn the head as a whole: keep one image of it and move that.
             var still = pose
             still.grooveNod = 0
@@ -290,8 +294,10 @@ enum CatRenderer {
                         moved: grooveMove(pose, still: still, spec: spec, lift: lift)) { drawHead($0, still, spec, lift: lift) }
         } else {
             paintBody(g)
+            overBody?(g)
             drawHead(g, pose, spec, lift: lift)
         }
+        overHead?(g)
         drawDreams(g, pose)
         drawPetSymbols(g, pose)
     }
