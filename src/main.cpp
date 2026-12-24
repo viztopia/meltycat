@@ -769,8 +769,8 @@ struct App {
         const bool scriptedWasActive = static_cast<bool>(scriptedStage.Active());
         const bool crabWasActive = encounters.HoldsStage();
         const bool reduceMotion = (boxEnabled || box.Active() || crabEnabled || listener || scriptedWasActive ||
-                                   encountersFocused || musicPresent || trayMenu.snowEnabled) && ReduceMotion();
-        const bool snowOn = trayMenu.snowEnabled && !reduceMotion && !paused;
+                                   encountersFocused || musicPresent || trayMenu.SnowEnabled()) && ReduceMotion();
+        const bool snowOn = trayMenu.SnowEnabled() && !reduceMotion && !paused;
         if (!snowOn) weather.Stop();
         auto openStage = [&] {
             opening.Update(occupied(), weather.Ready());

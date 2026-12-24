@@ -81,6 +81,28 @@ constexpr LanguageChoice languageChoices[]{
 };
 
 constexpr struct {
+    const wchar_t* title;
+    const wchar_t* snow;
+} ambienceTexts[]{
+    {L"氛围", L"下雪"},
+    {L"氛圍", L"下雪"},
+    {L"Ambience", L"Snow"},
+    {L"雰囲気", L"雪"},
+    {L"분위기", L"눈"},
+    {L"Ambiente", L"Nieve"},
+    {L"Ambiance", L"Neige"},
+    {L"Атмосфера", L"Снег"},
+    {L"บรรยากาศ", L"หิมะ"},
+    {L"Bầu không khí", L"Tuyết"},
+    {L"Atmosphäre", L"Schnee"},
+    {L"Suasana", L"Salju"},
+    {L"Ambiente", L"Neve"},
+    {L"Atmosfer", L"Kar"},
+    {L"Atmosfera", L"Neve"},
+};
+static_assert(std::size(ambienceTexts) == std::size(languageChoices));
+
+constexpr struct {
     const wchar_t* toggle;
     const wchar_t* supportedPlayers;
     const wchar_t* playerInaudible;
@@ -463,6 +485,7 @@ TrayMenu::TrayMenu(const SkinLibrary& library, Preferences& settings)
         }
     }
     encountersEnabled_ = settings_.Read("encounters") == "on";
+    snowEnabled_ = settings_.Read("atmosphere") == "snow";
     musicEnabled_ = music::Supported() && settings_.Read("music") == "on";
     autoCheckUpdates_ = settings_.Read("update-check") != "off";
     const auto lastCheck = settings_.Read("last-update-check");
@@ -597,13 +620,6 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     const std::wstring encountersTitle = std::wstring(EncountersLabels().title) + L"…";
     AppendMenuW(menu, MF_STRING, encountersCommand, encountersTitle.c_str());
-    if (auto ambience = CreatePopupMenu()) {
-        const bool tw = languageIndex_ == traditionalChinese;
-        const bool zh = tw || languageIndex_ == simplifiedChinese;
-        AppendMenuW(ambience, snowEnabled ? MF_CHECKED : MF_STRING, snowCommand, zh ? L"下雪" : L"Snow");
-        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience),
-                    tw ? L"氛圍" : zh ? L"氛围" : L"Ambience");
-    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     const auto& text = musicTexts[languageIndex_];
     if (music::Supported()) {
@@ -621,6 +637,12 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, text.unavailable);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    if (auto ambience = CreatePopupMenu()) {
+        const auto& labels = ambienceTexts[languageIndex_];
+        AppendMenuW(ambience, snowEnabled_ ? MF_CHECKED : MF_STRING, snowCommand, labels.snow);
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience), labels.title);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
     AppendMenuW(menu, MF_STRING, settingsCommand, settingsTexts[languageIndex_].menuTitle);
     const auto& update = UpdateLabels();
     const std::wstring updateTitle = availableUpdate.empty() ? update.checkNow : update.Available(availableUpdate);
@@ -635,7 +657,7 @@ TrayMenu::Action TrayMenu::Select(UINT command) {
     if (command == checkForUpdatesCommand) return Action::CheckForUpdates;
     if (command == encountersCommand) return Action::OpenEncounters;
     if (command == snowCommand) {
-        snowEnabled = !snowEnabled;
+        if (settings_.Save("atmosphere", snowEnabled_ ? "none" : "snow")) snowEnabled_ = !snowEnabled_;
         return Action::None;
     }
     if (command == settingsCommand) return Action::OpenSettings;

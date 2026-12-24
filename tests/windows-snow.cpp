@@ -1,10 +1,55 @@
 #include "../src/main.cpp"
 #include <cassert>
 #include <cstdio>
+#include <fstream>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Data.Json.h>
 
 namespace {
+void CheckSharedSweep(const std::filesystem::path& file) {
+    std::ifstream input(file,std::ios::binary);
+    assert(input);
+    std::string bytes(std::istreambuf_iterator<char>(input),{});
+    auto replay=winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(bytes));
+    auto strokes=replay.GetNamedArray(L"strokes");
+    assert(strokes.Size()==4);
+    for (const auto& entry : strokes) {
+        auto stroke=entry.GetObject();
+        auto from=stroke.GetNamedArray(L"from"), to=stroke.GetNamedArray(L"to");
+        const double seconds=stroke.GetNamedNumber(L"seconds");
+        const int frames=int(std::lround(seconds*replay.GetNamedNumber(L"stepsPerSecond")));
+        assert(frames>0);
+        auto point=[&](int i) {
+            auto axis=[&](unsigned j) {
+                double a=from.GetNumberAt(j);
+                return a+(to.GetNumberAt(j)-a)*(double(i)/frames);
+            };
+            return snow::Stroke::Position{axis(0),axis(1)};
+        };
+        snow::Weather trial;
+        trial.ledge.h.fill(replay.GetNamedNumber(L"depth"));
+        trial.ledge.empty=false;
+        const double dt=seconds/frames;
+        for (int i=0;i<frames;++i)
+            trial.Sweep(trial.ledge,{point(i),point(i+1)},i*dt,230,dt);
+        auto heights=stroke.GetNamedArray(L"heights");
+        assert(heights.Size()>0);
+        double error=0;
+        for (const auto& value : heights) {
+            auto pair=value.GetArray();
+            error=std::max(error,std::abs(trial.ledge.Height(pair.GetNumberAt(0))-pair.GetNumberAt(1)));
+        }
+        printf("Shared %s: %u points, max error %.5f\n",
+               winrt::to_string(stroke.GetNamedString(L"name")).c_str(),heights.Size(),error);
+        assert(error<=replay.GetNamedNumber(L"tolerance") && trial.grains.size()<=60);
+    }
+}
+
 // Reference columns from the 60 Hz macOS sweep, in cat coordinates.
 void CheckSweep() {
+    // Keep the original cases runnable until the shared replay lands on main.
+    const std::filesystem::path replay="ambience/replays/brush.json";
+    if (std::filesystem::exists(replay)) return CheckSharedSweep(replay);
     constexpr double expected[][5]={
         {-104, 6, 6, 6, 6},
         {-96, 3.29, 5.16, 6, 5.69},
@@ -45,35 +90,50 @@ void CheckSweep() {
 }
 
 void CheckSnowMenu(const SkinLibrary& skins) {
-    Preferences settings({}, {});
+    namespace fs=std::filesystem;
+    const auto root=fs::path("build")/("snow-settings-"+std::to_string(GetCurrentProcessId()));
+    assert(fs::create_directory(root));
+    Preferences settings(root,{});
     TrayMenu tray(skins,settings);
+    assert(!tray.SnowEnabled());
+    assert(settings.Save("atmosphere","unknown"));
+    assert(!TrayMenu(skins,settings).SnowEnabled());
     for (size_t i=0;i<TrayMenu::LanguageCount();++i) {
         tray.SetLanguage(i);
         const bool tw=tray.Language()==L"zh-TW";
         const bool zh=tw || tray.Language()==L"zh-CN";
-        const std::wstring title=tw ? L"氛圍" : zh ? L"氛围" : L"Ambience";
-        for (bool enabled : {true,false}) {
+        const bool en=tray.Language()==L"en";
+        for (bool enabled : {false,true}) {
             HMENU menu=tray.Create();
             assert(menu);
             int matches=0;
             for (int j=0;j<GetMenuItemCount(menu);++j) {
                 wchar_t text[64]{};
                 GetMenuStringW(menu,j,text,64,MF_BYPOSITION);
-                if (title!=text) continue;
+                if (!GetSubMenu(menu,j)) continue;
+                assert(*text);
+                if (zh || en) assert(std::wstring_view(text)==(tw ? L"氛圍" : zh ? L"氛围" : L"Ambience"));
                 ++matches;
                 HMENU sub=GetSubMenu(menu,j);
                 assert(sub && GetMenuItemCount(sub)==1);
                 GetMenuStringW(sub,0,text,64,MF_BYPOSITION);
-                assert(std::wstring_view(text)==(zh ? L"下雪" : L"Snow"));
+                assert(*text);
+                if (zh || en) assert(std::wstring_view(text)==(zh ? L"下雪" : L"Snow"));
                 assert(((GetMenuState(sub,0,MF_BYPOSITION)&MF_CHECKED)!=0)==enabled);
                 tray.Select(GetMenuItemID(sub,0));
-                assert(tray.snowEnabled!=enabled);
+                assert(tray.SnowEnabled()!=enabled);
+                Preferences reopened(root,{});
+                assert(reopened.Read("atmosphere")== (enabled ? "none" : "snow"));
+                assert(TrayMenu(skins,reopened).SnowEnabled()!=enabled);
             }
             DestroyMenu(menu);
             assert(matches==1);
         }
     }
-    puts("PASS single snow toggle in every tray language");
+    fs::remove(root/"meltycat"/"settings.txt");
+    fs::remove(root/"meltycat");
+    fs::remove(root);
+    puts("PASS default off, unknown value, persistent single snow toggle in every tray language");
 }
 
 void CheckSnow() {
