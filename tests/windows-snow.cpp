@@ -3,7 +3,49 @@
 #include <cstdio>
 
 namespace {
+// Reference columns from the 60 Hz macOS sweep, in cat coordinates.
+void CheckSweep() {
+    constexpr double expected[][5]={
+        {-104, 6, 6, 6, 6},
+        {-96, 3.29, 5.16, 6, 5.69},
+        {-92, 0.79, 3.85, 6, 5.04},
+        {-88, 0.06, 2.82, 6, 4.55},
+        {-80, 0, 1.95, 6, 4.26},
+        {-70, 0, 1.92, 5.94, 4.23},
+        {-66, 0, 1.86, 5.01, 4.23},
+        {-60, 0, 1.92, 4.5, 4.23},
+        {-54, 0, 1.85, 5.32, 4.23},
+        {-50, 0, 1.92, 6, 4.23},
+        {-40, 0, 1.92, 6, 4.23},
+        {-30, 0.3, 3.54, 6, 4.52},
+        {-26, 2.04, 4.81, 6, 5.64},
+        {-22, 5.54, 5.9, 6, 6},
+        {-18, 6, 6, 6, 6},
+    };
+    const int frames[]={36,6,7,36};
+    const double duration[]={.6,.1,.12,.6};
+    for (int k=0;k<4;++k) {
+        snow::Weather trial;
+        trial.ledge.h.fill(6);
+        trial.ledge.empty=false;
+        const double dt=duration[k]/frames[k];
+        auto point=[&](int i) {
+            double t=double(i)/frames[k];
+            return k==2 ? snow::Stroke::Position{-60,-140+400*t} :
+                          snow::Stroke::Position{-90+60*t,k==3 ? 61. : 70.};
+        };
+        for (int i=0;i<frames[k];++i)
+            trial.Sweep(trial.ledge,{point(i),point(i+1)},i*dt,230,dt);
+        double error=0;
+        for (auto& row : expected)
+            error=std::max(error,std::abs(trial.ledge.Height(row[0])-row[k+1]));
+        printf("Sweep %d: 15 points, max error %.5f, x=-60 %.3f\n",k,error,trial.ledge.Height(-60));
+        assert(error<=.1 && trial.grains.size()<=60);
+    }
+}
+
 void CheckSnow() {
+    CheckSweep();
     SkinLibrary skins(std::filesystem::path{});
     auto black = skins.Find("black");
     snow::Weather w;
@@ -46,27 +88,38 @@ void CheckSnow() {
         auto trial=w;
         trial.air.clear();
         trial.due=0;
-        const snow::Stroke back({96,40},{138,40}), ledge({-80,69},{-35,69});
         const auto original=trial.coat.h;
         assert(!trial.Brush({{105,40},{105,40}},now,230,.03));
-        assert(!trial.Brush(back,now,230,.5));
-        assert(trial.coat.h==original);
-        trial.Advance(now,true,pose,opening,black,230,-98,back);
-        assert(trial.coat.Height(119)<1 && trial.shown->heights[238]<1);
-        assert(trial.random==w.random);
-        for (const auto& f : trial.air) {
-            assert(f.ground==snow::Ground::Air && f.vx>0 && f.Y(.05)>f.top && f.life<.27);
-        }
-        assert(trial.coat.Height(50)==w.coat.Height(50) && !trial.air.empty());
-        assert(trial.ledge.h==w.ledge.h && !trial.shed);
+        assert(!trial.Brush({{-70,69},{-69.9f,69}},now,230,.03));
+        assert(!trial.Brush({{-90,45},{-30,45}},now,230,.03));
+        assert(!trial.Brush({{-90,89},{-30,89}},now,230,.03));
+        assert(trial.coat.h==original && trial.ledge.h==w.ledge.h);
         auto reverse=trial;
-        reverse.air.clear();
-        assert(reverse.Brush({{-35,69},{-80,69}},now,230,.03));
-        assert(!reverse.air.empty());
-        for (const auto& f : reverse.air) assert(f.vx<0);
-        assert(trial.Brush(ledge,now,230,.03));
-        assert(trial.ledge.Height(-55)<1 && trial.ledge.h==reverse.ledge.h);
-        assert(trial.ledge.Height(-110)==w.ledge.Height(-110));
+        assert(reverse.Brush({{-35,69},{-80,69}},now,230,.08));
+        assert(!reverse.grains.empty());
+        for (const auto& f : reverse.grains) assert(f.vx<0 && f.vy<0);
+        for (int i=0;i<20;++i) {
+            float x=99.f+i*1.5f;
+            trial.Advance(now+i/60.,true,pose,opening,black,230,-98,snow::Stroke({x,41},{x+1.5f,41}));
+            if (i==0) assert(trial.shown->heights[200]<w.shown->heights[200]);
+        }
+        assert(trial.coat.Height(119)<1 && trial.shown->heights[238]<1);
+        assert(!trial.grains.empty() && trial.grains.size()<=60);
+        for (const auto& f : trial.grains) assert(f.Y(.05)<f.y);
+        assert(trial.coat.Height(50)==w.coat.Height(50));
+        assert(trial.ledge.h==w.ledge.h && !trial.shed);
+        auto waking=trial;
+        const auto remaining=trial.coat.h;
+        auto awake=pose;
+        awake.alert=1;
+        waking.Advance(now+.35,false,awake,opening,black,230,-98,snow::Stroke({-90,69},{-80,69}));
+        assert(waking.shed && waking.departing.h==remaining && waking.ledge.Height(-85)<4);
+        waking.Advance(now+3,false,awake,opening,black,230,-98);
+        assert(waking.grains.empty());
+        for (int i=20;i<5420;++i) trial.Advance(now+i/60.,true,pose,opening,black,230,-98);
+        assert(trial.coat.Height(119)>8 && trial.grains.empty());
+        trial=w;
+        trial.due=0;
         trial.air={{-60,-50,20,1.2,1.4,5,6,now,snow::Ground::Edge}};
         auto control=trial;
         for (int i=1;i<=30;++i) {
@@ -85,7 +138,7 @@ void CheckSnow() {
         assert(trial.coat.h==control.coat.h && trial.ledge.h==control.ledge.h);
         trial.Leave();
         assert(trial.air.empty() && trial.ledge.empty);
-        printf("PASS single-pass sweep and unchanged airborne trajectories\n");
+        printf("PASS timed sweep, refill, wake and unchanged airborne trajectories\n");
     }
     // With no new landings the surface stays fixed. A flick only disturbs its own ear.
     for (int side : {-1,1}) {

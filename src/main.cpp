@@ -338,8 +338,8 @@ public:
         last_ = -1;
     }
     void Draw(const snow::Weather& weather,const Placement& p,double now,bool raise) {
-        if (weather.air.empty()) return Hide();
-        if (!raise && last_>=0 && now-last_<.029) return;
+        if (weather.air.empty() && weather.grains.empty()) return Hide();
+        if (!raise && weather.grains.empty() && last_>=0 && now-last_<.029) return;
         if (!window_) window_=CreateOverlay(L"MeltyCat snow");
         if (!window_) return;
         if (p.scale!=scale_) Prepare(p.scale);
@@ -359,6 +359,17 @@ public:
                     auto& dst=pixels[(cy+y)*w+cx+x];
                     dst=std::max(dst,dot.pixels[(y+r)*(2*r+1)+x+r]);
                 }
+        }
+        if (!weather.grains.empty()) {
+            Gdiplus::Bitmap bitmap(w,h,w*4,PixelFormat32bppPARGB,surface_.Pixels());
+            Gdiplus::Graphics g(&bitmap);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.ScaleTransform(scale_,scale_);
+            g.TranslateTransform(240,102);
+            for (const auto& grain : weather.grains) {
+                double t=now-grain.born;
+                snow::DrawGrain(g,grain.X(t),grain.Y(t),grain.r);
+            }
         }
         POINT pos{p.origin.x-lround(240*scale_),p.origin.y+p.topPadding-lround(102*scale_)};
         if (Present(window_,surface_,pos,255,raise || last_<0)) last_=now;
@@ -590,6 +601,7 @@ struct App {
     snow::Weather weather;
     snow::Opening opening;
     SnowWindow sky;
+    std::optional<snow::Stroke::Position> brushCursor;
     cat::Animation animation;
     music::Capture musicCapture;
     music::MusicMood musicMood;
@@ -725,7 +737,6 @@ struct App {
         if (hasPerch && !observed) placement = displayed->placement;
         POINT position{};
         const bool hasCursor = GetCursorPos(&position) != FALSE;
-        const auto previousCursor = cursor;
         if (hasCursor) cursor = position;
         const bool newPerch = !displayed || displayed->placement.target != placement.target;
         const bool samePlacement = hasPerch && displayed && displayed->placement == placement;
@@ -803,6 +814,7 @@ struct App {
             grooveAt = now;
         }
         if (!hasPerch) {
+            brushCursor.reset();
             sky.Hide();
             weather.Leave();
             if (opening.holding) weather.Stop();
@@ -816,13 +828,18 @@ struct App {
         auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
         if (newPerch) weather.Leave();
+        if (!snowOn || !hasCursor || !trayMenu.brushSnow || opening.taken || newPerch)
+            brushCursor.reset();
         if (snowOn) {
             // Observe existing cursor samples only after the cat and guests have handled input.
             std::optional<snow::Stroke> stroke;
-            if (trayMenu.brushSnow && samePlacement && hasCursor && !opening.taken &&
-                !weather.shed && weather.shown &&
-                (previousCursor.x!=cursor.x || previousCursor.y!=cursor.y)) {
-                stroke.emplace(placement.LocalCursor(previousCursor), localCursor);
+            if (trayMenu.brushSnow && hasCursor && !opening.taken) {
+                const snow::Stroke::Position point{
+                    (cursor.x-placement.origin.x)/double(placement.scale),
+                    (cursor.y-placement.origin.y-placement.topPadding)/double(placement.scale)};
+                if (brushCursor && samePlacement && weather.shown)
+                    stroke.emplace(*brushCursor,point);
+                brushCursor=point;
             }
             weather.heavy = trayMenu.heavySnow;
             const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
@@ -847,7 +864,7 @@ struct App {
         if ((musicPresent && !reduceMotion) || groove.Amount() > 0)
             nextFrame = std::min(nextFrame, frameInterval * 2);
         if (weather.falling || !weather.air.empty()) nextFrame = std::min(nextFrame, frameInterval * 2);
-        if (weather.shed) nextFrame = frameInterval;
+        if (weather.shed || !weather.grains.empty()) nextFrame = frameInterval;
         if (!newPerch) sky.Draw(weather, placement, seconds, false);
         const bool resting = pose.alert == 0 && pose.eyeOpen == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 &&
                              pose.earTwitch == 0 && pose.squint == 0 && pose.petSymbolCount == 0 &&

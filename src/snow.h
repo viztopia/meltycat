@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <type_traits>
 
 namespace snow {
 inline double Ease(double x) {
@@ -18,6 +19,7 @@ inline double Hash(int n) {
 template<int Left, int Right, int Samples>
 struct Bed {
     static constexpr int count = (Right-Left)*Samples;
+    static constexpr double step = 1. / Samples;
     using Values = std::array<double, count>;
     Values h{};
     bool empty = true;
@@ -38,9 +40,15 @@ struct Bed {
             h[i] += add;
             if (add>0) empty = false;
         }
+        Smooth(m-14*Samples,m+14*Samples);
+    }
+    void Smooth(int first,int last) {
+        first=std::max(1,first);
+        last=std::min(count-2,last);
+        if (first>last) return;
         for (int pass=0; pass<3; ++pass) {
             auto was = h;
-            for (int i=std::max(1,m-14*Samples); i<=std::min(count-2,m+14*Samples); ++i)
+            for (int i=first; i<=last; ++i)
                 h[i] += (was[i-1]+was[i+1]-2*was[i])*.4*std::min(1.,was[i]/2);
         }
     }
@@ -232,24 +240,36 @@ struct Flake {
 
 struct Stroke {
     double x,y,dx,dy,length;
-    Stroke(Gdiplus::PointF from,Gdiplus::PointF to)
-        : x(from.X), y(from.Y), dx(to.X-x), dy(to.Y-y), length(std::hypot(dx,dy)) {}
+    struct Position { double x,y; };
+    Stroke(Position from,Position to)
+        : x(from.x), y(from.y), dx(to.x-x), dy(to.y-y), length(std::hypot(dx,dy)) {}
 
-    // Distance between the cursor stroke and a vertical column of visible snow.
-    double Distance(double px,double top,double bottom) const {
-        auto endpoint=[&](double cx,double cy) {
-            return std::hypot(cx-px,cy-std::clamp(cy,top,bottom));
-        };
-        if (dx!=0) {
-            double t=(px-x)/dx;
-            if (t>=0 && t<=1 && y+t*dy>=top && y+t*dy<=bottom) return 0;
+    static constexpr double reach=7;
+    double Taken(double column,double top,double bottom,double dt) const {
+        if (length<=.2 || bottom<=top) return 0;
+        const int steps=int(std::ceil(length));
+        int touches=0;
+        double lowest=top;
+        for (int i=0;i<=steps;++i) {
+            const double t=double(i)/steps;
+            const double offset=x+dx*t-column;
+            if (std::abs(offset)>=reach) continue;
+            const double half=std::sqrt(reach*reach-offset*offset);
+            const double cy=y+dy*t;
+            if (cy-half<bottom && cy+half>top) {
+                ++touches;
+                lowest=std::max(lowest,std::min(bottom,cy+half));
+            }
         }
-        auto edge=[&](double py) {
-            double t=std::clamp(((px-x)*dx+(py-y)*dy)/(length*length),0.,1.);
-            return std::hypot(px-x-t*dx,py-y-t*dy);
-        };
-        return std::min({endpoint(x,y),endpoint(x+dx,y+dy),edge(top),edge(bottom)});
+        const double contact=dt*touches/(steps+1);
+        return (lowest-top)/(bottom-top)*(1-std::exp(-contact/.02));
     }
+};
+
+struct Grain {
+    double x,y,vx,vy,r,born;
+    double X(double t) const { return x+vx*t*(1-.25*std::min(t,1.)); }
+    double Y(double t) const { return y+vy*t+210*t*t; }
 };
 
 struct Opening {
@@ -268,6 +288,9 @@ struct Weather {
     std::shared_ptr<const Pile> pile;
     Snapshot shown;
     std::vector<Flake> air;
+    std::vector<Grain> grains;
+    std::minstd_rand brushRandom{std::random_device{}()};
+    double sweptArea=0;
     std::mt19937 random{std::random_device{}()};
     double due=0, fallingFor=0, sinceShown=0, last=-1;
     bool falling=false, settles=false, heavy=false, dirty=false;
@@ -281,6 +304,8 @@ struct Weather {
     }
     void Leave() {
         air.clear();
+        grains.clear();
+        sweptArea=0;
         ledge={};
         due=0;
         if (shown && !shown->ledge.empty) {
@@ -338,46 +363,55 @@ struct Weather {
         }
         return true;
     }
-    bool Brush(const Stroke& stroke,double now,double room,double dt) {
-        if (!shown || shown->pile!=pile || stroke.length<.1 || stroke.length>220 || dt<=0 || dt>.1)
-            return false;
-        const double direction=stroke.dx/stroke.length;
-        double removed=0;
-        int crumbs=0;
-        auto sweep=[&](double x,double bottom,double height,double& depth,double step) {
-            if (depth<=0 || height<=.05) return;
-            const double distance=stroke.Distance(x,bottom-height,bottom);
-            if (distance>=7) return;
-            // Clear the centre in one pass. Only the narrow fringe leaves loose grains.
-            const double old=depth;
-            const double edge=Hash(int(x*2)+800);
-            depth*=Ease((distance-1.1-edge*.9) / 5.);
-            // A few small remnants break up the cut, without drifting back into it.
-            if (distance<1 && Hash(int(x)+720)>.88) depth=std::min(old,.3+.55*edge);
+    void Scatter(const Stroke& stroke,double dt,double now,double x,double y,double area) {
+        sweptArea+=area;
+        auto pick=[&]{return std::generate_canonical<double,32>(brushRandom);};
+        while (sweptArea>=5) {
+            sweptArea-=5;
+            if (grains.size()>=60) continue;
+            double vx=std::clamp(stroke.dx*.25/dt,-110.,110.)+50*(pick()-.5);
+            double vy=-30-60*pick()+std::clamp(stroke.dy*.25/dt,-110.,0.);
+            grains.push_back({x,y,vx,vy,.8+1.5*pick()*pick(),now});
+        }
+    }
+
+    template<class Surface>
+    bool Sweep(Surface& bed,const Stroke& stroke,double now,double room,double dt) {
+        if (bed.empty || stroke.length<=.2 || dt<=0) return false;
+        const int first=Surface::Index(std::min(stroke.x,stroke.x+stroke.dx)-Stroke::reach);
+        const int lastColumn=Surface::Index(std::max(stroke.x,stroke.x+stroke.dx)+Stroke::reach);
+        bool changed=false;
+        for (int i=std::max(0,first);i<=std::min(Surface::count-1,lastColumn);++i) {
+            double& depth=bed.h[i];
+            if (depth<=0) continue;
+            const double x=bed.X(i);
+            double bottom=cat::cornerY, height=depth;
+            if constexpr (std::is_same_v<Surface,Coat>) {
+                bottom=pile->base[i];
+                height=shown->heights[i];
+            } else if (x < -room) continue;
+            const double taken=stroke.Taken(x,bottom-height,bottom,dt);
+            if (taken<=0) continue;
+            const double before=depth;
+            depth*=1-taken;
             if (depth<.05) depth=0;
-            removed+=(old-depth)*step;
-            // Short, dry scatter. Keep the random sequence of the snowfall untouched.
-            if (crumbs>=5 || removed<(crumbs+1)*15) return;
-            ++crumbs;
-            double u=Hash(int(x*2)+crumbs), v=Hash(int(x*2)+311);
-            double vx=direction*(50+45*u)+(v-.5)*18;
-            air.push_back({x,bottom-.6*height,8+24*v,.9+.45*u,0,0,.16+.08*u,now,
-                           Ground::Air,vx==0 ? 1 : vx});
-        };
-        if (settles && shown->coated && !shown->shed) {
-            for (int i=0;i<N;++i) sweep(Coat::X(i),pile->base[i],shown->heights[i],coat.h[i],.5);
-            coat.empty=std::none_of(coat.h.begin(),coat.h.end(),[](double v){return v>0;});
+            Scatter(stroke,dt,now,x,bottom-height,(before-depth)*Surface::step);
+            changed=true;
         }
-        if (!ledge.empty) {
-            for (int i=0;i<Ledge::count;++i) {
-                const double x=Ledge::X(i);
-                if (x < -room || shown->ledge.h[i]<=0) continue;
-                if (x>=0 && pile && pile->base[Coat::Index(x)]!=Pile::none) continue;
-                sweep(x,cat::cornerY,shown->ledge.h[i],ledge.h[i],1);
-            }
-            ledge.empty=std::none_of(ledge.h.begin(),ledge.h.end(),[](double v){return v>0;});
-        }
-        return removed>0;
+        if (!changed) return false;
+        // Include the full brush footprint, even for a glancing pass.
+        constexpr int margin=int(5/Surface::step);
+        bed.Smooth(first-margin,lastColumn+margin);
+        bed.empty=std::none_of(bed.h.begin(),bed.h.end(),[](double v){return v>0;});
+        return true;
+    }
+
+    bool Brush(const Stroke& stroke,double now,double room,double dt) {
+        if (!shown || shown->pile!=pile) return false;
+        bool changed=Sweep(ledge,stroke,now,room,dt);
+        if (settles && shown->coated && !shown->shed)
+            changed|=Sweep(coat,stroke,now,room,dt);
+        return changed;
     }
     void Spawn(double now,double room,double top) {
         auto pick=[&]{return std::generate_canonical<double,53>(random);};
@@ -432,11 +466,14 @@ struct Weather {
         if (side && side!=twitchSide && settles && shown && shown->coated && shown->pile==pile)
             refresh|=Flick(side,now);
         twitchSide=side;
-        if (stroke && !opening.taken && !shed) refresh|=Brush(*stroke,now,room,elapsed);
+        grains.erase(std::remove_if(grains.begin(),grains.end(),[now](const Grain& g) {
+            return g.Y(now-g.born)>=118;
+        }),grains.end());
         if (!falling && !ledge.empty) {
             ledge.Melt(dt*6/25);
             dirty=true;
         }
+        if (stroke && !opening.taken) refresh|=Brush(*stroke,now,room,dt);
         sinceShown+=dt;
         if (sinceShown>=.25) {
             sinceShown=0;
@@ -467,6 +504,16 @@ struct Weather {
         if (shed) shed->Apply(pose);
     }
 };
+
+inline void DrawGrain(Gdiplus::Graphics& g,double x,double y,double r) {
+    double fade=std::clamp((118-y)/30,0.,1.);
+    if (!fade) return;
+    for (bool rim : {true,false}) {
+        double radius=r+(rim?.4:0);
+        Gdiplus::SolidBrush brush(Gdiplus::Color((UINT(fade*255*(rim?.35:.96))<<24)|(rim?0x8fa9c4u:0xffffffu)));
+        g.FillEllipse(&brush,float(x-radius),float(y-radius),float(2*radius),float(2*radius));
+    }
+}
 
 struct Point { double x,y,h,over=0; };
 inline void Paint(Gdiplus::Graphics& g,const std::vector<Point>& run,bool coat) {
@@ -554,13 +601,7 @@ inline void DrawCat(Gdiplus::Graphics& g,const cat::Pose& pose,const cat::SkinSp
         double vx=(sin(6.2831853*9.4*at)>0 ? 1 : -1)*(35+120*r(2))*(p.head[i]?1.15:.6);
         double x=Coat::X(i)-(p.head[i]?4:0)+push*vx*t*(1-.25*std::min(t,1.));
         double y=p.base[i]-scene->heights[i]*r(1)-(p.head[i]?5:0)-push*(25+95*r(3))*t+210*t*t;
-        double fade=std::clamp((118-y)/30,0.,1.);
-        if (!fade) continue;
-        for (bool rim : {true,false}) {
-            double radius=.8+2.3*r(4)*r(5)+(rim?.4:0);
-            Gdiplus::SolidBrush brush(Gdiplus::Color((UINT(fade*(rim?89:245))<<24)|(rim?0x8fa9c4u:0xffffffu)));
-            g.FillEllipse(&brush,float(x-radius),float(y-radius),float(2*radius),float(2*radius));
-        }
+        DrawGrain(g,x,y,.8+2.3*r(4)*r(5));
     }
 }
 } // namespace snow
