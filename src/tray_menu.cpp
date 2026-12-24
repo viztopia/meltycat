@@ -16,7 +16,7 @@ constexpr UINT encountersCommand = 31;
 constexpr UINT musicCommand = 32;
 constexpr UINT musicPrivacyCommand = 33;
 constexpr UINT settingsCommand = 34;
-constexpr UINT snowCommand = 80, heavySnowCommand = 81, brushSnowCommand = 82;
+constexpr UINT snowCommand = 80;
 constexpr UINT firstCustomCommand = 1000;
 
 constexpr wchar_t startupKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -601,10 +601,6 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
         const bool tw = languageIndex_ == traditionalChinese;
         const bool zh = tw || languageIndex_ == simplifiedChinese;
         AppendMenuW(ambience, snowEnabled ? MF_CHECKED : MF_STRING, snowCommand, zh ? L"下雪" : L"Snow");
-        AppendMenuW(ambience, (brushSnow ? MF_CHECKED : MF_STRING) | (snowEnabled ? 0 : MF_GRAYED),
-                    brushSnowCommand, tw ? L"滑鼠掃雪" : zh ? L"鼠标扫雪" : L"Sweep snow with cursor");
-        AppendMenuW(ambience, heavySnow ? MF_CHECKED : MF_STRING, heavySnowCommand,
-                    tw ? L"加速積雪（試玩）" : zh ? L"加速积雪（试玩）" : L"Faster buildup (preview)");
         AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience),
                     tw ? L"氛圍" : zh ? L"氛围" : L"Ambience");
     }
@@ -638,9 +634,10 @@ TrayMenu::Action TrayMenu::Select(UINT command) {
     if (command == changeSkinCommand) return Action::ChangeSkin;
     if (command == checkForUpdatesCommand) return Action::CheckForUpdates;
     if (command == encountersCommand) return Action::OpenEncounters;
-    if (command == snowCommand) snowEnabled = !snowEnabled;
-    if (command == heavySnowCommand) heavySnow = !heavySnow;
-    if (command == brushSnowCommand) brushSnow = !brushSnow;
+    if (command == snowCommand) {
+        snowEnabled = !snowEnabled;
+        return Action::None;
+    }
     if (command == settingsCommand) return Action::OpenSettings;
     if (command == musicPrivacyCommand && musicEnabled_ && music::Supported()) return Action::OpenMusicPrivacy;
     if (command == musicCommand && music::Supported()) {

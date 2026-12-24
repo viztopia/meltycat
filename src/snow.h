@@ -293,7 +293,7 @@ struct Weather {
     double sweptArea=0;
     std::mt19937 random{std::random_device{}()};
     double due=0, fallingFor=0, sinceShown=0, last=-1;
-    bool falling=false, settles=false, heavy=false, dirty=false;
+    bool falling=false, settles=false, dirty=false;
 
     int twitchSide=0;
     bool Ready() const { return coat.empty && !shed; }
@@ -328,12 +328,12 @@ struct Weather {
     }
     void Land(const Flake& f,double room) {
         double x=f.X(f.life);
-        double share=332.5*f.radius*f.radius/((heavy?30:18)*2.16);
+        double share=332.5*f.radius*f.radius/(18*2.16);
         if (f.ground==Ground::Cat && settles) {
-            coat.Land(x,share*10/((heavy?15:48)*.75),[](double){return 10.;});
+            coat.Land(x,share*10/(48*.75),[](double){return 10.;});
             dirty=true;
         } else if (f.ground==Ground::Edge && x>=-room && x<=cat::cornerX) {
-            ledge.Land(x,share*6/(heavy?12:40),[room](double p) {
+            ledge.Land(x,share*6/40,[room](double p) {
                 return 6*Density(p)*(1+.13*sin(p*.085+.6)+.07*sin(p*.21+2))
                        *Ease((p+room)/8)*Ease((cat::cornerX-p)/8);
             });
@@ -493,7 +493,7 @@ struct Weather {
                 shown=next;
             }
         }
-        double rate=(heavy?30:18)*std::clamp(fallingFor/(heavy?6:12),.12,1.);
+        double rate=18*std::clamp(fallingFor/12,.12,1.);
         due=falling ? due+std::min(.3,elapsed)*rate : 0;
         while (due>=1) { --due; Spawn(now,room,top); }
         air.erase(std::remove_if(air.begin(),air.end(),[&](const Flake& f) {

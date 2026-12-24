@@ -828,12 +828,12 @@ struct App {
         auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
         if (newPerch) weather.Leave();
-        if (!snowOn || !hasCursor || !trayMenu.brushSnow || opening.taken || newPerch)
+        if (!snowOn || !hasCursor || opening.taken || newPerch)
             brushCursor.reset();
         if (snowOn) {
             // Observe existing cursor samples only after the cat and guests have handled input.
             std::optional<snow::Stroke> stroke;
-            if (trayMenu.brushSnow && hasCursor && !opening.taken) {
+            if (hasCursor && !opening.taken) {
                 const snow::Stroke::Position point{
                     (cursor.x-placement.origin.x)/double(placement.scale),
                     (cursor.y-placement.origin.y-placement.topPadding)/double(placement.scale)};
@@ -841,7 +841,6 @@ struct App {
                     stroke.emplace(*brushCursor,point);
                 brushCursor=point;
             }
-            weather.heavy = trayMenu.heavySnow;
             const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
             weather.Advance(seconds, animation.AsleepFromInput(), pose, opening, skin, placement.BoxRoom(),
                             std::max(-98.f, top), stroke);

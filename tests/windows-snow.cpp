@@ -44,9 +44,42 @@ void CheckSweep() {
     }
 }
 
+void CheckSnowMenu(const SkinLibrary& skins) {
+    Preferences settings({}, {});
+    TrayMenu tray(skins,settings);
+    for (size_t i=0;i<TrayMenu::LanguageCount();++i) {
+        tray.SetLanguage(i);
+        const bool tw=tray.Language()==L"zh-TW";
+        const bool zh=tw || tray.Language()==L"zh-CN";
+        const std::wstring title=tw ? L"氛圍" : zh ? L"氛围" : L"Ambience";
+        for (bool enabled : {true,false}) {
+            HMENU menu=tray.Create();
+            assert(menu);
+            int matches=0;
+            for (int j=0;j<GetMenuItemCount(menu);++j) {
+                wchar_t text[64]{};
+                GetMenuStringW(menu,j,text,64,MF_BYPOSITION);
+                if (title!=text) continue;
+                ++matches;
+                HMENU sub=GetSubMenu(menu,j);
+                assert(sub && GetMenuItemCount(sub)==1);
+                GetMenuStringW(sub,0,text,64,MF_BYPOSITION);
+                assert(std::wstring_view(text)==(zh ? L"下雪" : L"Snow"));
+                assert(((GetMenuState(sub,0,MF_BYPOSITION)&MF_CHECKED)!=0)==enabled);
+                tray.Select(GetMenuItemID(sub,0));
+                assert(tray.snowEnabled!=enabled);
+            }
+            DestroyMenu(menu);
+            assert(matches==1);
+        }
+    }
+    puts("PASS single snow toggle in every tray language");
+}
+
 void CheckSnow() {
     CheckSweep();
     SkinLibrary skins(std::filesystem::path{});
+    CheckSnowMenu(skins);
     auto black = skins.Find("black");
     snow::Weather w;
     w.random.seed(33);
