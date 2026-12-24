@@ -1012,12 +1012,20 @@ Pose HeadKey(Pose pose) {
 
 } // namespace
 
-void Draw(Graphics& g, const Pose& pose, const SkinSpec& skin, float headroom) {
+HeadTransform StockHead(const Pose& pose, bool longhair) {
+    const auto head = PositionHead(pose, 0, longhair);
+    return {head.center, head.angle};
+}
+
+void Draw(Graphics& g, const Pose& pose, const SkinSpec& skin, float headroom,
+          const PaintLayer& overBody, const PaintLayer& overHead) {
     SetQuality(g);
     const float brace = UpperBodyBrace(pose, headroom);
     PaintTail(g, pose, skin, brace);
     PaintBody(g, pose, skin, brace);
+    if (overBody) overBody(g);
     DrawHead(g, pose, skin, brace * fullHeadLift, skin.accessories);
+    if (overHead) overHead(g);
     DrawDreams(g, pose);
     DrawPetSymbols(g, pose);
 }

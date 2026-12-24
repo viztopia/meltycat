@@ -39,6 +39,7 @@ class Stage {
         input_.finish = [this](bool cancel) { visit_->Finish(Time(), cancel); };
     }
     bool Active() const { return visit_.has_value(); }
+    void HoldStart(Clock::time_point now) { origin_ = now; }
     bool Sleeping() const { return Active() && asleep_; }
     bool Held() const { return input_.Held(); }
     void CancelDrag() { input_.End(true); }

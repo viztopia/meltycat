@@ -32,6 +32,7 @@
 - **Hunts** when you shake the pointer quickly. The longer you shake, the more seriously it takes the job.
 - **Likes being petted.** Give it a gentle stroke with the pointer.
 - **Nods along to music** when you turn it on in the menu.
+- **Gets snowed on** when you turn on snow in the menu. Brush it off, or let it shake itself.
 - **Dresses up.** A Santa hat, a scarf, little wings: whatever it wears stays on, whatever it does.
 
 There are a few more little details. We'll leave those for you to find!
@@ -48,6 +49,11 @@ and other apps aren't heard. MeltyCat analyses the sound on your computer and ne
 asks once for permission to record system audio.
 
 <p align="center"><img src="assets/preview-music.gif" width="380" alt="A Siberian cat on a window that plays music nods and sways its head to the beat while notes drift up"><br>Nod Along to Music · Siberian</p>
+
+## Ambience
+
+Turn on **Ambience ▸ Snow** in the menu, and it snows while the cat sleeps. The snow settles on the cat and along the top
+of the window, and covers both in about a minute. Brush it off with the pointer, or wake the cat and it shakes itself clean.
 
 ## Encounters
 

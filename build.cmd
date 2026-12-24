@@ -89,7 +89,8 @@ if /i "%~1"=="--test" (
     if errorlevel 1 goto failed
     build\windows-encounters-step2.exe
     if errorlevel 1 goto failed
-    cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-encounter-files.exe tests\windows-encounter-files.cpp ^
+    for %%T in (windows-encounter-files windows-snow) do (
+    cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\%%T.exe tests\%%T.cpp ^
        build\cat.obj build\animation.obj build\tray_menu.obj build\preferences.obj build\skin_spec.obj build\skin_library.obj ^
        build\skin_window.obj build\settings_window.obj build\poof.obj build\updates.obj build\encounters.obj build\scripted.obj build\music.obj build\btt.lib ^
        build\cardboard.obj build\cardboard_renderer.obj build\encounter_library.obj build\encounter_stage.obj build\encounters_window.obj ^
@@ -97,7 +98,8 @@ if /i "%~1"=="--test" (
        /link /MACHINE:X64 /SUBSYSTEM:CONSOLE /MANIFEST:EMBED /MANIFESTINPUT:src\meltycat.manifest ^
        user32.lib gdi32.lib gdiplus.lib dwmapi.lib shell32.lib shcore.lib ole32.lib comdlg32.lib comctl32.lib advapi32.lib windowsapp.lib winhttp.lib wtsapi32.lib uuid.lib mmdevapi.lib
     if errorlevel 1 goto failed
-    build\windows-encounter-files.exe || goto failed
+    build\%%T.exe || goto failed
+    )
     cl %MELTYCAT_CXXFLAGS% /Fo:build\ /Fe:build\windows-music.exe tests\windows-music.cpp ^
        build\btt.lib /link /MACHINE:X64 /SUBSYSTEM:CONSOLE mmdevapi.lib ole32.lib
     if errorlevel 1 goto failed

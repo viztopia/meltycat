@@ -1,6 +1,11 @@
 import CoreGraphics
 import Foundation
 
+// What is in the air: always around the cat, unlike a guest, who comes and goes.
+enum Ambience: String {
+    case none, snow
+}
+
 enum Settings {
     // Built-in values match the Windows build's meltycat-skin.txt; imported skins are "custom:<id>".
     static var skin: SkinChoice {
@@ -44,6 +49,11 @@ enum Settings {
     static var musicTest: Bool {
         get { UserDefaults.standard.bool(forKey: "musicTest") }
         set { UserDefaults.standard.set(newValue, forKey: "musicTest") }
+    }
+
+    static var ambience: Ambience {
+        get { UserDefaults.standard.string(forKey: "ambience").flatMap(Ambience.init(rawValue:)) ?? .none }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "ambience") }
     }
 
     // 50%–150% of the usual cat, from the Settings window's slider.

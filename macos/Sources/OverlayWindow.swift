@@ -7,8 +7,9 @@ final class CatView: NSView {
     var guest: EncounterRuntime.Guest?
     var scripted: (show: ScriptedShow, asset: EncounterSpec.Asset?)?
     var cardboard: CardboardScene?
-    // How far the overlay reaches left of the cat, in cat units, while the cardboard is out.
-    var cardboardExtent: CGFloat = 0
+    var snow: (scene: SnowScene, pile: SnowPile)?
+    // How far the overlay reaches left of the cat, in cat units, for a guest or for snow on the ledge.
+    var extent: CGFloat = 0
     // The panel takes the mouse only while the cursor is on the box (see AppDelegate.updateBoxHit); presses and drags
     // land here in cat units.
     var onBoxMouse: ((BoxMouse, CGPoint) -> Void)?
@@ -24,8 +25,7 @@ final class CatView: NSView {
         guard let placement, let spec, let g = NSGraphicsContext.current?.cgContext else { return }
         g.clear(bounds)
         // A guest widens the overlay to the left; the cat keeps its place at the right.
-        let shift = CGPoint(x: (guest?.extent ?? scripted?.show.extent ?? (cardboard != nil ? cardboardExtent : 0)) * placement.scale,
-                            y: placement.topPadding + lift)
+        let shift = CGPoint(x: extent * placement.scale, y: placement.topPadding + lift)
         g.translateBy(x: shift.x, y: shift.y)
         g.scaleBy(x: placement.scale, y: placement.scale)
         let backing = window?.backingScaleFactor ?? 2
@@ -35,10 +35,11 @@ final class CatView: NSView {
         if layers?.pixelScale != pixelScale || layers?.offset != offset || layers?.colorSpace != colorSpace {
             layers = CatRenderer.Layers(pixelScale: pixelScale, offset: offset, colorSpace: colorSpace)
         }
+        if let snow { SnowRenderer.drawLedge(in: g, snow.scene) }
         if let guest { CrabRenderer.draw(in: g, distance: guest.distance, walk: guest.walk, blink: guest.blink,
                                               alpha: guest.alpha, bubbleAge: guest.bubbleAge, bubblePop: guest.bubblePop) }
         if let cardboard { CardboardRenderer.drawBack(in: g, cardboard) }
-        CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: placement.topPadding / placement.scale, layers: layers)
+        SnowRenderer.drawCat(in: g, pose: pose, spec: spec, headroom: placement.topPadding / placement.scale, layers: layers, snow)
         if let cardboard {
             CardboardRenderer.drawChip(in: g, cardboard)
             CardboardRenderer.drawFront(in: g, cardboard)
@@ -47,6 +48,7 @@ final class CatView: NSView {
         if let scripted, let asset = scripted.asset, let shown = scripted.show.shown {
             ScriptedRenderer.draw(asset, shown, in: g)
         }
+        if let snow { SnowRenderer.drawCrumbs(in: g, snow.scene) }
     }
 }
 
@@ -56,7 +58,7 @@ extension CatView {
     private func catPoint(_ event: NSEvent) -> CGPoint? {
         guard let placement else { return nil }
         let p = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: p.x / placement.scale - cardboardExtent, y: (p.y - placement.topPadding - lift) / placement.scale)
+        return CGPoint(x: p.x / placement.scale - extent, y: (p.y - placement.topPadding - lift) / placement.scale)
     }
 
     override func mouseDown(with event: NSEvent) { catPoint(event).map { onBoxMouse?(.down, $0) } }
@@ -89,7 +91,7 @@ final class OverlayWindow: NSPanel {
 // show the cat somewhere else at the same time.
 final class PoofView: NSView {
     var progress: CGFloat = 0
-    var leaving: (pose: Pose, spec: SkinSpec)?
+    var leaving: (pose: Pose, spec: SkinSpec, snow: (scene: SnowScene, pile: SnowPile)?)?
     var placement: Placement?
     var reduceMotion = false
 
@@ -104,7 +106,8 @@ final class PoofView: NSView {
             g.saveGState()
             g.setAlpha(reduceMotion ? 1 - progress : poofCatAlpha(appearing: false, progress: progress))
             g.beginTransparencyLayer(auxiliaryInfo: nil)
-            CatRenderer.draw(in: g, pose: leaving.pose, spec: leaving.spec, headroom: placement.topPadding / placement.scale)
+            SnowRenderer.drawCat(in: g, pose: leaving.pose, spec: leaving.spec, headroom: placement.topPadding / placement.scale,
+                                 layers: nil, leaving.snow)
             g.endTransparencyLayer()
             g.restoreGState()
         }
@@ -117,8 +120,8 @@ final class PoofWindow: NSPanel {
     let start: TimeInterval
 
     // `frame` is the cat's overlay frame in AppKit coordinates.
-    init(around frame: NSRect, placement: Placement, start: TimeInterval, leaving: (pose: Pose, spec: SkinSpec)?,
-         reduceMotion: Bool) {
+    init(around frame: NSRect, placement: Placement, start: TimeInterval,
+         leaving: (pose: Pose, spec: SkinSpec, snow: (scene: SnowScene, pile: SnowPile)?)?, reduceMotion: Bool) {
         self.start = start
         let margin = poofMargin * placement.scale
         super.init(contentRect: frame.insetBy(dx: -margin, dy: -margin), styleMask: [.borderless, .nonactivatingPanel],
