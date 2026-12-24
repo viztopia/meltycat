@@ -1158,14 +1158,11 @@ int Run(HINSTANCE instance, const std::filesystem::path& file) {
     }
 
     app.RegisterTrayIcon();
-    // Keep the installed app's startup path and file associations during the preview.
-    if (ExecutablePath().filename() != L"meltycat-snow.exe") {
-        SetTimer(app.overlay, updateTimer, updateIntervalMs, nullptr);
-        app.StartUpdateCheck(false);
-        app.trayMenu.RefreshStartupRegistration();
-        RegisterSkinAssociation();
-        RegisterDocumentAssociation(encounters::encounterExtension, L"meltycat.encounter", L"meltycat encounter");
-    }
+    SetTimer(app.overlay, updateTimer, updateIntervalMs, nullptr);
+    app.StartUpdateCheck(false);
+    app.trayMenu.RefreshStartupRegistration();
+    RegisterSkinAssociation();
+    RegisterDocumentAssociation(encounters::encounterExtension, L"meltycat.encounter", L"meltycat encounter");
     if (encounters::IsEncounterFile(file)) app.encountersWindow.Show(file);
     else if (!file.empty()) app.skinWindow.Show(file);
     FrameTimer timer;
