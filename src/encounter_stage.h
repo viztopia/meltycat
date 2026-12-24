@@ -12,6 +12,7 @@ public:
     void Cancel(std::wstring_view id = {});
     ScriptedFrame Frame(Clock::time_point now, bool available, const Library& library);
     const InstalledEncounter& Active() const { return entry_; }
+    void HoldStart(Clock::time_point now) { last_ = now; }
 
 private:
     InstalledEncounter entry_;

@@ -83,6 +83,8 @@ public:
     PoofMode PoofCloudMode() const { return poofMode_; }
     bool EncountersEnabled() const { return encountersEnabled_; }
     bool MusicEnabled() const { return musicEnabled_; }
+    bool snowEnabled = true;
+    bool heavySnow = false;
     const SkinText& Text() const;
     const UpdateText& UpdateLabels() const;
     const EncountersText& EncountersLabels() const;
