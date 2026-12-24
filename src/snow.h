@@ -59,7 +59,7 @@ using Profile = Coat::Values;
 constexpr int N = Coat::count;
 
 struct Pile {
-    Profile base{}, hold{}, release{}, texture{};
+    Profile base{}, hold{}, release{}, texture{}, contact{};
     std::array<Profile,2> ear{};
     std::array<bool,N> head{};
     cat::HeadTransform rest;
@@ -151,6 +151,11 @@ struct Pile {
                 return (1-f)*Hash(seed+n)+f*Hash(seed+n+1)-.5;
             };
             texture[i]=3.4*noise(8.7,100)+2.4*noise(3.3,200)+1.2*noise(1.45,400);
+
+            // The lower edge catches on separate tufts. Keep the snow touching the fur,
+            // with a few deeper pockets independent of the upper silhouette.
+            double tuft=Ease(.46+noise(6.3,610)+.48*noise(2.7,720));
+            contact[i]=std::clamp(.5+2.85*tuft+.95*noise(1.8,880),.15,3.8);
         }
         for (int i=0;i<N;++i) hold[i]*=Ease((i-first)/20.)*Ease((last-i)/52.);
         hold=Blur(hold,[](int){return 4.;},true);
@@ -394,7 +399,7 @@ struct Weather {
     }
 };
 
-struct Point { double x,y,h; };
+struct Point { double x,y,h,over=0; };
 inline void Paint(Gdiplus::Graphics& g,const std::vector<Point>& run,bool coat) {
     if (run.size()<2) return;
     using namespace Gdiplus;
@@ -403,8 +408,12 @@ inline void Paint(Gdiplus::Graphics& g,const std::vector<Point>& run,bool coat) 
         for (size_t i=0;i<run.size();++i) {
             auto p=run[i];
             double rim=k<0 ? std::min(.55,p.h*.3) : 0;
-            path[i]={float(p.x),float(p.y-p.h*(k>0?k/8.:1)-rim)};
-            path[path.size()-1-i]={float(p.x),float(p.y+(coat?std::min(1.8,p.h*.6)+rim:0))};
+            double bottom=p.y+p.over;
+            double top=p.y-p.h;
+            // Carry the cool shading along the hanging edge instead of tracing the cat.
+            double shade=bottom-(p.h+p.over)*(k/8.)-p.over*.45*(1-k/8.);
+            path[i]={float(p.x),float((k>0 ? shade : top)-rim)};
+            path[path.size()-1-i]={float(p.x),float(bottom+(coat?rim:0))};
         }
         SolidBrush brush(Color(k<0 ? 0xbf8fa9c4u : k==0 ? 0xffffffffu : 0x1fb9cfe6u));
         g.FillPolygon(&brush,path.data(),int(path.size()));
@@ -449,7 +458,8 @@ inline void DrawCat(Gdiplus::Graphics& g,const cat::Pose& pose,const cat::SkinSp
                 x+=motion*(side*5.3*c-3.3*s);
                 y+=motion*(side*5.3*s+3.3*c);
             }
-            run.push_back({x,y,h});
+            double over=p.contact[i]*std::min(1.,h/5);
+            run.push_back({x,y,h,over});
         }
         flush();
     };
