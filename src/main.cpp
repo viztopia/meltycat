@@ -349,8 +349,10 @@ public:
         std::fill_n(pixels,w*h,0u);
         for (const auto& f : weather.air) {
             double age=now-f.born;
-            int cx=int(lround((240+f.X(age))*scale_)), cy=int(lround((102+f.top+f.speed*age)*scale_));
-            const auto& dot=dots_[size_t(lround((f.radius-.9)*7/1.5))];
+            int cx=int(lround((240+f.X(age))*scale_)), cy=int(lround((102+f.Y(age))*scale_));
+            double radius=f.vx!=0 ? f.radius*std::min(1.,(f.life-age)/.18) : f.radius;
+            if (radius<.45) continue;
+            const auto& dot=dots_[size_t(std::clamp(lround((radius-.9)*7/1.5),0L,7L))];
             int r=dot.radius;
             for (int y=std::max(-r,-cy);y<=std::min(r,h-1-cy);++y)
                 for (int x=std::max(-r,-cx);x<=std::min(r,w-1-cx);++x) {

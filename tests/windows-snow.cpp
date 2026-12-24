@@ -42,6 +42,34 @@ void CheckSnow() {
     }
     printf("65 s depth %.3f\n",w.Depth());
     assert(w.Depth()>9 && !w.ledge.empty);
+    // With no new landings the surface stays fixed. A flick only disturbs its own ear.
+    for (int side : {-1,1}) {
+        auto trial=w;
+        trial.air.clear();
+        trial.due=0;
+        trial.dirty=false;
+        auto before=trial.coat.h;
+        auto still=trial.shown;
+        auto sleeping=pose;
+        trial.Advance(now,true,sleeping,opening,black,230,-98);
+        assert(trial.shown==still && trial.coat.h==before);
+        sleeping.earTwitch=float(side);
+        trial.Advance(now,true,sleeping,opening,black,230,-98);
+        assert(!trial.shed && trial.shown!=still && trial.coat.h!=before);
+        assert(!trial.air.empty() && trial.air.size()<=5);
+        for (const auto& f : trial.air) {
+            assert(f.ground==snow::Ground::Air && f.vx*side>0);
+            assert(f.Y(.05)<f.top && f.Y(f.life)>f.top);
+        }
+        for (int i=0;i<snow::N;++i) if (before[i]!=trial.coat.h[i]) {
+            assert(trial.pile->head[i] && (snow::Coat::X(i)-55)*side>0);
+        }
+        const auto after=trial.coat.h;
+        const auto crumbs=trial.air.size();
+        trial.Advance(now+.02,true,sleeping,opening,black,230,-98);
+        assert(trial.coat.h==after && trial.air.size()==crumbs);
+        printf("Ear %d released %zu crumbs\n",side,crumbs);
+    }
     std::wstring error;
     auto hat=cat::ParseSkin(ReadSkinFile(L"tests/skins/christmas-orange.meltycat",error).value(),error);
     const Skin dressed=std::make_shared<cat::SkinSpec>(hat.value());

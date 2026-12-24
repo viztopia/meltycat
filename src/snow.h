@@ -59,7 +59,8 @@ using Profile = Coat::Values;
 constexpr int N = Coat::count;
 
 struct Pile {
-    Profile base{}, hold{}, release{};
+    Profile base{}, hold{}, release{}, texture{};
+    std::array<Profile,2> ear{};
     std::array<bool,N> head{};
     cat::HeadTransform rest;
     static constexpr double none = cat::cornerY;
@@ -114,6 +115,21 @@ struct Pile {
             if (base[i]>=none-2) base[i]=none;
             head[i] = face[i]<=body[i];
         }
+        // Compare the actual silhouettes, so a hat covering an ear stays still.
+        for (int side : {-1,1}) {
+            pose.earTwitch=float(side);
+            g.Clear(Gdiplus::Color(0,0,0,0));
+            cat::Draw(g,pose,skin,cat::topPadding);
+            const auto flick=read();
+            auto& weight=ear[side>0];
+            for (int i=0;i<N;++i) {
+                if (!head[i] || base[i]==none || abs(flick[i]-base[i])<.7) continue;
+                for (int j=std::max(0,i-12);j<=std::min(N-1,i+12);++j) {
+                    if (head[j] && base[j]!=none)
+                        weight[j]=std::max(weight[j],Ease(1-abs(j-i)/13.));
+                }
+            }
+        }
         int first=N, last=-1;
         for (int i=0;i<N;++i) {
             double a=base[std::max(0,i-6)], b=base[std::min(N-1,i+6)];
@@ -126,6 +142,15 @@ struct Pile {
             double u=Ease(i%16/16.);
             double own=.16+.62*(Hash(i/16+3)*(1-u)+Hash(i/16+4)*u);
             release[i]=.02+(own-.02)*Ease(nearSeam/24.);
+
+            // Stable broad drifts, smaller tufts and a fine edge. No frame-to-frame shimmer.
+            auto noise=[i](double span,int seed) {
+                double t=Coat::X(i)/span;
+                int n=int(t);
+                double f=Ease(t-n);
+                return (1-f)*Hash(seed+n)+f*Hash(seed+n+1)-.5;
+            };
+            texture[i]=3.4*noise(8.7,100)+2.4*noise(3.3,200)+1.2*noise(1.45,400);
         }
         for (int i=0;i<N;++i) hold[i]*=Ease((i-first)/20.)*Ease((last-i)/52.);
         hold=Blur(hold,[](int){return 4.;},true);
@@ -141,8 +166,10 @@ struct Pile {
             raised[i]=base[i]-raw[i];
         }
         auto smooth=Blur(raised,[](int){return 1.2;});
-        for (int i=0;i<N;++i) if (base[i]!=none)
+        for (int i=0;i<N;++i) if (base[i]!=none) {
             h[i]=std::max(0.,base[i]-smooth[i])*std::min(1.,raw[i]*2);
+            h[i]+=texture[i]*std::min(1.,h[i]/4);
+        }
         auto settle=[&](int i,int j) {
             if (base[i]!=none && base[j]!=none)
                 h[i]=std::min(h[i],std::max(0.,base[i]-base[j]+h[j]+1));
@@ -188,7 +215,10 @@ enum class Ground { Cat, Edge, Air };
 struct Flake {
     double x, top, speed, radius, phase, sway, life, born;
     Ground ground;
-    double X(double age) const { return x+sway*sin(phase+age*1.3); }
+    // Ear crumbs travel outwards under gravity, never depositing a second time.
+    double vx=0;
+    double X(double age) const { return x+sway*sin(phase+age*1.3)+vx*age; }
+    double Y(double age) const { return top+speed*age+(vx!=0 ? 210*age*age : 0); }
 };
 
 struct Opening {
@@ -211,6 +241,7 @@ struct Weather {
     double due=0, fallingFor=0, sinceShown=0, last=-1;
     bool falling=false, settles=false, heavy=false, dirty=false;
 
+    int twitchSide=0;
     bool Ready() const { return coat.empty && !shed; }
     double Depth() const {
         double sum=0;
@@ -234,6 +265,7 @@ struct Weather {
         coat={};
         departing={};
         shed.reset();
+        twitchSide=0;
         falling=settles=dirty=false;
         fallingFor=sinceShown=0;
         last=-1;
@@ -251,6 +283,29 @@ struct Weather {
             });
             dirty=true;
         }
+    }
+    bool Flick(int side,double now) {
+        const auto& ear=pile->ear[side>0];
+        double lost=0;
+        std::vector<int> origins;
+        for (int i=0;i<N;++i) {
+            if (ear[i]<=0 || shown->heights[i]<.35) continue;
+            const double amount=std::min(3.,coat.h[i]*.5)*ear[i];
+            coat.h[i]-=amount;
+            lost+=amount*.5;
+            if (ear[i]>.28) origins.push_back(i);
+        }
+        if (lost<=0) return false;
+        auto pick=[&]{return std::generate_canonical<double,53>(random);};
+        const int count=std::clamp(int(lost/6),1,5);
+        for (int k=0;k<count && !origins.empty();++k) {
+            int i=origins[size_t((k+pick())*origins.size()/count)];
+            double y=pile->base[i]-shown->heights[i]*(.55+.45*pick());
+            double radius=.9+std::min(1.1,lost/20)*pick();
+            air.push_back({Coat::X(i),y,-25-45*pick(),radius,0,0,.42+.22*pick(),now,
+                           Ground::Air,side*(24+55*pick())});
+        }
+        return true;
     }
     void Spawn(double now,double room,double top) {
         auto pick=[&]{return std::generate_canonical<double,53>(random);};
@@ -299,6 +354,11 @@ struct Weather {
             refresh=true;
         }
         settles=falling && !shed && !opening.taken && pose.alert<=.02f;
+        // Trigger once on the rising edge, including each beat of a double twitch.
+        int side=pose.earTwitch>.2f ? 1 : pose.earTwitch<-.2f ? -1 : 0;
+        if (side && side!=twitchSide && settles && shown && shown->coated && shown->pile==pile)
+            refresh|=Flick(side,now);
+        twitchSide=side;
         if (!falling && !ledge.empty) {
             ledge.Melt(dt*6/25);
             dirty=true;
@@ -377,7 +437,19 @@ inline void DrawCat(Gdiplus::Graphics& g,const cat::Pose& pose,const cat::SkinSp
             }
             if (h<=.05) { flush(); continue; }
             if (!run.empty() && abs(run.back().y-p.base[i])>9) flush();
-            run.push_back({Coat::X(i),p.base[i],h});
+            double x=Coat::X(i), y=p.base[i];
+            if (!shed && pose.earTwitch!=0) {
+                // Keep the remaining cap attached to the moving ear (cat::EarPoint).
+                const int side=pose.earTwitch>0 ? 1 : -1;
+                const double angle=p.rest.angle*.0174532925199433;
+                const double c=cos(angle), s=sin(angle);
+                const double localY=(y-p.rest.center.Y)*c-(x-p.rest.center.X)*s;
+                const double tip=std::clamp((-localY-22)/17.,0.,1.);
+                const double motion=abs(pose.earTwitch)*p.ear[side>0][i]*tip;
+                x+=motion*(side*5.3*c-3.3*s);
+                y+=motion*(side*5.3*s+3.3*c);
+            }
+            run.push_back({x,y,h});
         }
         flush();
     };
