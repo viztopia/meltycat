@@ -2,12 +2,16 @@
   <img src="assets/meltycat-icon.png" width="96" alt="MeltyCat">
   <h1>MeltyCat</h1>
   <p>MeltyCat is a free, open-source desktop pet for macOS and Windows: a soft little cat that melts onto the top-right corner of your active window.</p>
-  <p><a href="https://meltycat.app">meltycat.app</a> · <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+  <p><a href="https://meltycat.app">meltycat.app</a> · <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="i18n/README.zh-TW.md">繁體中文</a> · <a href="i18n/README.ja.md">日本語</a> · <a href="i18n/README.de.md">Deutsch</a> · <a href="i18n/README.ru.md">Русский</a></p>
   <p>
-    <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-latest%20release-d9783a?style=flat-square" alt="Download the latest release"></a>
+    <a href="https://github.com/viztopia/meltycat/releases/latest"><img src="https://img.shields.io/badge/Download-latest%20release-d9783a?style=flat-square" alt="Download the latest release"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b6fcf?style=flat-square" alt="Windows 10 | 11">
     <img src="https://img.shields.io/badge/macOS-11%2B-7b6fcf?style=flat-square" alt="macOS 11+">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8c8496?style=flat-square" alt="License MIT"></a>
+  </p>
+  <p>
+    <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/total?style=flat-square" alt="Total release asset downloads"></a>
+    <a href="https://github.com/viztopia/meltycat/stargazers"><img src="https://img.shields.io/github/stars/viztopia/meltycat?style=flat-square" alt="GitHub Stars"></a>
   </p>
 </div>
 
@@ -44,23 +48,20 @@ Nine built-in skins, 15 interface languages.
 Turn on **Nod Along to Music** in the menu, and the cat nods or sways to whatever your music player is playing. A song
 wakes it from a nap, and it won't sleep deeply while the music's on. On macOS 14.2+ or Windows 11 (Windows 10 2004+ may also work).
 
-It listens to Spotify, NetEase Cloud Music, QQ Music and Soda Music, and on Windows also KuGou. Browsers, calls, games
+It listens to Spotify, Apple Music, NetEase Cloud Music, QQ Music and Soda Music, and on Windows also KuGou and Kuwo. Browsers, calls, games
 and other apps aren't heard. MeltyCat analyses the sound on your computer and never records or saves it. On macOS it
 asks once for permission to record system audio.
 
 <p align="center"><img src="assets/preview-music.gif" width="380" alt="A Siberian cat on a window that plays music nods and sways its head to the beat while notes drift up"><br>Nod Along to Music · Siberian</p>
 
-## Ambience
-
-Turn on **Ambience ▸ Snow** in the menu, and it snows while the cat sleeps. The snow settles on the cat and along the top
-of the window, and covers both in about a minute. Brush it off with the pointer, or wake the cat and it shakes itself clean.
-
 ## Encounters
 
-Turn on **Encounters…** in the menu, and a little crab sometimes sneaks over while your cat naps. Connect Claude
-Code or Codex, and it also visits while your AI works on your request. Now and then a cardboard box turns up too:
-the cat bites holes into it, and you can grab the box and feed it to the cat yourself. Turn on the Paper Ball, and
-every file you throw away drops onto the cat's head. You can add Encounters others made, or have your AI make one.
+Open **Encounters…** in the menu to switch each one on or off. Click **Try** next to Box or Paper Ball to play right away.
+
+- **Crab** sneaks up on the sleeping cat and freezes whenever the cat peeks. Connect Claude Code or Codex and the
+  crab also visits while your AI works.
+- **Paper Ball** drops a crumpled page on the cat’s head whenever you move a file to the Trash or Recycle Bin.
+  It bounces off and rolls along the window ledge.
 
 <table>
   <tr>
@@ -69,13 +70,34 @@ every file you throw away drops onto the cat's head. You can add Encounters othe
   </tr>
 </table>
 
-How it plays, and how to connect your AI: [Encounters](encounters/README.md).
+- **Box** is on by default. While the cat chews, grab the box and slide it back and forth past its mouth. Each time
+  you fill a row, the next box comes with one more space. What happens when you fill all six?
+
+<p align="center"><img src="assets/preview-box.gif" width="380" alt="A pointer slides a box past an orange tabby’s mouth. The cat bites three pairs of holes."><br>Chewing cardboard · Orange Tabby</p>
+
+You can also import Encounters or ask your AI to make one. See the [Encounters guide](encounters/README.md) for setup and AI connections.
+
+## Ambience
+
+### Snow
+
+Turn on **Ambience ▸ Snow** in the menu. Once the cat falls asleep, snow starts to fall. In about a minute it covers
+the window ledge, the cat’s back and even its hat.
+
+A quick pass with the pointer leaves a trail. A slow stroke clears a patch. Wake the cat and it shakes off the rest.
+
+<p align="center"><img src="assets/preview-snow.gif" width="380" alt="A pointer brushes snow off a sleeping black cat, who wakes up and shakes off the rest"><br>Shaking off snow · Black Cat</p>
 
 ## Make your own cat
 
-On the [Skins page](https://meltycat.app/skins/), pick a cat, change its coat, eyes and markings, and dress it up:
-a Santa hat, a scarf, round glasses, little wings, a bell on the tail. Then press **Take it home** and drop the
-`.meltycat` file onto the **Change Skin…** window. Accessories need MeltyCat 0.6 or later.
+[Skin guide](skins/README.md) · [Open the wardrobe](https://meltycat.app/skins/)
+
+On the [Skins page](https://meltycat.app/skins/), pick a cat, change its coat and markings, then give it sleepy eyes
+or a little sparkle. You can adjust the outlines and gradients on accessories, too. Try coal eyes, a carrot nose
+and a red scarf for a little snowman.
+
+Click **Take it home** and drop the downloaded `.meltycat` file onto the **Change Skin…** window.
+Accessories need MeltyCat 0.6 or later. Outlines, gradients and custom eyes need 0.7 or later.
 
 <p align="center"><img src="assets/preview-skins.png" width="760" alt="A tuxedo cat in a beret, round glasses and a bow tie, a ragdoll with a ribbon, little wings and a bell collar, and an orange tabby in a Santa hat and scarf with a bell on its tail, lying along the top of a window"><br>Little Gentleman · Marshmallow · Christmas Orange</p>
 
@@ -96,7 +118,7 @@ The skin format, accessories included, is described in [skins/AI-GUIDE.md](skins
 
 ## Download and install
 
-Grab the latest build from the [Releases page](../../releases/latest). Each release includes a `SHA256SUMS.txt` file for verifying downloads.
+Grab the latest build from the [Releases page](https://github.com/viztopia/meltycat/releases/latest). Each release includes a `SHA256SUMS.txt` file for verifying downloads.
 
 ### Windows 10 / 11 (x64)
 
@@ -125,7 +147,22 @@ To uninstall, quit from the menu bar and move `meltycat.app` to the Trash. Impor
 
 MeltyCat is open source under the [MIT License](LICENSE). Use it, change it, share it, and make it your own cat.
 
-Made something fun with MeltyCat, or want to work together? Tell us in [Issues](../../issues).
+Made something fun with MeltyCat, or want to work together? Tell us in [Issues](https://github.com/viztopia/meltycat/issues).
+
+## Project stats
+
+### Package downloads
+
+The counts below cover Windows and macOS ZIP files across all releases. The badge at the top also counts checksum files. Repeat downloads count each time.
+
+<p>
+  <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/meltycat-windows-x64.zip?displayAssetName=false&amp;style=flat-square&amp;label=Windows" alt="Windows · Package downloads"></a>
+  <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/meltycat-macos-universal.zip?displayAssetName=false&amp;style=flat-square&amp;label=macOS" alt="macOS · Package downloads"></a>
+</p>
+
+### Star history
+
+<a href="https://www.star-history.com/#viztopia/meltycat&amp;Date"><img src="https://api.star-history.com/svg?repos=viztopia/meltycat&amp;type=Date" width="760" alt="GitHub stars for MeltyCat over time"></a>
 
 ## Acknowledgments
 

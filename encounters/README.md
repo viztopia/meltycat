@@ -1,56 +1,65 @@
 # Encounters
 
-<p align="center"><img src="meltycat-encounters-en.png" width="720" alt="Encounters: a crab visits while your AI works or while the cat naps. It creeps closer, freezes when the cat peeks, and scurries home once spotted."></p>
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Back to MeltyCat](../README.md)
 
-<p align="center"><a href="meltycat-encounters-zh.png">中文版</a></p>
+Open **Encounters…** from the menu bar on macOS or the tray icon on Windows. Each Encounter has its own switch.
+Want to see one now? Click **Try** next to Paper Ball or Box. It plays once without changing the switch.
 
-Encounters are little things that happen to your cat on the desktop. Three come with MeltyCat:
+## Crab and Paper Ball
 
-- **Crab.** While your cat sleeps, a crab sometimes sneaks over. It only moves while the cat's eyes are shut and
-  freezes the moment the cat peeks. Once it is spotted right beside the cat, the cat springs up and the crab bolts
-  home.
-- **Box.** While your cat sleeps, a cardboard box sometimes turns up and the cat bites a row of holes into it. Grab
-  the box while it bites and feed it to the cat yourself, left and right past its mouth. Each box you fill comes back
-  one cell longer, up to six. With the crab on too, the two take turns.
-- **Paper Ball.** Throw a file away and a crumpled page drops onto the cat's head, bounces off and rolls away.
+<table>
+  <tr>
+    <td align="center"><img src="../assets/preview-encounters.gif" width="380" alt="A crab freezes when the sleeping cat peeks, then runs away when the cat jumps up"><br>Crab · Uni</td>
+    <td align="center"><img src="../assets/preview-paper-ball.gif" width="380" alt="A crumpled page bounces off a tabby’s head and rolls along the window ledge"><br>Paper Ball · Li Hua</td>
+  </tr>
+</table>
 
-## Turn them on
+- **Crab** sneaks up on the sleeping cat. It freezes whenever the cat peeks. Once the cat spots it up close, the cat springs up and the crab bolts home. There’s no **Try** button for the crab. Wait for a nap or [connect Claude Code or Codex](#connect-claude-code-or-codex).
+- **Paper Ball** drops a crumpled page on the cat’s head when you move a file to the Trash or Recycle Bin. You can use **Try** without throwing anything away.
 
-In MeltyCat's menu, choose **Encounters…**. Each Encounter has its own switch, and **Try** shows you the Box or the
-Paper Ball right away. The Box is on from the start; the crab and the Paper Ball are off until you turn them on. If you
-had the crab on in v0.3, it stays on.
+Both start off on a fresh install. If you enabled the crab in v0.3, it stays on.
 
-## Let it come while you work with Claude Code or Codex
+## Box
 
-Connect your AI, and the crab also visits while it works on your request. Two setups are ready: Claude Code on
-macOS, and Codex on Windows. For Claude Code on Windows or Codex on macOS, the guide shows your AI how to build one
-from these.
+Box is on by default. A cardboard box sometimes arrives while the cat sleeps. If Crab is on too, the two take turns.
+If it’s snowing, the cat shakes off the snow before either visitor arrives.
 
-1. In the Encounters window, click **Copy Install Guide**. The guide is also [here](GUIDE.md).
-2. Give it to Claude Code or Codex and ask it to set things up. It shows you the change before making it.
-3. Send it any request in a new session. The window shows when MeltyCat last heard from it.
+<p align="center"><img src="../assets/preview-box.gif" width="380" alt="A pointer drags a box past an orange tabby’s mouth, leaving three pairs of tooth marks"><br>Box · Orange Tabby</p>
 
-You can also follow the guide by hand.
+1. Let the cat start chewing, then press and hold the box.
+2. Slide it slowly past the cat’s mouth. If you miss a space, slide back and give the cat time to bite.
+3. Release the box when every space has a pair of tooth marks. The next box is one space longer.
 
-## Add more
+The first box has three spaces. A wide window leaves room for up to six. Fill the last box and let go to see what happens.
 
-An Encounter is one small `.meltyencounter` file. Drop it on the Encounters window, or open it, to add it; it is
-switched on and listed with who made it. Importing a newer file with the same name updates it. **Remove** takes it
-away again. A file is only data: it can draw a shape, move it and ask the cat to look, and nothing more. It can't
-run code, read your files or go online.
+## Connect Claude Code or Codex
 
-To make one, give [AI-GUIDE.md](AI-GUIDE.md) to your AI and tell it what you'd like to happen.
+The crab can also visit while your AI works on a request. Ready-made adapters are available for **Claude Code on macOS**
+and **Codex on Windows**. For the other two combinations, the [installation guide](GUIDE.md) explains how to adapt the examples.
+
+1. Turn on **Crab** in **Encounters…** and click **Copy Install Guide**.
+2. Paste the guide into Claude Code or Codex and ask it to set up the connection. Review the proposed changes before approving them. You can also follow the guide by hand.
+3. Start a new session and send a request. Check the Encounters window for the last signal. That tells you the connection is working even if the crab hasn’t appeared yet.
+
+Turn off **Crab** to stop its visits. To remove the connection itself, follow the removal steps in the [installation guide](GUIDE.md) or ask your AI to do so.
+
+[Illustrated crab guide](meltycat-encounters-en.png) · [中文图解](meltycat-encounters-zh.png)
+
+## Import or make an Encounter
+
+Drop a `.meltyencounter` file into **Encounters…**, open the file, or paste its contents into the window.
+A new Encounter starts on. If an imported Encounter already has the same ID, you can confirm the update to replace it
+and keep its switch setting. **Remove** deletes an imported Encounter.
+
+To make your own, give [AI-GUIDE.md](AI-GUIDE.md) to an AI assistant and describe the scene you want.
+For example, ask for a paper plane that glides past the cat when you throw a file away.
+You can also study the [Paper Ball file](paper-ball/paper-ball.meltyencounter).
+
+Imported scenes can move one drawn object and cue the cat’s reactions for up to 30 seconds. They start when you
+trash a file or click **Try**. The crab’s AI connection and the box’s drag controls are built into MeltyCat.
 
 ## Privacy
 
-For the Paper Ball, MeltyCat only counts how many items are in your Trash, and only while an Encounter that uses it
-is on. It never looks at their names or contents.
-
-The crab's connection is a tiny program run by Claude Code or Codex. It writes one small file per session saying only
-that it is working on a request. It never writes your prompts, files, paths or tool names. MeltyCat reads that
-folder while the switch is on. The adapter keeps its signals on your computer.
-
-## Remove
-
-Turn a switch off to stop that Encounter. To remove the connection, ask your AI to follow the "Remove" steps in
-[GUIDE.md](GUIDE.md).
+- **Trash.** MeltyCat checks the item count only while an Encounter that uses it is enabled. It doesn’t read file names or contents.
+- **AI connection.** The adapter writes a local status file per session while a request is running. It never saves prompts, file paths, file contents or tool names. MeltyCat reads the signal folder while Crab is enabled. The signals stay on your computer.
+- **Imported Encounters.** These files contain data only. They can’t run code, read files or access the network.

@@ -2,12 +2,16 @@
   <img src="assets/meltycat-icon.png" width="96" alt="MeltyCat">
   <h1>MeltyCat</h1>
   <p>MeltyCat 是一只软软地趴在窗口右上角的小猫桌宠。免费开源，支持 macOS 和 Windows。</p>
-  <p><a href="https://meltycat.app">meltycat.app</a> · <a href="README.md">English</a> · <strong>简体中文</strong></p>
+  <p><a href="https://meltycat.app/zh/">meltycat.app</a> · <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="i18n/README.zh-TW.md">繁體中文</a> · <a href="i18n/README.ja.md">日本語</a> · <a href="i18n/README.de.md">Deutsch</a> · <a href="i18n/README.ru.md">Русский</a></p>
   <p>
-    <a href="../../releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-d9783a?style=flat-square" alt="下载最新版本"></a>
+    <a href="https://github.com/viztopia/meltycat/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-d9783a?style=flat-square" alt="下载最新版本"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b6fcf?style=flat-square" alt="Windows 10 | 11">
     <img src="https://img.shields.io/badge/macOS-11%2B-7b6fcf?style=flat-square" alt="macOS 11+">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8c8496?style=flat-square" alt="License MIT"></a>
+  </p>
+  <p>
+    <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/total?style=flat-square" alt="所有发布文件的累计下载次数"></a>
+    <a href="https://github.com/viztopia/meltycat/stargazers"><img src="https://img.shields.io/github/stars/viztopia/meltycat?style=flat-square" alt="GitHub Stars"></a>
   </p>
 </div>
 
@@ -44,19 +48,17 @@
 在菜单里打开 **跟着音乐点头**，猫就会跟着播放器正在放的歌点头或摇摆。一首歌能把它从午睡里叫醒，音乐响着的时候，它也不会
 睡沉。需要 macOS 14.2+ 或 Windows 11（Windows 10 2004 及以上也许可以）。
 
-它听的是 Spotify、网易云音乐、QQ 音乐和汽水音乐，Windows 上还有酷狗音乐；浏览器、通话、游戏和其他 App 的声音它都听不到。
+它听的是 Spotify、Apple Music、网易云音乐、QQ 音乐和汽水音乐，Windows 上还识别酷狗音乐和酷我音乐。浏览器、通话、游戏和其他 App 的声音它都听不到。
 MeltyCat 只在你的电脑上分析声音，不录音也不保存。在 macOS 上，它会请求一次录制系统声音的权限。
 
 <p align="center"><img src="assets/preview-music.gif" width="380" alt="一只西伯利亚猫趴在正在放歌的窗口上，跟着节拍点头、摇摆，音符往上飘"><br>跟着音乐点头 · 西伯利亚猫</p>
 
-## 氛围
-
-在菜单里打开 **氛围 ▸ 下雪**，小猫睡着时就会下雪，落在它身上和窗口顶上，一分钟左右就盖满了。可以用鼠标把雪拨开，
-或者把猫叫醒，它会自己抖干净。
-
 ## 际遇
 
-在菜单里打开「际遇…」，小猫睡着时，偶尔会有只小螃蟹悄悄溜过来。接上 Claude Code 或 Codex 后，你用它们干活时螃蟹也会来。时不时还会有个纸箱送上门，小猫会在上面咬出一排洞，你也可以抓住纸箱亲手喂它。打开纸团，每扔掉一个文件，就有个纸团砸到小猫头上。你还可以导入别人做的际遇，或者让 AI 帮你做一个。
+打开菜单里的 **际遇…**，可以单独开关每种际遇。想马上玩纸箱或纸团，点旁边的 **试一下**。
+
+- **螃蟹** 趁猫打盹时偷偷靠近，猫一睁眼，它就定住了。接上 Claude Code 或 Codex 后，AI 干活时它也会来。
+- **纸团** 会在你把文件扔进回收站或废纸篓时掉下来，砸到猫头上，再沿着窗沿滚走。
 
 <table>
   <tr>
@@ -65,11 +67,29 @@ MeltyCat 只在你的电脑上分析声音，不录音也不保存。在 macOS �
   </tr>
 </table>
 
-怎么玩、怎么接上你的 AI：[际遇](encounters/README.md)（英文）。
+- **纸箱** 默认开启。趁小猫啃纸箱时按住箱子，左右拖着往它嘴边送。每咬满一排，下一个箱子就多一格。六格全咬满会怎样？
+
+<p align="center"><img src="assets/preview-box.gif" width="380" alt="鼠标拖动纸箱，橘猫咬出三对牙印"><br>啃纸箱 · 橘虎斑</p>
+
+还可以导入别人做的际遇，或让 AI 帮你做一个。玩法和接入方法见[际遇指南](encounters/README.zh-CN.md)。
+
+## 氛围
+
+### 下雪
+
+在菜单里打开 **氛围 ▸ 下雪**，等小猫睡着，雪就飘下来了。过上一分钟，窗沿、猫背，连帽子上都积了一层雪。
+
+用鼠标轻轻划过，雪里会留下一道印子。慢慢拨，就能扫出一块干净的地方。要是把猫叫醒了，它会自己抖个干净。
+
+<p align="center"><img src="assets/preview-snow.gif" width="380" alt="鼠标拨开黑猫背上的积雪，猫醒来抖掉剩下的雪"><br>抖抖雪 · 黑猫</p>
 
 ## 捏一只猫
 
-在[皮肤页面](https://meltycat.app/zh/skins/)挑一只猫，改毛色、眼睛和花纹，再给它戴上圣诞帽、围巾、圆眼镜、小翅膀、尾巴铃铛。捏好了点**带它回家**，把 `.meltycat` 文件拖进换皮肤窗口就行。配饰要 MeltyCat 0.6 及以后才看得到。
+[换装指南](skins/README.zh-CN.md) · [打开衣柜](https://meltycat.app/zh/skins/)
+
+在[皮肤页面](https://meltycat.app/zh/skins/)挑一只猫，改改毛色和花纹，给眼睛添点高光，或换上一双睡眼。配饰也能调描边和渐变。试试煤球眼、胡萝卜鼻子和红围巾，凑成一只小雪人。
+
+点 **带它回家**，把下载的 `.meltycat` 文件拖进 **换皮肤…** 窗口。配饰需要 0.6 或更新版本，描边、渐变和自定义眼睛需要 0.7 或更新版本。
 
 <p align="center"><img src="assets/preview-skins.png" width="760" alt="戴贝雷帽、圆眼镜和领结的奶牛猫，戴蝴蝶结、小翅膀和铃铛项圈的布偶猫，戴圣诞帽和围巾、尾巴系着铃铛的橘猫，一起趴在窗口顶上"><br>小绅士 · 棉花糖 · 圣诞小橘</p>
 
@@ -88,7 +108,7 @@ MeltyCat 只在你的电脑上分析声音，不录音也不保存。在 macOS �
 
 ## 下载与安装
 
-到 [Releases 页面](../../releases/latest) 下载最新版本。每个版本都附有 `SHA256SUMS.txt`，可用来校验下载文件。
+到 [Releases 页面](https://github.com/viztopia/meltycat/releases/latest) 下载最新版本。每个版本都附有 `SHA256SUMS.txt`，可用来校验下载文件。
 
 ### Windows 10 / 11（x64）
 
@@ -117,7 +137,22 @@ MeltyCat 只在你的电脑上分析声音，不录音也不保存。在 macOS �
 
 MeltyCat 是开源软件，采用 [MIT 许可证](LICENSE)。欢迎使用、修改、分享，也欢迎把它变成你自己的猫。
 
-用 MeltyCat 做了什么好玩的，或者想一起合作，欢迎在 [Issues](../../issues) 里告诉我们。
+用 MeltyCat 做了什么好玩的，或者想一起合作，欢迎在 [Issues](https://github.com/viztopia/meltycat/issues) 里告诉我们。
+
+## 项目统计
+
+### 安装包下载量
+
+下方按平台统计所有版本的 ZIP 下载次数。页首的总数还包含校验文件。重复下载会分别计数。
+
+<p>
+  <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/meltycat-windows-x64.zip?displayAssetName=false&amp;style=flat-square&amp;label=Windows" alt="Windows · 安装包下载量"></a>
+  <a href="https://github.com/viztopia/meltycat/releases"><img src="https://img.shields.io/github/downloads/viztopia/meltycat/meltycat-macos-universal.zip?displayAssetName=false&amp;style=flat-square&amp;label=macOS" alt="macOS · 安装包下载量"></a>
+</p>
+
+### Star 历史
+
+<a href="https://www.star-history.com/#viztopia/meltycat&amp;Date"><img src="https://api.star-history.com/svg?repos=viztopia/meltycat&amp;type=Date" width="760" alt="MeltyCat 的 GitHub Star 数量变化"></a>
 
 ## 致谢
 
