@@ -23,7 +23,7 @@ public:
                  bool windowChanged = false, bool sleepGame = false, bool music = false,
                  bool guestHoldsCursor = false);
     Pose Sample(Clock::time_point now, Gdiplus::PointF cursor, float tailDirection, bool newPerch,
-                music::Motion groove = {}, HuntTail huntTail = HuntTail::Sharp);
+                music::Motion groove = {}, HuntTail huntTail = HuntTail::Sharp, bool holdsStill = false);
 
     void AttendGuest(Gdiplus::PointF target, GuestHuntLevel level);
     void DozeForGuest(bool peek, std::optional<Gdiplus::PointF> target = std::nullopt);
@@ -104,6 +104,13 @@ private:
 
     Clock::time_point sleepStarted_{};
     Gdiplus::PointF gaze_{};
+    Gdiplus::PointF headGaze_{};
+    bool presentedAwake_ = false;
+    bool sleptDeeply_ = false;
+    std::optional<float> wakeAge_;
+    float wokeFrom_ = 0;
+    float yawning_ = 0;
+    float petPhase_ = 0;
     float alert_ = 0;
     float hunt_ = 0;
     float brace_ = 0;
@@ -118,11 +125,11 @@ private:
     std::mt19937 random_{std::random_device{}()};
     std::uniform_real_distribution<float> curlInterval_{10.5f, 21.0f};
     std::uniform_real_distribution<float> blinkInterval_{3.0f, 7.0f};
-    std::uniform_real_distribution<float> dreamInterval_{5.0f, 8.0f};
+    std::uniform_real_distribution<float> dreamInterval_{7.0f, 11.0f};
     std::uniform_real_distribution<float> earTwitchInterval_{10.0f, 15.0f};
     std::uniform_int_distribution<int> deepSeconds_{120, 180};
     std::uniform_int_distribution<int> lightSeconds_{25, 40};
-    std::uniform_int_distribution<int> firstPetSymbolDelayMs_{4000, 6000};
+    std::uniform_int_distribution<int> firstPetSymbolDelayMs_{1200, 1800};
     std::uniform_int_distribution<int> petSymbolIntervalMs_{4000, 8000};
     std::bernoulli_distribution longPetPause_{0.25};
     std::bernoulli_distribution pickPetNote_{0.2};

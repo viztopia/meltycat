@@ -72,6 +72,8 @@ struct TailBand {
     Gdiplus::Color color;
 };
 
+inline Gdiplus::Color MouthRed(BYTE alpha = 255) { return Gdiplus::Color(alpha, 112, 42, 54); }
+
 struct SkinSpec {
     std::wstring name;
     std::wstring author;

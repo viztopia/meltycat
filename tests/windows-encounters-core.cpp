@@ -116,7 +116,9 @@ void CheckPlayerHunt(int& failures) {
         pose = withGuest.Frame(i % 2 ? 201 : 200);
         keptPlayer &= !withGuest.animation.AttentionOnGuest();
     }
-    Check(keptPlayer && pose.hunt == 0.0f && Near(pose.cursor.X, 200.5f),
+    // Alternating 201 and 200 at 10 ms settles into a two-frame cycle ending on 200.
+    const float decay = std::exp(-26.0f * 0.01f);
+    Check(keptPlayer && pose.hunt == 0.0f && Near(pose.cursor.X, 200 + decay / (1 + decay)),
           "slow movement keeps the player's attention after the real hunt has ended", failures);
     withGuest.Hold(200, 149);
     Check(!withGuest.animation.AttentionOnGuest(), "the cat has not returned before 1.5 seconds still", failures);
@@ -328,6 +330,9 @@ void CheckDozeAndPeek(int& failures) {
 
     driver.animation.ReleaseGuest();
     pose = driver.Hold(124, 30);
+    const float u = 0.30f / 0.36f;
+    Check(Near(pose.alert, u * u * (3 - 2 * u)), "release follows the wake curve", failures);
+    pose = driver.Hold(124, 6);
     Check(driver.animation.CatLooking() && pose.alert == 1.0f,
           "release restores real activity that accumulated under doze", failures);
 

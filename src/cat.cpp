@@ -19,7 +19,7 @@ constexpr float fullHeadLift = 20.0f;
 
 float UpperBodyBrace(const Pose& pose, float headroom) {
     // The resting ear silhouette already leaves a few pixels above it.
-    return pose.brace * std::min(1.0f, (headroom + 6.0f) / fullHeadLift);
+    return (pose.brace + 0.085f * pose.purr) * std::min(1.0f, (headroom + 6.0f) / fullHeadLift);
 }
 
 void Outline(GraphicsPath& path, std::initializer_list<PointF> points) {
@@ -227,7 +227,8 @@ TailPoints TailSpine(const Pose& pose, bool longhair, bool gentle) {
                             + 7.3f * pose.curl * u * std::sqrt(u);
         normalAngle += pose.tailWave * 0.75f * std::pow(u, 0.7f) * std::sin(pose.tailWavePhase - 6.5f * u);
         const float tip = std::max(0.0f, (u - 0.65f) / 0.35f);
-        const float straightAngle = raisedAngle - 0.22f * (1.0f - blend);
+        const float root = std::max(0.0f, 1 - 5 * u);
+        const float straightAngle = raisedAngle - (longhair ? 0.22f * (1 - blend) : 0.55f * root * root);
         const float raised = gentle ? 0.72f + 1.16f * u : straightAngle;
         float angle = blend * normalAngle * (1.0f - pose.brace) + raised * pose.brace;
         if (longhair) {
@@ -334,13 +335,13 @@ struct HeadPosition {
 
 HeadPosition PositionHead(const Pose& pose, float lift, bool longhair) {
     const PointF center{faceCenter.X + lift * 0.12f, faceCenter.Y - lift};
-    const Gaze gaze(pose.cursor, center, pose.alert);
+    const Gaze gaze(pose.headCursor.value_or(pose.cursor), center, pose.alert * (1 - 0.65f * pose.nuzzle));
     const float droop = 1.0f - pose.alert;
     const float settle = droop * droop;
     const float sleepDrop = 5.8f + (longhair ? 3.0f : 0.0f);
-    return {gaze, {center.X + gaze.x * 1.6f + settle * 5.5f + pose.grooveTilt * 1.2f + pose.headNudge.x,
-                   center.Y + gaze.y * 1.25f + droop * sleepDrop + pose.grooveNod * 2.4f + pose.headNudge.y},
-            -4.0f * gaze.x - 17.0f * droop + 5.0f * pose.grooveTilt + pose.headNudge.angle, settle};
+    return {gaze, {center.X + gaze.x * 1.6f + settle * 5.5f + pose.grooveTilt * 1.2f + pose.headNudge.x - 1.4f * pose.nuzzle,
+                   center.Y + gaze.y * 1.25f + droop * sleepDrop + pose.grooveNod * 2.4f + pose.headNudge.y - 0.8f * pose.nuzzle},
+            -4.0f * gaze.x - 17.0f * droop + 5.0f * pose.grooveTilt + pose.headNudge.angle - 4.8f * pose.nuzzle, settle};
 }
 
 // Draw one design on both sides. Move the pupil in screen direction after mirroring.
@@ -407,7 +408,7 @@ void DrawEye(Graphics& g, float side, const Gaze& gaze, const Gaze& pupilAim, co
                         tint(skin.eyelid.GetG(), skin.iris.GetG()),
                         tint(skin.eyelid.GetB(), skin.iris.GetB()));
         const float lidWidth = radiusX * (0.77f + 0.23f * pose.alert);
-        const float lidCurve = 2.1f - 2.8f * pose.squint;
+        const float lidCurve = 2.1f - 3.5f * pose.squint;
         if (!replacesEye(true)) {
             Stroke(g, {{-lidWidth, 0}, {-lidWidth * 0.48f, lidCurve}, {lidWidth * 0.43f, lidCurve}, {lidWidth, 0}},
                    lid, 1.35f + 0.4f * pose.squint);
@@ -416,7 +417,11 @@ void DrawEye(Graphics& g, float side, const Gaze& gaze, const Gaze& pupilAim, co
     }
     if (openOpacity > 0.0f) {
         g.ScaleTransform(1.0f, pose.eyeOpen);
-        const PointF pupil(pupilAim.x * (2.1f - 1.0f * pose.hunt), pupilAim.y * (1.65f - 0.72f * pose.hunt));
+        const auto ahead = [&](float eye, float head) {
+            return pose.peekTarget ? eye : std::clamp(eye + 0.8f * (eye - head), -1.35f, 1.35f);
+        };
+        const PointF pupil(ahead(pupilAim.x, gaze.x) * (2.1f - pose.hunt),
+                           ahead(pupilAim.y, gaze.y) * (1.65f - 0.72f * pose.hunt));
         if (!replacesEye(false)) DrawOpenEye(g, skin, pose, openOpacity, radiusX, radiusY, pupil);
         DrawEyeLayers(g, skin, pose, false, openOpacity, side, radiusX, radiusY, pupil);
     }
@@ -435,14 +440,14 @@ void DrawWhiskers(Graphics& g, float side, const Gaze& gaze, float cheekPress, C
     }
 }
 
-PointF EarPoint(float side, float x, float y, float twitch) {
-    const float flick = std::max(0.0f, side * twitch);
+PointF EarPoint(float side, float x, float y, const Pose& pose) {
+    const float flick = std::max(0.0f, side * pose.earTwitch);
     const float tip = std::clamp((-y - 22.0f) / 17.0f, 0.0f, 1.0f);
-    return {x + side * 5.3f * flick * tip, y + 3.3f * flick * tip};
+    return {x + side * (5.3f * flick + 5 * pose.yawn) * tip, y + (3.3f * flick + 3.6f * pose.yawn) * tip};
 }
 
-void LonghairEarOutline(GraphicsPath& ear, float side, float twitch, Ears ears) {
-    const auto p = [side, twitch](float x, float y) { return EarPoint(side, x * side, y, twitch); };
+void LonghairEarOutline(GraphicsPath& ear, float side, const Pose& pose, Ears ears) {
+    const auto p = [side, &pose](float x, float y) { return EarPoint(side, x * side, y, pose); };
     if (ears == Ears::Tufted) {
         Outline(ear, {p(10, -20), p(14, -27), p(23, -35), p(26, -39),
                       p(27, -41), p(28, -43), p(28, -45),
@@ -516,7 +521,33 @@ void LonghairFaceOutline(GraphicsPath& face, float settle, bool round) {
                    c(-37, -5), c(-34, -7), c(-33, -9)});
 }
 
+void DrawYawn(Graphics& g, const Gaze& gaze, float open) {
+    const float wide = 3.4f + 4.4f * open, top = 13.6f - 1.4f * open, drop = 11.8f * open;
+    const auto p = [&](float x, float y) { return gaze.Project(x, y, 16); };
+    GraphicsPath mouth;
+    Outline(mouth, {p(-wide, top + 0.6f), p(-wide * 0.5f, top - 0.9f), p(wide * 0.5f, top - 0.9f), p(wide, top + 0.6f),
+                    p(wide * 1.12f, top + drop * 0.55f), p(wide * 0.62f, top + drop), p(0, top + drop),
+                    p(-wide * 0.62f, top + drop), p(-wide * 1.12f, top + drop * 0.55f), p(-wide, top + 0.6f)});
+    const float u = std::min(1.0f, open * 5);
+    const BYTE alpha = static_cast<BYTE>(255 * (u * u * (3 - 2 * u)));
+    Fill(g, mouth, MouthRed(alpha));
+    const auto state = g.Save();
+    g.SetClip(&mouth, CombineModeIntersect);
+    FillShape(g, Color(alpha, 240, 138, 146),
+              {p(-wide * 0.62f, top + drop * 1.2f), p(-wide * 0.7f, top + drop * 0.5f), p(-wide * 0.2f, top + drop * 0.46f),
+               p(0, top + drop * 0.56f), p(wide * 0.2f, top + drop * 0.46f), p(wide * 0.7f, top + drop * 0.5f),
+               p(wide * 0.62f, top + drop * 1.2f)});
+    SolidBrush ivory(Color(alpha, 255, 246, 221));
+    for (float side : {-1.0f, 1.0f}) {
+        const PointF fang[]{p(side * wide * 0.44f, top - 1), p(side * wide * 0.86f, top - 0.4f),
+                            p(side * wide * 0.66f, top + 3.6f * open)};
+        g.FillPolygon(&ivory, fang, 3);
+    }
+    g.Restore(state);
+}
+
 void DrawChatterMouth(Graphics& g, const Gaze& gaze, const Pose& pose, const SkinSpec& skin) {
+    if (pose.yawn > 0) return DrawYawn(g, gaze, pose.yawn);
     if (pose.chatter <= 0) return;
 
     const float jawPulse = pose.chatterAge < 0 ? 0.0f : 0.5f + 0.5f * std::sin(51.0f * pose.chatterAge);
@@ -570,7 +601,7 @@ void ShorthairHeadOutline(GraphicsPath& silhouette, const Pose& pose, float sett
     const float cheekEdge = -31.0f - 1.5f * squash;
     // The two lowest curves flatten and widen the cheek as the head settles onto the ledge.
     const auto ear = [&pose](float side, float x, float y) {
-        return EarPoint(side, x, y, pose.earTwitch);
+        return EarPoint(side, x, y, pose);
     };
     if (ears == Ears::Folded) {
         const PointF crown[]{{cheekEdge, 4}, {-32, -5}, {-28, -12}, {-24, -17},
@@ -585,9 +616,9 @@ void ShorthairHeadOutline(GraphicsPath& silhouette, const Pose& pose, float sett
         const PointF crown[]{{cheekEdge, 4}, {-32, -5}, {-28, -12}, {-24, -17},
                              ear(-1, -25, -24), ear(-1, -24, -34), ear(-1, -22, -39),
                              ear(-1, -21, -42), ear(-1, -18, -41), ear(-1, -16, -38),
-                             ear(-1, -12, -33), ear(-1, -8.5f, -26), {-5.5f, -22},
-                             {0, -23.5f}, {7, -23.8f}, {12, -22},
-                             ear(1, 16, -28), ear(1, 23, -35), ear(1, 28, -37),
+                             ear(-1, -12, -33), ear(-1, -8.5f, -28), {-5.5f, -24.2f},
+                             {0, -25.8f}, {6.5f, -25.8f}, {12, -24.2f},
+                             ear(1, 16, -29), ear(1, 23, -35), ear(1, 28, -37),
                              ear(1, 31, -38.4f), ear(1, 33, -36.4f), ear(1, 33, -33),
                              ear(1, 33, -26), {32, -20}, {30, -15}, {35, -10}, {38, -3}, {38, 5}};
         silhouette.AddBeziers(crown, static_cast<INT>(std::size(crown)));
@@ -614,7 +645,7 @@ void DrawHead(Graphics& g, const Pose& pose, const SkinSpec& skin, float lift,
     const auto transform = [&](const Mark& mark, bool mirrored, PointF point) {
         switch (mark.space) {
         case Space::Skull: return LonghairCheek(point.X, point.Y, settle);
-        case Space::Ear: return EarPoint(EarSide(mark, mirrored), point.X, point.Y, pose.earTwitch);
+        case Space::Ear: return EarPoint(EarSide(mark, mirrored), point.X, point.Y, pose);
         default: return ProjectHeadMark(gaze, mark, point);
         }
     };
@@ -628,7 +659,7 @@ void DrawHead(Graphics& g, const Pose& pose, const SkinSpec& skin, float lift,
     if (longhair) {
         for (float side : {-1.0f, 1.0f}) {
             GraphicsPath ear;
-            LonghairEarOutline(ear, side, pose.earTwitch, skin.ears);
+            LonghairEarOutline(ear, side, pose, skin.ears);
             Fill(g, ear, skin.ear);
             DrawFurOutline(g, ear, skin);
             DrawMarks(g, ear, skin, Part::Ear, settle, 0, transform, side);
@@ -648,13 +679,14 @@ void DrawHead(Graphics& g, const Pose& pose, const SkinSpec& skin, float lift,
         g.SetClip(&face, CombineModeIntersect);
         for (float side : {-1.0f, 1.0f}) {
             const float offset = side < 0 ? -3.0f : 0.0f;
-            const auto p = [&](float x, float y) { return EarPoint(side, side * (x + offset), y, pose.earTwitch); };
+            const auto p = [&](float x, float y) { return EarPoint(side, side * (x + offset), y, pose); };
             Stroke(g, {p(15, -23), p(18, -19), p(24, -17), p(28, -23)}, skin.crease, 1.2f);
         }
         g.Restore(creaseState);
     }
     DrawChatterMouth(g, gaze, pose, skin);
-    const auto pupilAim = pose.peekTarget ? Gaze(*pose.peekTarget, head.center, 1.0f) : gaze;
+    const auto pupilAim = pose.peekTarget ? Gaze(*pose.peekTarget, head.center, 1.0f)
+        : Gaze(pose.cursor, {faceCenter.X + lift * 0.12f, faceCenter.Y - lift}, pose.alert * (1 - 0.65f * pose.nuzzle));
     for (const float side : {-1.0f, 1.0f}) {
         DrawEye(g, side, gaze, pupilAim, pose, skin);
         if (longhair) {
@@ -703,9 +735,10 @@ void DrawLonghairRuff(Graphics& g, float brace, const SkinSpec& skin) {
 }
 
 void BodyOutline(GraphicsPath& silhouette, float brace, const SkinSpec& skin) {
+    const float backY = skin.longhair ? 39 - 5 * brace : 46 - 6 * brace;
     if (skin.longhair) {
-        Outline(silhouette, {{56, 60 - 19 * brace}, {66, 36 - 20 * brace}, {103, 33 - 9 * brace}, {125, 39},
-                             {143, 43}, {155, 54}, {161, 68},
+        Outline(silhouette, {{56, 60 - 19 * brace}, {66, 36 - 20 * brace}, {103, 33 - 9 * brace}, {125, backY},
+                             {143, backY + (6 + 4 * brace) * 18 / 22}, {155, 54}, {161, 68},
                              {160, 68}, {159, 68}, {158, 68},
                              {164, 77}, {167, 88}, {165, 100},
                              {164, 98}, {163, 97}, {162, 96},
@@ -717,11 +750,12 @@ void BodyOutline(GraphicsPath& silhouette, float brace, const SkinSpec& skin) {
                              {54, 74 - 11 * brace}, {53, 65 - 15 * brace}, {56, 60 - 19 * brace}});
         return;
     }
-    const PointF shoulder[]{{62, 52 - 22 * brace}, {80, 42 - 22 * brace}, {106, 43 - 12 * brace}, {127, 46}};
+    const PointF shoulder[]{{62, 52 - 22 * brace}, {80, 42 - 22 * brace}, {106, 43 - 12 * brace}, {127, backY}};
     silhouette.AddBeziers(shoulder, static_cast<INT>(std::size(shoulder)));
-    const PointF back[]{{127, 46}, {166.5f, 51.64f}, {171, 107}, {161.5f, 127},
-                        {158.65f, 133}, {149, 133}, {143, 127},
-                        {138, 122}, {139, 111}, {137, 101},
+    const PointF back[]{{127, backY}, {166.5f, backY + (3 + 6 * brace) * 39.5f / 21}, {171, 107},
+                        {161.5f + 1.5f * brace, 127 - 3.5f * brace},
+                        {158.65f + 1.95f * brace, 133 - 4.55f * brace}, {149, 133 - 3.5f * brace}, {143, 127 - 2 * brace},
+                        {138, 122 - 0.75f * brace}, {139, 111}, {137, 101},
                         {135, 91}, {129, 84}, {117, 81 + 4 * brace}};
     silhouette.AddBeziers(back, static_cast<INT>(std::size(back)));
     const PointF belly[]{{117, 81 + 4 * brace}, {105, 78 + 8 * brace}, {93, 80 + 5 * brace}, {82, 79 + 3 * brace},
@@ -871,35 +905,61 @@ void DrawNearFrontPaw(Graphics& g, const GraphicsPath& body, const SkinSpec& ski
     g.Restore(state);
 }
 
-void DrawDreams(Graphics& g, const Pose& pose) {
+bool HighBackAccessory(const SkinSpec& skin) {
+    for (const auto& item : skin.accessories) {
+        if (item.mark.part != Part::Body) continue;
+        for (const auto& command : item.mark.path)
+            for (const auto& point : command.points)
+                if (point.X >= 90 && point.X <= 145 && point.Y < 38) return true;
+    }
+    return false;
+}
+
+void DrawDreams(Graphics& g, const Pose& pose, const SkinSpec& skin) {
+    const bool compact = pose.dreamCount > 0 && HighBackAccessory(skin);
     for (int i = 0; i < pose.dreamCount; ++i) {
         const float phase = (pose.dreamAge - i * dreamStagger) / dreamLifetime;
         if (phase <= 0 || phase >= 1) continue;
 
         const float opacity = std::sin(3.14159265f * phase);
-        const float x = 98.0f + 14.0f * i + 12.0f * phase;
-        const float y = 38.0f - 7.0f * i - 18.0f * phase;
+        const float rise = phase * (1.5f - 0.5f * phase);
+        const float x = compact ? 131 + 9 * i + 5 * rise : 98 + 14 * i + 10 * rise;
+        const float y = 31 - (compact ? 8 : 6) * i - 15 * rise;
         const float size = 6.7f + 1.6f * i + 1.7f * phase;
-        const PointF letter[] = {{x, y}, {x + size, y}, {x, y + size}, {x + size, y + size}};
-        Pen rim(Color(static_cast<BYTE>(96 * opacity), 46, 53, 52), 2.5f);
-        rim.SetLineJoin(LineJoinRound);
-        g.DrawLines(&rim, letter, 4);
-        Pen ink(Color(static_cast<BYTE>(163 * opacity), 235, 241, 227), 1.35f);
-        ink.SetLineJoin(LineJoinRound);
-        g.DrawLines(&ink, letter, 4);
+        const auto p = [&](float u, float v) { return PointF{x + size * u, y + size * v}; };
+        const PointF letter[]{p(0, 0), p(0.27f, -0.07f), p(0.65f, -0.10f), p(0.94f, -0.09f),
+                              p(0.74f, 0.24f), p(0.28f, 0.60f), p(0.04f, 0.94f),
+                              p(0.34f, 0.88f), p(0.73f, 0.84f), p(1, 0.85f)};
+        const auto stroke = [&](Color color, float thickness) {
+            Pen pen(color, thickness);
+            pen.SetLineJoin(LineJoinRound);
+            pen.SetStartCap(LineCapRound);
+            pen.SetEndCap(LineCapRound);
+            g.DrawBeziers(&pen, letter, static_cast<INT>(std::size(letter)));
+        };
+        stroke(Color(static_cast<BYTE>(215 * opacity), 255, 252, 246), 0.26f * size + 1.5f);
+        stroke(Color(static_cast<BYTE>(255 * opacity), 113, 108, 151), 0.26f * size);
     }
 }
 
-void DrawPetSymbols(Graphics& g, const Pose& pose) {
+void DrawPetSymbols(Graphics& g, const Pose& pose, const SkinSpec& skin) {
+    const float start = pose.petSymbolCount > 0 && HighBackAccessory(skin) ? 135.0f : 102.0f;
     for (int i = 0; i < pose.petSymbolCount; ++i) {
         const float phase = (pose.petSymbolAge - i * petSymbolStagger) / petSymbolLifetime;
         if (phase <= 0 || phase >= 1) continue;
 
         const float opacity = std::min(1.0f, phase * 7.0f) * std::min(1.0f, (1.0f - phase) * 2.6f);
-        const float x = 102.0f + 13.0f * i + 9.0f * phase;
-        const float y = 32.0f - 7.0f * i - 19.0f * phase;
-        const float size = (i == 0 ? 5.2f : 4.2f) * (0.76f + 0.24f * std::min(1.0f, phase * 6.0f));
-        const auto p = [x, y, size](float dx, float dy) { return PointF{x + size * dx, y + size * dy}; };
+        const float drift = std::sin(2 * 3.14159265f * phase);
+        const float sway = i == 0 ? -drift : drift;
+        const float x = start + 15 * i + 8 * phase + 1.7f * sway;
+        const float y = 32 - 6 * i - 18 * phase - 0.8f * drift;
+        const float pop = std::min(1.0f, phase * 5) - 1;
+        const float size = (i == 0 ? 6.0f : 4.6f) * (1 + pop * pop * (1.55f * pop + 1));
+        const float tilt = pose.petIsNote ? 0 : (i == 0 ? -0.16f : 0.21f) + 0.12f * sway;
+        const float jelly = 0.14f * std::exp(-7 * phase) * std::sin(16 * phase);
+        const auto p = [&](float dx, float dy) {
+            return PointF{x + size * (1 + jelly) * (dx - tilt * dy), y + size * (1 - jelly) * (dy + tilt * dx)};
+        };
         GraphicsPath symbol;
         if (pose.petIsNote) {
             // One continuous eighth-note silhouette stays legible at desktop scale.
@@ -910,10 +970,10 @@ void DrawPetSymbols(Graphics& g, const Pose& pose) {
                              p(-1.0f, 0.42f), p(-0.4f, 0.09f), p(0, 0.25f),
                              p(0, 0), p(0, -0.87f), p(0, -1.25f)});
         } else {
-            Outline(symbol, {p(0, -0.29f), p(-0.46f, -1.09f), p(-1.23f, -0.67f), p(-0.96f, -0.04f),
-                             p(-0.77f, 0.43f), p(-0.27f, 0.70f), p(0, 0.99f),
-                             p(0.27f, 0.70f), p(0.77f, 0.43f), p(0.96f, -0.04f),
-                             p(1.23f, -0.67f), p(0.46f, -1.09f), p(0, -0.29f)});
+            Outline(symbol, {p(0, -0.31f), p(-0.50f, -1.19f), p(-1.22f, -0.64f), p(-0.92f, 0.01f),
+                             p(-0.72f, 0.45f), p(-0.23f, 0.85f), p(0, 0.96f),
+                             p(0.23f, 0.85f), p(0.72f, 0.45f), p(0.92f, 0.01f),
+                             p(1.22f, -0.64f), p(0.50f, -1.19f), p(0, -0.31f)});
         }
         const BYTE fillAlpha = static_cast<BYTE>(246 * opacity);
         const BYTE edgeAlpha = static_cast<BYTE>(220 * opacity);
@@ -922,6 +982,9 @@ void DrawPetSymbols(Graphics& g, const Pose& pose) {
         edge.SetLineJoin(LineJoinRound);
         g.FillPath(&fill, &symbol);
         g.DrawPath(&edge, &symbol);
+        if (!pose.petIsNote)
+            Stroke(g, {p(-0.69f, -0.20f), p(-0.68f, -0.36f), p(-0.57f, -0.46f), p(-0.44f, -0.46f)},
+                   Color(static_cast<BYTE>(222 * opacity), 255, 249, 227), 0.18f * size);
     }
 }
 
@@ -943,7 +1006,7 @@ bool HitsPettingArea(PointF cursor, const Pose& pose, const SkinSpec& skin, floa
             if (shape.IsVisible(local)) return true;
             for (float side : {-1.0f, 1.0f}) {
                 shape.Reset();
-                LonghairEarOutline(shape, side, pose.earTwitch, skin.ears);
+                LonghairEarOutline(shape, side, pose, skin.ears);
                 if (shape.IsVisible(local)) return true;
             }
         } else {
@@ -1026,8 +1089,8 @@ void Draw(Graphics& g, const Pose& pose, const SkinSpec& skin, float headroom,
     if (overBody) overBody(g);
     DrawHead(g, pose, skin, brace * fullHeadLift, skin.accessories);
     if (overHead) overHead(g);
-    DrawDreams(g, pose);
-    DrawPetSymbols(g, pose);
+    DrawDreams(g, pose, skin);
+    DrawPetSymbols(g, pose, skin);
 }
 
 // Source-over for premultiplied BGRA. Skip transparent blocks and copy opaque
@@ -1093,12 +1156,14 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
     // Two full-size layers, limited to 8 MiB in total. Wait for a repeated pose
     // before caching so a moving part is painted directly onto the destination.
     const bool reuse = previous_ && count <= 1024 * 1024;
-    const bool sameBody = reuse && previous_->brace == pose.brace &&
+    const bool sameBody = reuse && previous_->purr == pose.purr && previous_->brace == pose.brace &&
                           previous_->pawTuckLeft == pose.pawTuckLeft && previous_->pawTuckRight == pose.pawTuckRight;
     const bool sameHead = reuse && pose.chatter == 0 && HeadKey(pose).SameDrawing(HeadKey(*previous_));
     // During a blink the eyes change but the projected hair and crown do not.
     // Reuse the head buffer for just the front accessories in that case.
     const bool sameFront = reuse && !sameHead && hasFront_ &&
+        previous_->purr == pose.purr && previous_->nuzzle == pose.nuzzle && previous_->yawn == pose.yawn &&
+        previous_->headCursor.value_or(previous_->cursor).Equals(pose.headCursor.value_or(pose.cursor)) &&
         previous_->brace == pose.brace && previous_->alert == pose.alert &&
         previous_->cursor.X == pose.cursor.X && previous_->cursor.Y == pose.cursor.Y &&
         previous_->earTwitch == pose.earTwitch && previous_->grooveTilt == pose.grooveTilt &&
@@ -1134,8 +1199,8 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
             PaintTail(g, pose, *skin, brace);
             body(g);
             head(g, HeadPass::All);
-            DrawDreams(g, pose);
-            DrawPetSymbols(g, pose);
+            DrawDreams(g, pose, *skin);
+            DrawPetSymbols(g, pose, *skin);
         });
         return;
     }
@@ -1152,13 +1217,15 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
     }
     if (pose.dreamCount || pose.petSymbolCount) {
         paint(pixels, [&](Graphics& g) {
-            DrawDreams(g, pose);
-            DrawPetSymbols(g, pose);
+            DrawDreams(g, pose, *skin);
+            DrawPetSymbols(g, pose, *skin);
         });
     }
 }
 
 bool Pose::SameDrawing(const Pose& other) const {
+    if (purr != other.purr || nuzzle != other.nuzzle || yawn != other.yawn) return false;
+    if (alert != 0 && !headCursor.value_or(cursor).Equals(other.headCursor.value_or(other.cursor))) return false;
     if (headNudge.x != other.headNudge.x || headNudge.y != other.headNudge.y ||
         headNudge.angle != other.headNudge.angle || tailBrace != other.tailBrace) return false;
     if (swing != other.swing || curl != other.curl || eyeOpen != other.eyeOpen ||
@@ -1178,10 +1245,10 @@ bool Pose::SameDrawing(const Pose& other) const {
            (!peekTarget || (peekTarget->X == other.peekTarget->X && peekTarget->Y == other.peekTarget->Y));
 }
 
-void DrawDreamOverlay(Graphics& g, const Pose& pose) {
+void DrawDreamOverlay(Graphics& g, const Pose& pose, const SkinSpec& skin) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
-    DrawDreams(g, pose);
+    DrawDreams(g, pose, skin);
 }
 
 void DrawTrayIcon(Graphics& g, const SkinSpec& skin) {

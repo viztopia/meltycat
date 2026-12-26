@@ -386,7 +386,7 @@ SkinSpec ParseObject(const JsonObject& object) {
     const bool dark = 0.2126 * spec.coat.GetR() + 0.7152 * spec.coat.GetG() + 0.0722 * spec.coat.GetB() < 127.5;
     spec.whisker = palette.Paint(L"whisker").value_or(dark ? Color(240, 159, 162, 165) : Color(180, 161, 139, 132));
     spec.crease = palette.Paint(L"crease").value_or(dark ? Color(215, 131, 138, 140) : Color(195, 145, 122, 116));
-    spec.mouth = palette.Paint(L"mouth").value_or(Color(255, 14, 12, 17));
+    spec.mouth = palette.Paint(L"mouth").value_or(MouthRed());
 
     if (const auto eyes = root.Array(L"eyeLayers")) {
         if (eyes.Size() > 32) root.Fail(L"eyeLayers", L"at most 32");

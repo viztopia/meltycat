@@ -66,7 +66,7 @@ Colours are `"#RRGGBB"` or `"#RRGGBBAA"` (AA is opacity, FF opaque).
 | `faceOutline` | Longhair face edge | `outline` |
 | `whisker` | Whiskers | light grey on dark coats, warm grey on light coats |
 | `crease` | Lines between the toes and along the ear folds | as whisker |
-| `mouth` | Inside of the mouth when it chatters | `#0E0C11` |
+| `mouth` | Inside of the mouth when it chatters | `#702A36` |
 
 Pick colours from the photo in good light, not from deep shadows or highlights. Outlines look best a little darker
 than the coat with some transparency, for example `#5C4737B4` on a brown tabby.
