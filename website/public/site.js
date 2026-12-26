@@ -80,6 +80,7 @@ let mouse = null, lastInput = null, night = null, pose = null;
 MeltyCat.timing.levelTwoDelay /= 2;
 MeltyCat.timing.levelThreeDelay /= 2;
 const anim = new MeltyCat.Animation();
+anim.holdsStill = reduce;
 const ctx = cat.getContext('2d');
 function sizeCat() {
   cat.width = Math.round(FW * k * devicePixelRatio);
@@ -445,7 +446,9 @@ function tick(ms) {
   // The page opens on a cat that is already awake, rather than one waiting for the pointer to rouse it.
   if (first) anim.lastActivity = now;
   if (night) stepNight(ms, dt);
+  anim.musicPlaying = act === MUSIC && player.playing;
   pose = anim.sample(now, here, 1, first);
+  if (reduce) pose.purr = pose.nuzzle = 0;
   first = false;
   const pp = poof ? poofStep(ms) : 0;
   render(pose);

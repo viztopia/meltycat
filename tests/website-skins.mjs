@@ -91,6 +91,74 @@ check(sharp > 2.4 && sharp > 1.5 * gentle, `a sharp tail tip twitches fast durin
 check(gentle > 0 && gentle < 2, `a gentle tail tip flicks slowly during sustained hunting (${gentle})`);
 check(fastestTip('gentle', true) < fastestTip('sharp', true), 'a gentle longhair tail flicks slower too');
 
+// The rest follows macos/Tests/main.swift. A page has no deep sleep, so half a minute asleep counts as one.
+const {newPose} = context.MeltyCat;
+class Driver {
+  constructor(seed = 1) {
+    this.now = 1000; this.input = 1000; this.cursor = {x: 200, y: 300};
+    let state = seed;
+    this.anim = new Animation(() => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648; });
+  }
+  run(seconds, move, over = false) {
+    return Array.from({length: Math.round(seconds * 60)}, (_, i) => {
+      this.now += 1 / 60;
+      if (move) { this.cursor = move(i / 60); this.input = this.now; }
+      this.anim.observe(this.now, this.cursor, this.input, 1, over);
+      return this.anim.sample(this.now, this.cursor, 1, false);
+    });
+  }
+  still(seconds) { return this.run(seconds); }
+  jiggle(seconds) { return this.run(seconds, t => ({x: 200 + 30 * Math.sin(8 * t), y: 300})); }
+  stroke(seconds) { return this.run(seconds, t => ({x: 65 - 15 * Math.cos(10 * t), y: 40}), true); }
+}
+const most = values => Math.max(...values), seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+{
+  const d = new Driver(5);
+  d.jiggle(1);
+  const turned = d.run(1.5, () => ({x: -160, y: 53}));
+  check(turned[5].cursor.x < turned[5].headCursor.x - 20 && turned[5].headCursor.x < 200, 'the eyes lead the head');
+  check(turned.at(-1).headCursor.x === turned.at(-2).headCursor.x, 'the head comes to rest');
+}
+{
+  const rested = seed => { const d = new Driver(seed); d.jiggle(1); d.still(40); return d; };
+  const woken = (() => { const d = rested(19); return [...d.jiggle(.5), ...d.still(4)]; })();
+  check(most(woken.map(p => p.yawn)) > .99, 'a cat that has slept half a minute yawns when it wakes');
+  check(woken.slice(0, 60).every(p => p.yawn === 0), 'but not before it has its eyes open');
+  const end = woken.at(-1);
+  check(end.yawn === 0 && end.eyeOpen > .9 && end.headNudge.y === 0 && end.headNudge.angle === 0, 'and is itself again afterwards');
+  check(seeds.every(seed => { const d = rested(seed); return [...d.jiggle(.5), ...d.still(4)].some(p => p.yawn > .99); }), 'every time');
+  check(seeds.every(seed => { const d = new Driver(seed); d.jiggle(1); d.still(28); return [...d.jiggle(.5), ...d.still(4)].every(p => p.yawn === 0); }),
+    'no yawn after a short nap');
+  const held = rested(19);
+  held.anim.holdsStill = true;
+  check([...held.jiggle(.5), ...held.still(4)].every(p => p.yawn === 0 && p.headNudge.y === 0), 'nor under reduced motion or while it is being dressed');
+  const danced = new Driver(19);
+  danced.jiggle(1);
+  danced.anim.musicPlaying = true;
+  danced.still(40);
+  danced.anim.musicPlaying = false;
+  check([...danced.jiggle(.5), ...danced.still(4)].every(p => p.yawn === 0), 'nor after a doze with music on');
+  const stroked = rested(19), before = [...stroked.jiggle(.5), ...stroked.still(1.6)], all = [...before, ...stroked.stroke(1.5)];
+  check(before.at(-1).yawn > .9 && all.at(-1).yawn === 0, 'a hand ends the yawn');
+  check(most(all.slice(1).map((p, i) => all[i].yawn - p.yawn)) < .15, 'and the mouth closes rather than vanishing');
+}
+{
+  const d = new Driver(3);
+  d.jiggle(1);
+  check(d.stroke(2.5).every(p => p.purr === 0 && p.nuzzle === 0), 'no purring before the cat settles into being petted');
+  const petted = d.stroke(3);
+  check(petted.slice(0, 180).some(p => p.petSymbolCount > 0 && !p.petIsNote), 'the first heart follows the squint');
+  check(petted.some(p => p.purr > .5 && p.nuzzle > .5) && petted.every(p => p.hunt === 0 && p.brace === 0), 'a petted cat purrs with its body, without hunting');
+  const released = d.still(2).at(-1);
+  check(released.purr === 0 && released.nuzzle === 0, 'and relaxes afterwards');
+}
+{
+  const spine = tailSpine({...newPose({x: 56, y: 53}), brace: 1}, false, false);
+  const angle = i => Math.atan2(spine[i].x - spine[i - 1].x, spine[i].y - spine[i - 1].y);
+  check(angle(1) < 1.4 && Math.abs(angle(5) - 1.77) < .01 && Math.abs(angle(24) - 1.77) < .01, 'a raised short tail bends in its first fifth and is straight from there');
+}
+check([read({}).mouth?.r, read({}).mouth?.g, read({}).mouth?.b].join() === '112,42,54', 'a mouth nobody chose a colour for is wine red');
+
 // Fades, outlines and the skin's own eyes, as the apps read them.
 const square = 'M 0 0 L 4 0 L 4 4 Z';
 const styled = read({accessories: [{part: 'head', space: 'head', color: '#FF0000', fadeTo: '#0000FF', stroke: '#FFFFFF', strokeWidth: 9, path: square}],

@@ -3,21 +3,25 @@
 'use strict';
 const MeltyCat = (() => {
 const GEO = {width: 224, height: 190, topPadding: 24, cornerX: 152, cornerY: 72, foldedRight: 167};
-const dreamLifetime = 1.8, dreamStagger = 0.32;
+const dreamLifetime = 3.2, dreamStagger = 0.8;
 const chatterMarkLifetime = 0.48, chatterMarkStagger = 0.08;
-const petSymbolLifetime = 1.55, petSymbolStagger = 0.23;
+const petSymbolLifetime = 2.6, petSymbolStagger = 0.45;
 
 const pt = (x, y) => ({x, y});
 const argb = (a, r, g, b) => ({a, r, g, b});
 const css = c => `rgba(${c.r},${c.g},${c.b},${c.a / 255})`;
 const degrees = v => v * Math.PI / 180;
 const clamp01 = v => Math.min(Math.max(v, 0), 1);
+// Inside of the mouth: the default for the chattering one, and every cat's when it yawns.
+const mouthRed = argb(255, 112, 42, 54);
 
+// `headCursor` is where the head is turned while the eyes, at `cursor`, are already there.
 function newPose(cursor) {
   return {cursor, swing: 0, curl: 0, eyeOpen: 1, tailDirection: 1, alert: 1, tailMotion: 1, dreamAge: 0,
     dreamCount: 0, hunt: 0, brace: 0, tailTwitch: 0, chatter: 0, chatterAge: -1, earTwitch: 0, chatterCode: '',
-    squint: 0, petSymbolAge: 0, petSymbolCount: 0, pawTuckLeft: 0, pawTuckRight: 0, tailWave: 0, tailWavePhase: 0,
-    petIsNote: false, grooveNod: 0, grooveTilt: 0};
+    squint: 0, purr: 0, nuzzle: 0, petSymbolAge: 0, petSymbolCount: 0, pawTuckLeft: 0, pawTuckRight: 0, tailWave: 0,
+    tailWavePhase: 0, petIsNote: false, grooveNod: 0, grooveTilt: 0, headCursor: null, yawn: 0,
+    headNudge: {x: 0, y: 0, angle: 0}};
 }
 
 // Affine transforms as CoreGraphics has them: x' = a x + c y + e, y' = b x + d y + f.
@@ -171,8 +175,8 @@ function draw(g, pose, spec, headroom) {
   drawNearFrontPaw(g, body, spec, brace, pose.brace, tucks.near);
   if (spec.isLonghair) drawLonghairRuff(g, brace, spec);
   drawHead(g, pose, spec, brace * fullHeadLift);
-  drawDreams(g, pose);
-  drawPetSymbols(g, pose);
+  drawDreams(g, pose, spec);
+  drawPetSymbols(g, pose, spec);
 }
 
 // 32 x 32 head for the menu bar, as DrawTrayIcon.
@@ -202,7 +206,7 @@ function hitsPettingArea(cursor, pose, spec, headroom) {
   if (Math.abs(local.x) <= 44 && local.y >= -48 && local.y <= 29) {
     if (spec.isLonghair) {
       if (contains(longhairFaceOutline(head.settle, spec.face), local)) return true;
-      for (const side of [-1, 1]) if (contains(longhairEarOutline(side, pose.earTwitch, spec.ears), local)) return true;
+      for (const side of [-1, 1]) if (contains(longhairEarOutline(side, pose, spec.ears), local)) return true;
     } else if (contains(shorthairHeadOutline(pose, head.settle, spec.ears), local)) {
       return true;
     }
@@ -217,7 +221,7 @@ function hitsPettingArea(cursor, pose, spec, headroom) {
 }
 
 // The resting ear silhouette already leaves a few pixels above it.
-const upperBodyBrace = (pose, headroom) => pose.brace * Math.min(1, (headroom + 6) / fullHeadLift);
+const upperBodyBrace = (pose, headroom) => (pose.brace + 0.085 * pose.purr) * Math.min(1, (headroom + 6) / fullHeadLift);
 
 function drawFurOutline(g, path, spec) {
   if (spec.outline) strokePath(g, path, spec.outline, spec.isLonghair ? 1 : 0.8, 'butt', 'round');
@@ -304,7 +308,9 @@ function tailSpine(pose, longhair, gentle) {
     const normalAngle = restingAngle * pose.tailMotion + pose.swing * (0.32 + 0.77 * u)
       + 7.3 * pose.curl * u * Math.sqrt(u) + wave;
     const tip = Math.max(0, (u - 0.65) / 0.35);
-    const straightAngle = raisedAngle - 0.22 * (1 - blend);
+    // Straight and alert, but for a soft first fifth where a short tail leaves the rump.
+    const root = Math.max(0, 1 - 5 * u);
+    const straightAngle = raisedAngle - (longhair ? 0.22 * (1 - blend) : 0.55 * root * root);
     // A gentle short tail rises in a hook from the base instead of straightening.
     const raised = gentle ? 0.72 + 1.16 * u : straightAngle;
     let angle = blend * normalAngle * (1 - pose.brace) + raised * pose.brace;
@@ -403,19 +409,22 @@ const longhairSleepDrop = 3;
 
 function positionHead(pose, lift, longhair) {
   const center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift);
-  const gaze = gazeAt(pose.cursor, center, pose.alert);
+  const gaze = gazeAt(pose.headCursor ?? pose.cursor, center, pose.alert * (1 - 0.65 * pose.nuzzle));
   const droop = 1 - pose.alert;
   const settle = droop * droop;
+  const nudge = {x: pose.headNudge.x - 1.4 * pose.nuzzle, y: pose.headNudge.y - 0.8 * pose.nuzzle,
+    angle: pose.headNudge.angle - 4.8 * pose.nuzzle};
   return {gaze,
-    center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2,
-      center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0)) + pose.grooveNod * 2.4),
-    angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt, settle};
+    center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2 + nudge.x,
+      center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0)) + pose.grooveNod * 2.4 + nudge.y),
+    angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle};
 }
 
-function earPoint(side, x, y, twitch) {
+// `twitch` flicks one ear; a yawn lays both out to the sides.
+function earPoint(side, x, y, twitch, yawn) {
   const flick = Math.max(0, side * twitch);
   const tip = Math.min(Math.max((-y - 22) / 17, 0), 1);
-  return pt(x + side * 5.3 * flick * tip, y + 3.3 * flick * tip);
+  return pt(x + side * (5.3 * flick + 5 * yawn) * tip, y + (3.3 * flick + 3.6 * yawn) * tip);
 }
 
 // How much wider a sleeping shorthair's lower cheek spreads than the original squash.
@@ -452,7 +461,7 @@ const domeDepth = (d, p, base) => {
 function headFrame(pose, head) {
   return {settle: head.settle, brace: 0, place: (mark, mirrored, p) => {
     if (mark.space === 'skull') return longhairCheek(p.x, p.y, head.settle);
-    if (mark.space === 'ear') return earPoint(earSide(mark, mirrored), p.x, p.y, pose.earTwitch);
+    if (mark.space === 'ear') return earPoint(earSide(mark, mirrored), p.x, p.y, pose.earTwitch, pose.yawn);
     // Worn on the head with no depth of its own, a thing lies on the head's curved front.
     const base = q => mark.onHead ? domeDepth(HEAD_DOME, q, 0) : mark.depth;
     if (!mark.dome) return head.gaze.project(p.x, p.y, base(p));
@@ -475,7 +484,7 @@ function drawHead(g, pose, spec, lift) {
   let silhouette;
   if (spec.isLonghair) {
     for (const side of [-1, 1]) {
-      const ear = longhairEarOutline(side, pose.earTwitch, spec.ears);
+      const ear = longhairEarOutline(side, pose, spec.ears);
       fill(g, spec.ear, ear);
       drawFurOutline(g, ear, spec);
       g.save();
@@ -504,14 +513,15 @@ function drawHead(g, pose, spec, lift) {
     clipTo(g, silhouette);
     for (const side of [-1, 1]) {
       const offset = side < 0 ? -3 : 0;
-      const p = (x, y) => earPoint(side, side * (x + offset), y, pose.earTwitch);
+      const p = (x, y) => earPoint(side, side * (x + offset), y, pose.earTwitch, pose.yawn);
       stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2);
     }
     g.restore();
   }
   drawChatterMouth(g, gaze, pose, spec);
+  const look = gazeAt(pose.cursor, pt(faceCenter.x + lift * 0.12, faceCenter.y - lift), pose.alert * (1 - 0.65 * pose.nuzzle));
   for (const side of [-1, 1]) {
-    drawEye(g, side, gaze, pose, spec);
+    drawEye(g, side, gaze, look, pose, spec);
     if (spec.isLonghair) {
       for (const row of [0, 1]) {
         const w = (x, y) => gaze.project(side * x, y, 10);
@@ -533,7 +543,7 @@ function drawEyeLayers(g, spec, closed, settle, brace, place) {
   }
 }
 
-function drawEye(g, side, gaze, pose, spec) {
+function drawEye(g, side, gaze, look, pose, spec) {
   const center = gaze.project(side * 13.6, -1, 15);
   const radiusX = 9.7 * (1 - side * gaze.x * 0.17);
   const radiusY = 9.1 * (1 - Math.abs(gaze.y) * 0.14);
@@ -547,7 +557,7 @@ function drawEye(g, side, gaze, pose, spec) {
     const lid = argb(255, tint(spec.eyelid.r, spec.iris.r), tint(spec.eyelid.g, spec.iris.g),
       tint(spec.eyelid.b, spec.iris.b));
     const lidWidth = radiusX * (0.77 + 0.23 * pose.alert);
-    const lidCurve = 2.1 - 2.8 * pose.squint;
+    const lidCurve = 2.1 - 3.5 * pose.squint;
     if (!spec.eyeLayers.some(layer => layer.closed && !layer.over)) {
       stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
         lid, 1.35 + 0.4 * pose.squint);
@@ -560,8 +570,10 @@ function drawEye(g, side, gaze, pose, spec) {
     return;
   }
   g.scale(1, pose.eyeOpen);
-  const pupilX = gaze.x * (2.1 - 1.0 * pose.hunt);
-  const pupilY = gaze.y * (1.65 - 0.72 * pose.hunt);
+  // While the head is still turning, the pupils lead it, but never leave the eye.
+  const ahead = (eye, head) => Math.min(Math.max(eye + 0.8 * (eye - head), -1.35), 1.35);
+  const pupilX = ahead(look.x, gaze.x) * (2.1 - 1.0 * pose.hunt);
+  const pupilY = ahead(look.y, gaze.y) * (1.65 - 0.72 * pose.hunt);
   const openLayers = () => drawEyeLayers(g, spec, false, 1 - pose.alert, pose.hunt, (layer, p) =>
     pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0), p.y * radiusY / 9.1 + (layer.followPupil ? pupilY : 0)));
   if (spec.eyeLayers.some(layer => !layer.closed && !layer.over)) {
@@ -599,7 +611,7 @@ function shorthairHeadOutline(pose, settle, ears) {
   const squash = settle * cheekSpread;
   const cheekEdge = -31 - 1.5 * squash;
   // The two lowest curves flatten and widen the cheek as the head settles onto the ledge.
-  const ear = (side, x, y) => earPoint(side, x, y, pose.earTwitch);
+  const ear = (side, x, y) => earPoint(side, x, y, pose.earTwitch, pose.yawn);
   const path = new Path();
   const forehead = [pt(cheekEdge, 4), pt(-32, -5), pt(-28, -12), pt(-24, -17)];
   if (ears === 'folded') {
@@ -614,9 +626,9 @@ function shorthairHeadOutline(pose, settle, ears) {
     path.addBeziers([...forehead,
       ear(-1, -25, -24), ear(-1, -24, -34), ear(-1, -22, -39),
       ear(-1, -21, -42), ear(-1, -18, -41), ear(-1, -16, -38),
-      ear(-1, -12, -33), ear(-1, -8.5, -26), pt(-5.5, -22),
-      pt(0, -23.5), pt(7, -23.8), pt(12, -22),
-      ear(1, 16, -28), ear(1, 23, -35), ear(1, 28, -37),
+      ear(-1, -12, -33), ear(-1, -8.5, -28), pt(-5.5, -24.2),
+      pt(0, -25.8), pt(6.5, -25.8), pt(12, -24.2),
+      ear(1, 16, -29), ear(1, 23, -35), ear(1, 28, -37),
       ear(1, 31, -38.4), ear(1, 33, -36.4), ear(1, 33, -33),
       ear(1, 33, -26), pt(32, -20), pt(30, -15), pt(35, -10), pt(38, -3), pt(38, 5)]);
   }
@@ -628,8 +640,8 @@ function shorthairHeadOutline(pose, settle, ears) {
   return path;
 }
 
-function longhairEarOutline(side, twitch, ears) {
-  const p = (x, y) => earPoint(side, x * side, y, twitch);
+function longhairEarOutline(side, pose, ears) {
+  const p = (x, y) => earPoint(side, x * side, y, pose.earTwitch, pose.yawn);
   if (ears === 'tufted') {
     return outline([p(10, -20), p(14, -27), p(23, -35), p(26, -39),
       p(27, -41), p(28, -43), p(28, -45),
@@ -680,7 +692,32 @@ function longhairFaceOutline(settle, face) {
     c(-37, -5), c(-34, -7), c(-33, -9)]);
 }
 
+function drawYawn(g, gaze, pose) {
+  const open = pose.yawn, wide = 3.4 + 4.4 * open, top = 13.6 - 1.4 * open, drop = 11.8 * open;
+  const p = (x, y) => gaze.project(x, y, 16);
+  const mouth = outline([p(-wide, top + 0.6), p(-wide * 0.5, top - 0.9), p(wide * 0.5, top - 0.9), p(wide, top + 0.6),
+    p(wide * 1.12, top + drop * 0.55), p(wide * 0.62, top + drop), p(0, top + drop),
+    p(-wide * 0.62, top + drop), p(-wide * 1.12, top + drop * 0.55), p(-wide, top + 0.6)]);
+  const alpha = Math.floor(255 * easeStep(open * 5));
+  // The same for every cat: a colour chosen for the small chattering mouth can turn into a black hole this wide.
+  fill(g, {...mouthRed, a: alpha}, mouth);
+  g.save();
+  clipTo(g, mouth);
+  fill(g, argb(alpha, 240, 138, 146),
+    outline([p(-wide * 0.62, top + drop * 1.2), p(-wide * 0.7, top + drop * 0.5), p(-wide * 0.2, top + drop * 0.46),
+      p(0, top + drop * 0.56), p(wide * 0.2, top + drop * 0.46), p(wide * 0.7, top + drop * 0.5),
+      p(wide * 0.62, top + drop * 1.2)]));
+  for (const side of [-1, 1]) {
+    const fang = new Path();
+    fang.addLines([p(side * wide * 0.44, top - 1), p(side * wide * 0.86, top - 0.4), p(side * wide * 0.66, top + 3.6 * open)]);
+    fang.close();
+    fill(g, argb(alpha, 255, 246, 221), fang);
+  }
+  g.restore();
+}
+
 function drawChatterMouth(g, gaze, pose, spec) {
+  if (pose.yawn > 0) { drawYawn(g, gaze, pose); return; }
   if (pose.chatter <= 0) return;
   const jawPulse = pose.chatterAge < 0 ? 0 : 0.5 + 0.5 * Math.sin(51 * pose.chatterAge);
   const jaw = pose.chatter * (3.3 + 1.6 * jawPulse);
@@ -727,10 +764,12 @@ function drawChatterMarks(g, pose) {
 
 const bodyFrame = brace => ({settle: 0, brace, place: (mark, mirrored, p) => p});
 
+// Reflect the last shoulder handle in proportion to the next span, at every lift.
 function bodyOutline(brace, spec) {
+  const backY = spec.isLonghair ? 39 - 5 * brace : 46 - 6 * brace;
   if (spec.isLonghair) {
-    return outline([pt(56, 60 - 19 * brace), pt(66, 36 - 20 * brace), pt(103, 33 - 9 * brace), pt(125, 39),
-      pt(143, 43), pt(155, 54), pt(161, 68),
+    return outline([pt(56, 60 - 19 * brace), pt(66, 36 - 20 * brace), pt(103, 33 - 9 * brace), pt(125, backY),
+      pt(143, backY + (6 + 4 * brace) * 18 / 22), pt(155, 54), pt(161, 68),
       pt(160, 68), pt(159, 68), pt(158, 68),
       pt(164, 77), pt(167, 88), pt(165, 100),
       pt(164, 98), pt(163, 97), pt(162, 96),
@@ -742,10 +781,10 @@ function bodyOutline(brace, spec) {
       pt(54, 74 - 11 * brace), pt(53, 65 - 15 * brace), pt(56, 60 - 19 * brace)]);
   }
   const path = new Path();
-  path.addBeziers([pt(62, 52 - 22 * brace), pt(80, 42 - 22 * brace), pt(106, 43 - 12 * brace), pt(127, 46)]);
-  path.addBeziers([pt(127, 46), pt(166.5, 51.64), pt(171, 107), pt(161.5, 127),
-    pt(158.65, 133), pt(149, 133), pt(143, 127),
-    pt(138, 122), pt(139, 111), pt(137, 101),
+  path.addBeziers([pt(62, 52 - 22 * brace), pt(80, 42 - 22 * brace), pt(106, 43 - 12 * brace), pt(127, backY)]);
+  path.addBeziers([pt(127, backY), pt(166.5, backY + (3 + 6 * brace) * 39.5 / 21), pt(171, 107), pt(161.5 + 1.5 * brace, 127 - 3.5 * brace),
+    pt(158.65 + 1.95 * brace, 133 - 4.55 * brace), pt(149, 133 - 3.5 * brace), pt(143, 127 - 2 * brace),
+    pt(138, 122 - 0.75 * brace), pt(139, 111), pt(137, 101),
     pt(135, 91), pt(129, 84), pt(117, 81 + 4 * brace)]);
   path.addBeziers([pt(117, 81 + 4 * brace), pt(105, 78 + 8 * brace), pt(93, 80 + 5 * brace),
     pt(82, 79 + 3 * brace), pt(71, 78 + brace), pt(59, 79 - 5 * brace),
@@ -885,30 +924,48 @@ function drawNearFrontPaw(g, body, spec, lift, press, tuck) {
 
 // Floating symbols
 
-function drawDreams(g, pose) {
+function highBackAccessory(spec) {
+  return spec.accessories.some(a => a.mark.part === 'body'
+    && a.mark.path.some(command => command.pts.some(p => p.x >= 90 && p.x <= 145 && p.y < 38)));
+}
+
+function drawDreams(g, pose, spec) {
+  const compact = pose.dreamCount > 0 && highBackAccessory(spec);
   for (let i = 0; i < pose.dreamCount; i++) {
     const phase = (pose.dreamAge - i * dreamStagger) / dreamLifetime;
     if (phase <= 0 || phase >= 1) continue;
     const opacity = Math.sin(Math.PI * phase);
-    const x = 98 + 14 * i + 12 * phase;
-    const y = 38 - 7 * i - 18 * phase;
+    // Slows as it rises, like a sleeper's breath.
+    const rise = phase * (1.5 - 0.5 * phase);
+    const x = compact ? 131 + 9 * i + 5 * rise : 98 + 14 * i + 10 * rise;
+    const y = 31 - (compact ? 8 : 6) * i - 15 * rise;
     const size = 6.7 + 1.6 * i + 1.7 * phase;
+    const p = (u, v) => pt(x + size * u, y + size * v);
     const letter = new Path();
-    letter.addLines([pt(x, y), pt(x + size, y), pt(x, y + size), pt(x + size, y + size)]);
-    strokePath(g, letter, argb(Math.floor(96 * opacity), 46, 53, 52), 2.5, 'butt', 'round');
-    strokePath(g, letter, argb(Math.floor(163 * opacity), 235, 241, 227), 1.35, 'butt', 'round');
+    letter.addBeziers([p(0, 0), p(0.27, -0.07), p(0.65, -0.10), p(0.94, -0.09),
+      p(0.74, 0.24), p(0.28, 0.60), p(0.04, 0.94),
+      p(0.34, 0.88), p(0.73, 0.84), p(1, 0.85)]);
+    strokePath(g, letter, argb(Math.floor(215 * opacity), 255, 252, 246), 0.26 * size + 1.5, 'round', 'round');
+    strokePath(g, letter, argb(Math.floor(255 * opacity), 113, 108, 151), 0.26 * size, 'round', 'round');
   }
 }
 
-function drawPetSymbols(g, pose) {
+function drawPetSymbols(g, pose, spec) {
+  const start = pose.petSymbolCount > 0 && highBackAccessory(spec) ? 135 : 102;
   for (let i = 0; i < pose.petSymbolCount; i++) {
     const phase = (pose.petSymbolAge - i * petSymbolStagger) / petSymbolLifetime;
     if (phase <= 0 || phase >= 1) continue;
     const opacity = Math.min(1, phase * 7) * Math.min(1, (1 - phase) * 2.6);
-    const x = 102 + 13 * i + 9 * phase;
-    const y = 32 - 7 * i - 19 * phase;
-    const size = (i === 0 ? 5.2 : 4.2) * (0.76 + 0.24 * Math.min(1, phase * 6));
-    const p = (dx, dy) => pt(x + size * dx, y + size * dy);
+    const drift = Math.sin(2 * Math.PI * phase);
+    const sway = i === 0 ? -drift : drift;
+    const x = start + 15 * i + 8 * phase + 1.7 * sway;
+    const y = 32 - 6 * i - 18 * phase - 0.8 * drift;
+    const pop = Math.min(1, phase * 5) - 1;
+    const size = (i === 0 ? 6 : 4.6) * (1 + pop * pop * (1.55 * pop + 1));
+    const tilt = pose.petIsNote ? 0 : (i === 0 ? -0.16 : 0.21) + 0.12 * sway;
+    // Lands plump and settles like jelly.
+    const jelly = 0.14 * Math.exp(-7 * phase) * Math.sin(16 * phase);
+    const p = (dx, dy) => pt(x + size * (1 + jelly) * (dx - tilt * dy), y + size * (1 - jelly) * (dy + tilt * dx));
     const symbol = pose.petIsNote
       // One continuous eighth-note silhouette stays legible at desktop scale.
       ? outline([p(0, -1.25), p(0.18, -1.05), p(0.99, -0.95), p(0.81, -0.18),
@@ -917,14 +974,18 @@ function drawPetSymbols(g, pose) {
         p(0.25, 1.08), p(-0.71, 1.32), p(-0.84, 0.85),
         p(-1.0, 0.42), p(-0.4, 0.09), p(0, 0.25),
         p(0, 0), p(0, -0.87), p(0, -1.25)])
-      : outline([p(0, -0.29), p(-0.46, -1.09), p(-1.23, -0.67), p(-0.96, -0.04),
-        p(-0.77, 0.43), p(-0.27, 0.70), p(0, 0.99),
-        p(0.27, 0.70), p(0.77, 0.43), p(0.96, -0.04),
-        p(1.23, -0.67), p(0.46, -1.09), p(0, -0.29)]);
+      : outline([p(0, -0.31), p(-0.50, -1.19), p(-1.22, -0.64), p(-0.92, 0.01),
+        p(-0.72, 0.45), p(-0.23, 0.85), p(0, 0.96),
+        p(0.23, 0.85), p(0.72, 0.45), p(0.92, 0.01),
+        p(1.22, -0.64), p(0.50, -1.19), p(0, -0.31)]);
     const fillAlpha = Math.floor(246 * opacity), edgeAlpha = Math.floor(220 * opacity);
     fill(g, pose.petIsNote ? argb(fillAlpha, 43, 43, 46) : argb(fillAlpha, 255, 151, 184), symbol);
     strokePath(g, symbol, pose.petIsNote ? argb(edgeAlpha, 115, 115, 119) : argb(edgeAlpha, 185, 82, 119), 0.85,
       'butt', 'round');
+    if (!pose.petIsNote) {
+      stroke(g, [p(-0.69, -0.20), p(-0.68, -0.36), p(-0.57, -0.46), p(-0.44, -0.46)],
+        argb(Math.floor(222 * opacity), 255, 249, 227), 0.18 * size);
+    }
   }
 }
 
@@ -932,6 +993,19 @@ function drawPetSymbols(g, pose) {
 
 const approach = (value, target, step) => value + Math.min(Math.max(target - value, -step), step);
 const longAgo = -1e9;
+// Eases from key to key: [time, value].
+function keyed(t, keys) {
+  const next = keys.findIndex(key => key[0] > t);
+  if (next < 0) return keys[keys.length - 1][1];
+  if (next === 0) return keys[0][1];
+  const a = keys[next - 1], b = keys[next];
+  return a[1] + (b[1] - a[1]) * easeStep((t - a[0]) / (b[0] - a[0]));
+}
+// How far the lids are shut in a blink, `t` from 0 to 1.
+function lidsShut(t) {
+  if (t <= 0 || t >= 1) return 0;
+  return t < 0.23 ? easeStep(t / 0.23) : t < 0.38 ? 1 : 1 - easeStep((t - 0.38) / 0.62);
+}
 const chatterWords = ['food', 'chicken', 'salmon', 'fish'];
 const morseLetters = ['.-', '-...', '-.-.', '-..', '.', '..-.', '--.', '....', '..', '.---', '-.-', '.-..', '--',
   '-.', '---', '.--.', '--.-', '.-.', '...', '-', '..-', '...-', '.--', '-..-', '-.--', '--..'];
@@ -941,7 +1015,8 @@ const A = {idleDuration: 6, inputPairWindow: 0.7, mouseWakeDistance: 20, huntSpe
   chatterLetterPause: 0.13, chatterWordPause: 0.62, tailFadeStarts: 5, tailStops: 12.5, earTwitchDuration: 0.15,
   earTwitchSpacing: 0.22, maxPetSpeed: 460, petStep: 2.5, minPetTravel: 8, petOnset: 3, petMotionGap: 0.4,
   petSlipGrace: 0.35, petSquintClose: 0.28, petSquintOpen: 1, pawTuckDuration: 0.7, pawUntuckDuration: 0.25,
-  curlDuration: 2.2, blinkDuration: 0.16, waveCycleDuration: 1.1, waveFadeDuration: 1.4, inputJitter: 0.004,
+  curlDuration: 2.2, blinkDuration: 0.16, waveCycleDuration: 1.1, waveFadeDuration: 1.4, yawnDelay: 1, yawnDuration: 2.2,
+  firstLightSleep: 30, inputJitter: 0.004,
   returnStillSeconds: 1.5, guestBraceTime: 0.19};
 const letterCode = word => morseLetters[word.charCodeAt(0) - 97];
 
@@ -954,7 +1029,7 @@ class Animation {
     this.huntStage = 'ordinary'; this.lastHuntMotion = longAgo; this.lastLevelTwoFastSample = longAgo;
     this.stageMotionTime = 0;
     this.petStarted = null; this.lastPetMotion = longAgo; this.lastPetEligible = longAgo; this.nextPetSymbol = longAgo;
-    this.petAnchor = pt(0, 0); this.petTravel = 0; this.petting = false; this.squint = 0; this.nextPetIsNote = false;
+    this.petAnchor = pt(0, 0); this.petTravel = 0; this.petting = false; this.squint = 0; this.petPhase = 0; this.nextPetIsNote = false;
     this.petIsNote = false; this.petSymbolsStarted = longAgo; this.petSymbolCount = 0;
     this.sleepStarted = 0; this.gaze = pt(0, 0); this.alert = 0; this.hunt = 0; this.brace = 0; this.chatter = 0;
     this.chatterAge = 0; this.chatterWord = 0; this.chatterLetter = 0; this.foodRepeats = 0; this.tailTipPhase = 0;
@@ -968,6 +1043,14 @@ class Animation {
     this.lastCursorMotion = longAgo;
     this.attentionOnGuest = false; this.bracedAtGuest = false; this.catLooking = false;
     this.groove = {nod: 0, tilt: 0}; this.grooveWeight = 0;
+    this.headGaze = pt(0, 0);
+    // The app's cat falls into a deep sleep that only a shake ends. A page's cat wakes for anything, so here half a
+    // minute asleep counts as a deep one, unless music plays, which keeps the app's cat in a doze.
+    this.sleptDeeply = false; this.deepensAt = 0; this.musicPlaying = false;
+    // Set by the page under reduced motion, and while the cat is being dressed.
+    this.holdsStill = false;
+    // `yawning` is 1 while the cat yawns; it falls to 0 when something better comes up, and the mouth closes with it.
+    this.wakeAge = null; this.wokeFrom = 0; this.yawning = 0;
     this.nextCurl = this.uniform(10.5, 21);
     this.nextBlink = this.uniform(3, 7);
     this.nextTailPose = this.uniform(28, 52);
@@ -1002,6 +1085,8 @@ class Animation {
 
   beginSleep(now) {
     this.sleepStarted = now;
+    this.sleptDeeply = false;
+    this.deepensAt = now + A.firstLightSleep;
     this.nextDream = A.tailStops + this.uniform(5, 8);
     this.dreamCount = 0;
     this.nextEarTwitch = this.nextDream + this.uniform(10, 15);
@@ -1093,7 +1178,7 @@ class Animation {
       if (this.petTravel < A.minPetTravel || now - this.petStarted < A.petOnset) return;
       this.petting = true;
       this.nextPetIsNote = false;
-      this.nextPetSymbol = now + this.integer(4000, 6000) / 1000;
+      this.nextPetSymbol = now + this.integer(1200, 1800) / 1000;
       return;
     }
     if (now < this.nextPetSymbol) return;
@@ -1134,6 +1219,10 @@ class Animation {
         // A cat a guest has put to sleep is already napping; real idle time mustn't restart its nap.
         if (!this.guestDoze) this.beginSleep(this.lastActivity + A.idleDuration);
         this.lastActivity = null;
+      }
+      if (this.lastActivity === null) {
+        if (this.musicPlaying) this.deepensAt = Math.max(this.deepensAt, now + A.firstLightSleep);
+        else if (now >= this.deepensAt) this.sleptDeeply = true;
       }
       const mouseBurst = distance > 0 && this.mouseTravel >= A.mouseWakeDistance;
       if (this.petting || mouseBurst || inputBurst || (this.lastActivity !== null && (newInput || distance > 0))) {
@@ -1178,6 +1267,7 @@ class Animation {
     const dt = Math.min(elapsed, 0.08);
     this.lastFrame = now;
 
+    const wasAwake = this.presentedAwake;
     const realAwake = this.lastActivity !== null;
     const playerHasCat = this.petting || this.huntStage !== 'ordinary';
     // Only the hunt shake leaves the cat following the cursor; once petting ends, the request applies at once.
@@ -1209,6 +1299,8 @@ class Animation {
 
     if (newPerch) {
       this.gaze = target;
+      this.headGaze = target;
+      this.wakeAge = null;
       this.squint = 0;
       this.petSymbolCount = 0;
       if (!awake) this.alert = 0;
@@ -1216,10 +1308,27 @@ class Animation {
       if (!bracing) this.brace = 0;
       if (!chattering) this.chatter = 0;
     }
-    const follow = 1 - Math.exp(-19 * dt);
+    // The eyes jump to what moved and the head comes round after them.
+    const follow = 1 - Math.exp(-26 * dt), turn = 1 - Math.exp(-11 * dt);
     this.gaze = pt(this.gaze.x + (target.x - this.gaze.x) * follow, this.gaze.y + (target.y - this.gaze.y) * follow);
+    this.headGaze = pt(this.headGaze.x + (this.gaze.x - this.headGaze.x) * turn,
+      this.headGaze.y + (this.gaze.y - this.headGaze.y) * turn);
+    // Lands on it, or a cat at rest would be drawn again every frame.
+    if (Math.hypot(this.gaze.x - this.headGaze.x, this.gaze.y - this.headGaze.y) < 0.05) this.headGaze = this.gaze;
 
-    this.alert = approach(this.alert, awake ? 1 : 0, dt / (awake ? 0.24 : 0.48));
+    if (awake && !wasAwake && !newPerch && !this.holdsStill && this.alert < 0.5) {
+      this.wakeAge = 0;
+      this.wokeFrom = this.alert;
+      this.yawning = this.sleptDeeply && guest === null && !hunting && !this.petting && !this.musicPlaying ? 1 : 0;
+    }
+    if (!awake) this.wakeAge = null;
+    if (this.wakeAge !== null) {
+      this.wakeAge += dt;
+      this.alert = this.wokeFrom + (1 - this.wokeFrom) * easeStep(this.wakeAge / (hunting ? 0.2 : 0.36));
+      if (this.wakeAge - dt > A.yawnDelay + A.yawnDuration) this.wakeAge = null;
+    } else {
+      this.alert = approach(this.alert, awake ? 1 : 0, dt / (awake ? 0.24 : 0.48));
+    }
     const previousHunt = this.hunt;
     const release = this.brace > 0 ? A.huntRelease / A.braceReleaseSpeed : A.huntRelease;
     this.hunt = awake ? approach(this.hunt, hunting ? 1 : 0, dt / (hunting ? 0.18 : release)) : 0;
@@ -1267,7 +1376,7 @@ class Animation {
       if (sleepAge >= this.nextDream) {
         this.dreamStarted = this.nextDream;
         this.dreamCount = this.integer(1, 3);
-        this.nextDream = sleepAge + this.uniform(5, 8);
+        this.nextDream = sleepAge + this.uniform(7, 11);
       }
       dreamAge = sleepAge - this.dreamStarted;
       if (this.dreamCount > 0 && dreamAge < dreamLifetime + (this.dreamCount - 1) * dreamStagger) {
@@ -1319,7 +1428,10 @@ class Animation {
     const swing = 0.53 * Math.sin(1.84 * t) + 0.23 * Math.sin(2.73 * t + 0.6);
     this.squint = approach(this.squint, this.petting ? 1 : 0, dt / (this.petting ? A.petSquintClose : A.petSquintOpen));
     const smoothSquint = this.squint * this.squint * (3 - 2 * this.squint);
-    const blink = Math.sin(Math.PI * blinkPhase) * (1 - smoothHunt) * (1 - smoothSquint);
+    let shut = Math.sin(Math.PI * blinkPhase);
+    // Two blinks to clear the sleep away.
+    if (this.wakeAge !== null) shut = Math.max(shut, lidsShut((this.wakeAge - 0.44) / 0.24), lidsShut((this.wakeAge - 0.74) / 0.3));
+    const blink = shut * (1 - smoothHunt) * (1 - smoothSquint);
     const eyelid = this.alert * (1 - blink) * (1 - 0.93 * smoothSquint);
     let petSymbolAge = 0;
     if (this.petSymbolCount > 0) {
@@ -1328,6 +1440,7 @@ class Animation {
     }
 
     const pose = newPose(this.gaze);
+    pose.headCursor = this.headGaze;
     // While the tail ripples, the ordinary swing eases down to half its reach.
     pose.swing = swing * (1 - 0.5 * poseAmount) * this.tailMotion;
     pose.curl = curl * curl * this.tailMotion * this.alert;
@@ -1346,6 +1459,11 @@ class Animation {
     pose.earTwitch = earTwitch;
     pose.chatterCode = chatterCode;
     pose.squint = smoothSquint;
+    // Keep the chin a beat behind the shoulders, including during release.
+    this.petPhase = smoothSquint > 0 ? (this.petPhase + dt * 4.2) % (4 * Math.PI) : 0;
+    const comfort = smoothSquint * (1 - smoothHunt) * (1 - smoothBrace);
+    pose.purr = comfort * (0.55 + 0.38 * Math.sin(this.petPhase) + 0.07 * Math.sin(4 * this.petPhase));
+    pose.nuzzle = comfort * (0.68 + 0.32 * Math.sin(0.5 * this.petPhase - 0.45));
     pose.petSymbolAge = petSymbolAge;
     pose.petSymbolCount = this.petSymbolCount;
     pose.pawTuckLeft = smooth(this.pawTuckLeft);
@@ -1358,7 +1476,24 @@ class Animation {
     const yielding = this.grooveWeight * (1 - smoothHunt) * (1 - smoothBrace) * (1 - smoothSquint);
     pose.grooveNod = this.groove.nod * yielding;
     pose.grooveTilt = this.groove.tilt * yielding;
+    if (this.wakeAge !== null) this.wake(pose, dt, this.petting || hunting || guest !== null);
     return pose;
+  }
+
+  // Up a little too far, then down to where the head belongs; and after a deep sleep, a yawn.
+  wake(pose, dt, busy) {
+    const age = this.wakeAge, t = age - A.yawnDelay;
+    pose.headNudge.y -= 2.4 * Math.sin(Math.PI * clamp01((age - 0.1) / 0.5)) * (1 - pose.brace);
+    if (busy) this.yawning = t <= 0 ? 0 : approach(this.yawning, 0, dt / 0.16);
+    if (this.yawning === 0 || t <= 0) return;
+    const open = this.yawning * keyed(t, [[0, 0], [0.4, 0.14], [0.95, 1], [1.4, 1], [1.95, 0]]);
+    const lids = 1 - this.yawning * (1 - keyed(t, [[0, 1], [0.6, 0], [1.6, 0], [2.15, 1]]));
+    pose.yawn = open;
+    pose.eyeOpen = Math.min(pose.eyeOpen, lids);
+    pose.squint = Math.max(pose.squint, 0.75 * (1 - lids));
+    pose.headNudge.y -= 2.2 * open;
+    pose.headNudge.angle += 5 * open;
+    pose.headCursor = pt(pose.headCursor.x, pose.headCursor.y - 90 * open);
   }
 }
 
@@ -1644,7 +1779,7 @@ function parseSkin(text) {
     eyelid: palette.color('eyelid') ?? argb(255, Math.round(iris.r * 0.7), Math.round(iris.g * 0.7), Math.round(iris.b * 0.7)),
     whisker: palette.color('whisker') ?? (darkCoat ? argb(240, 159, 162, 165) : argb(180, 161, 139, 132)),
     crease: palette.color('crease') ?? (darkCoat ? argb(215, 131, 138, 140) : argb(195, 145, 122, 116)),
-    mouth: palette.color('mouth') ?? argb(255, 14, 12, 17),
+    mouth: palette.color('mouth') ?? mouthRed,
     isLonghair: body === 'longhair',
   };
 

@@ -48,6 +48,7 @@ poses += run(16, seed: 5, every: 40, from: 7) { a, t in
 var tucked = Pose(cursor: CGPoint(x: 300, y: 100)); tucked.alert = 0; tucked.eyeOpen = 0; tucked.pawTuckLeft = 0.5; tucked.pawTuckRight = 0.6; tucked.tailMotion = 0.3; tucked.earTwitch = 0.7
 poses.append(tucked)
 var petted = Pose(cursor: CGPoint(x: 60, y: 20)); petted.squint = 1; petted.eyeOpen = 0.07; petted.petSymbolCount = 2; petted.petSymbolAge = 0.6; petted.petIsNote = false
+petted.purr = 0.8; petted.nuzzle = 0.65
 poses.append(petted)
 var note = petted; note.petIsNote = true; note.petSymbolCount = 1; note.tailDirection = -1; note.tailWave = 0.8; note.tailWavePhase = 2
 poses.append(note)
@@ -58,14 +59,28 @@ for (nod, tilt, alert) in [(1.0, 0.0, 1.0), (0.6, 1.0, 1.0), (0.0, -1.0, 1.0), (
     poses.append(groove)
 }
 
+// The eyes ahead of the head, a yawn opening and at its widest, and the second Z still rising.
+var turning = Pose(cursor: CGPoint(x: -160, y: 53)); turning.headCursor = CGPoint(x: 180, y: 90)
+poses.append(turning)
+for yawn: CGFloat in [0.15, 1] {
+    var pose = Pose(cursor: CGPoint(x: 120, y: 80)); pose.yawn = yawn; pose.eyeOpen = 1 - yawn; pose.squint = 0.75 * yawn
+    pose.headNudge = HeadNudge(x: 0, y: -2.2 * yawn, angle: 5 * yawn); pose.headCursor = CGPoint(x: 120, y: 80 - 90 * yawn)
+    poses.append(pose)
+}
+var dreaming = Pose(cursor: CGPoint(x: 60, y: 60)); dreaming.alert = 0; dreaming.eyeOpen = 0; dreaming.tailMotion = 0; dreaming.dreamCount = 3; dreaming.dreamAge = 2.4
+poses.append(dreaming)
+
 func json(_ p: Pose) -> [String: Any] {
-    ["cursor": ["x": p.cursor.x, "y": p.cursor.y], "swing": p.swing, "curl": p.curl, "eyeOpen": p.eyeOpen,
+    let head = p.headCursor ?? p.cursor
+    return ["cursor": ["x": p.cursor.x, "y": p.cursor.y], "swing": p.swing, "curl": p.curl, "eyeOpen": p.eyeOpen,
      "tailDirection": p.tailDirection, "alert": p.alert, "tailMotion": p.tailMotion, "dreamAge": p.dreamAge,
      "dreamCount": p.dreamCount, "hunt": p.hunt, "brace": p.brace, "tailTwitch": p.tailTwitch, "chatter": p.chatter,
      "chatterAge": p.chatterAge, "earTwitch": p.earTwitch, "chatterCode": p.chatterCode, "squint": p.squint,
      "petSymbolAge": p.petSymbolAge, "petSymbolCount": p.petSymbolCount, "pawTuckLeft": p.pawTuckLeft,
      "pawTuckRight": p.pawTuckRight, "tailWave": p.tailWave, "tailWavePhase": p.tailWavePhase, "petIsNote": p.petIsNote,
-     "grooveNod": p.grooveNod, "grooveTilt": p.grooveTilt]
+     "grooveNod": p.grooveNod, "grooveTilt": p.grooveTilt, "purr": p.purr, "nuzzle": p.nuzzle, "yawn": p.yawn,
+     "headCursor": ["x": head.x, "y": head.y],
+     "headNudge": ["x": p.headNudge.x, "y": p.headNudge.y, "angle": p.headNudge.angle]]
 }
 try! JSONSerialization.data(withJSONObject: poses.map(json)).write(to: URL(fileURLWithPath: "\(out)/poses.json"))
 
