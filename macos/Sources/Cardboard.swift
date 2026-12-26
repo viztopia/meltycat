@@ -797,6 +797,8 @@ struct CardboardStage {
         let m = { (a: CGFloat, b: CGFloat) in S.mix(a, b, w) }
         var p = own
         p.cursor = CGPoint(x: m(own.cursor.x, to.cursor.x), y: m(own.cursor.y, to.cursor.y))
+        p.headCursor = own.headCursor.map { CGPoint(x: m($0.x, to.cursor.x), y: m($0.y, to.cursor.y)) }
+        p.yawn = m(own.yawn, 0)
         p.swing = m(own.swing, to.swing)
         p.curl = m(own.curl, 0)
         p.eyeOpen = m(own.eyeOpen, to.eyeOpen)
@@ -808,6 +810,8 @@ struct CardboardStage {
         p.chatter = m(own.chatter, to.chatter)
         p.earTwitch = m(own.earTwitch, to.earTwitch)
         p.squint = m(own.squint, to.squint)
+        p.purr = m(own.purr, 0)
+        p.nuzzle = m(own.nuzzle, 0)
         p.pawTuckLeft = m(own.pawTuckLeft, to.pawTuckLeft)
         p.pawTuckRight = m(own.pawTuckRight, to.pawTuckRight)
         p.tailWave = m(own.tailWave, to.tailWave)
@@ -820,7 +824,8 @@ struct CardboardStage {
             p.chatterAge = to.chatterAge
             p.chatterCode = to.chatterCode
         }
-        p.headNudge = HeadNudge(x: scene.head.x * w, y: scene.head.y * w, angle: scene.head.angle * w)
+        p.headNudge = HeadNudge(x: m(own.headNudge.x, scene.head.x), y: m(own.headNudge.y, scene.head.y),
+                                angle: m(own.headNudge.angle, scene.head.angle))
         p.tailBrace = m(own.brace, scene.cartonTail)
         return p
     }

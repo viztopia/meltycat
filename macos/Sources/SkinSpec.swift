@@ -4,6 +4,9 @@ import Foundation
 // A .meltycat skin: JSON describing colours and markings over one of the two built-in bodies.
 // The format is specified in skins/AI-GUIDE.md; built-in skins in skins/ use it too.
 struct SkinSpec {
+    // Inside of the mouth: the default for the chattering one, and every cat's when it yawns.
+    static let mouthRed = Argb(255, 112, 42, 54)
+
     enum Body: String { case shorthair, longhair }
     enum Ears: String { case plain, tufted, folded }
     enum Face: String { case fluffy, round }
@@ -232,7 +235,7 @@ extension SkinSpec {
         let darkCoat = (0.2126 * coat.r + 0.7152 * coat.g + 0.0722 * coat.b) / 255 < 0.5
         whisker = try palette.color("whisker") ?? (darkCoat ? Argb(240, 159, 162, 165) : Argb(180, 161, 139, 132))
         crease = try palette.color("crease") ?? (darkCoat ? Argb(215, 131, 138, 140) : Argb(195, 145, 122, 116))
-        mouth = try palette.color("mouth") ?? Argb(255, 14, 12, 17)
+        mouth = try palette.color("mouth") ?? Self.mouthRed
 
         let markList = try fields.array("marks") ?? []
         if markList.count > Self.maxMarks { throw SkinError("marks: at most \(Self.maxMarks)") }
