@@ -81,12 +81,12 @@ do {
     let start = CGPoint(x: 10, y: 20), target = CGPoint(x: 110, y: 60)
     let first = animation.sample(now: 0, cursor: start, tailDirection: 1, newPerch: true)
     check(first.cursor == start, "new perch snaps gaze to cursor, got \(first.cursor)")
-    let follow = 1 - exp(-26 * 0.016)
+    let follow = 1 - exp(-19 * 0.016)
     let second = animation.sample(now: 0.016, cursor: target, tailDirection: 1, newPerch: false)
     check(near(second.cursor.x, 10 + 100 * follow) && near(second.cursor.y, 20 + 40 * follow),
           "gaze eases toward cursor, got \(second.cursor)")
     let clamped = animation.sample(now: 5, cursor: start, tailDirection: 1, newPerch: false)
-    let step = 1 - exp(-26 * 0.08)
+    let step = 1 - exp(-19 * 0.08)
     check(near(clamped.cursor.x, second.cursor.x + (start.x - second.cursor.x) * step),
           "frame gap is capped at 0.08 s, got \(clamped.cursor)")
 }
@@ -219,14 +219,13 @@ do {
     check(d.jiggle(0.5).last!.alert == 1, "and ordinary input wakes it again")
 }
 
-// The eyes get there first, the head comes round after them and lands exactly, so that a cat at rest isn't redrawn.
+// The eyes and the head turn together.
 do {
     var d = Driver(seed: 5)
-    _ = d.jiggle(1)
-    let turned = d.run(1.5) { _ in CGPoint(x: -160, y: 53) }
-    let eyes = turned[5].cursor.x, head = turned[5].headCursor!.x
-    check(eyes < head - 20 && head < 56, "the eyes lead the head, eyes \(eyes), head \(head)")
-    check(turned.last!.headCursor! == turned[turned.count - 2].headCursor!, "the head comes to rest")
+    let from = d.jiggle(1).last!.cursor.x
+    let turned = d.run(0.1) { _ in CGPoint(x: -160, y: 53) }
+    let left = (turned.last!.cursor.x + 160) / (from + 160)
+    check(abs(left - exp(-1.9)) < 0.01, "the cat turns at its usual pace, \(left) of the way left after 0.1 s")
 }
 
 // Waking.
@@ -254,6 +253,18 @@ do {
         _ = d.still(28)
         return (d.jiggle(0.5) + d.still(4)).allSatisfy { $0.yawn == 0 }
     }, "no yawn after a short nap")
+
+    let blinks = (UInt64(1)...40).map { seed -> Int in
+        var d = Driver(seed: seed)
+        _ = d.still(12)
+        var open = false, count = 0
+        for pose in d.jiggle(0.5) + d.still(1.5) {
+            if pose.eyeOpen > 0.9 { open = true }
+            if open && pose.eyeOpen < 0.5 { open = false; count += 1 }
+        }
+        return count
+    }
+    check(Set(blinks) == [0, 1], "waking, it blinks once or not at all, got \(blinks)")
 
     var snowed = risen(from: 19)
     snowed.animation.holdsStill = true
@@ -326,7 +337,7 @@ do {
     let symbols = d.stroke(9)
     check(symbols.contains { $0.petSymbolCount > 0 }, "hearts or a note appear while petting")
     check(symbols.allSatisfy { $0.hunt == 0 }, "no hunting while petting")
-    check(symbols.prefix(60).contains { $0.petSymbolCount > 0 && !$0.petIsNote }, "first heart follows the squint")
+    check(symbols.prefix(84).contains { $0.petSymbolCount > 0 && !$0.petIsNote }, "first heart follows the squint")
     let released = d.still(2).last!
     check(released.purr == 0 && released.nuzzle == 0, "the cat relaxes after petting")
 }

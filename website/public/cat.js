@@ -15,12 +15,11 @@ const clamp01 = v => Math.min(Math.max(v, 0), 1);
 // Inside of the mouth: the default for the chattering one, and every cat's when it yawns.
 const mouthRed = argb(255, 112, 42, 54);
 
-// `headCursor` is where the head is turned while the eyes, at `cursor`, are already there.
 function newPose(cursor) {
   return {cursor, swing: 0, curl: 0, eyeOpen: 1, tailDirection: 1, alert: 1, tailMotion: 1, dreamAge: 0,
     dreamCount: 0, hunt: 0, brace: 0, tailTwitch: 0, chatter: 0, chatterAge: -1, earTwitch: 0, chatterCode: '',
     squint: 0, purr: 0, nuzzle: 0, petSymbolAge: 0, petSymbolCount: 0, pawTuckLeft: 0, pawTuckRight: 0, tailWave: 0,
-    tailWavePhase: 0, petIsNote: false, grooveNod: 0, grooveTilt: 0, headCursor: null, yawn: 0,
+    tailWavePhase: 0, petIsNote: false, grooveNod: 0, grooveTilt: 0, yawn: 0,
     headNudge: {x: 0, y: 0, angle: 0}};
 }
 
@@ -409,7 +408,7 @@ const longhairSleepDrop = 3;
 
 function positionHead(pose, lift, longhair) {
   const center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift);
-  const gaze = gazeAt(pose.headCursor ?? pose.cursor, center, pose.alert * (1 - 0.65 * pose.nuzzle));
+  const gaze = gazeAt(pose.cursor, center, pose.alert * (1 - 0.65 * pose.nuzzle));
   const droop = 1 - pose.alert;
   const settle = droop * droop;
   const nudge = {x: pose.headNudge.x - 1.4 * pose.nuzzle, y: pose.headNudge.y - 0.8 * pose.nuzzle,
@@ -519,9 +518,8 @@ function drawHead(g, pose, spec, lift) {
     g.restore();
   }
   drawChatterMouth(g, gaze, pose, spec);
-  const look = gazeAt(pose.cursor, pt(faceCenter.x + lift * 0.12, faceCenter.y - lift), pose.alert * (1 - 0.65 * pose.nuzzle));
   for (const side of [-1, 1]) {
-    drawEye(g, side, gaze, look, pose, spec);
+    drawEye(g, side, gaze, pose, spec);
     if (spec.isLonghair) {
       for (const row of [0, 1]) {
         const w = (x, y) => gaze.project(side * x, y, 10);
@@ -543,7 +541,7 @@ function drawEyeLayers(g, spec, closed, settle, brace, place) {
   }
 }
 
-function drawEye(g, side, gaze, look, pose, spec) {
+function drawEye(g, side, gaze, pose, spec) {
   const center = gaze.project(side * 13.6, -1, 15);
   const radiusX = 9.7 * (1 - side * gaze.x * 0.17);
   const radiusY = 9.1 * (1 - Math.abs(gaze.y) * 0.14);
@@ -570,10 +568,8 @@ function drawEye(g, side, gaze, look, pose, spec) {
     return;
   }
   g.scale(1, pose.eyeOpen);
-  // While the head is still turning, the pupils lead it, but never leave the eye.
-  const ahead = (eye, head) => Math.min(Math.max(eye + 0.8 * (eye - head), -1.35), 1.35);
-  const pupilX = ahead(look.x, gaze.x) * (2.1 - 1.0 * pose.hunt);
-  const pupilY = ahead(look.y, gaze.y) * (1.65 - 0.72 * pose.hunt);
+  const pupilX = gaze.x * (2.1 - 1.0 * pose.hunt);
+  const pupilY = gaze.y * (1.65 - 0.72 * pose.hunt);
   const openLayers = () => drawEyeLayers(g, spec, false, 1 - pose.alert, pose.hunt, (layer, p) =>
     pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0), p.y * radiusY / 9.1 + (layer.followPupil ? pupilY : 0)));
   if (spec.eyeLayers.some(layer => !layer.closed && !layer.over)) {
@@ -1043,14 +1039,13 @@ class Animation {
     this.lastCursorMotion = longAgo;
     this.attentionOnGuest = false; this.bracedAtGuest = false; this.catLooking = false;
     this.groove = {nod: 0, tilt: 0}; this.grooveWeight = 0;
-    this.headGaze = pt(0, 0);
     // The app's cat falls into a deep sleep that only a shake ends. A page's cat wakes for anything, so here half a
     // minute asleep counts as a deep one, unless music plays, which keeps the app's cat in a doze.
     this.sleptDeeply = false; this.deepensAt = 0; this.musicPlaying = false;
     // Set by the page under reduced motion, and while the cat is being dressed.
     this.holdsStill = false;
     // `yawning` is 1 while the cat yawns; it falls to 0 when something better comes up, and the mouth closes with it.
-    this.wakeAge = null; this.wokeFrom = 0; this.yawning = 0;
+    this.wakeAge = null; this.wokeFrom = 0; this.blinksAwake = false; this.yawning = 0;
     this.nextCurl = this.uniform(10.5, 21);
     this.nextBlink = this.uniform(3, 7);
     this.nextTailPose = this.uniform(28, 52);
@@ -1299,7 +1294,6 @@ class Animation {
 
     if (newPerch) {
       this.gaze = target;
-      this.headGaze = target;
       this.wakeAge = null;
       this.squint = 0;
       this.petSymbolCount = 0;
@@ -1308,17 +1302,14 @@ class Animation {
       if (!bracing) this.brace = 0;
       if (!chattering) this.chatter = 0;
     }
-    // The eyes jump to what moved and the head comes round after them.
-    const follow = 1 - Math.exp(-26 * dt), turn = 1 - Math.exp(-11 * dt);
+    const follow = 1 - Math.exp(-19 * dt);
     this.gaze = pt(this.gaze.x + (target.x - this.gaze.x) * follow, this.gaze.y + (target.y - this.gaze.y) * follow);
-    this.headGaze = pt(this.headGaze.x + (this.gaze.x - this.headGaze.x) * turn,
-      this.headGaze.y + (this.gaze.y - this.headGaze.y) * turn);
-    // Lands on it, or a cat at rest would be drawn again every frame.
-    if (Math.hypot(this.gaze.x - this.headGaze.x, this.gaze.y - this.headGaze.y) < 0.05) this.headGaze = this.gaze;
 
     if (awake && !wasAwake && !newPerch && !this.holdsStill && this.alert < 0.5) {
       this.wakeAge = 0;
       this.wokeFrom = this.alert;
+      this.blinksAwake = this.chance(0.5);
+      this.nextBlink = this.animationTime + this.uniform(3, 7);
       this.yawning = this.sleptDeeply && guest === null && !hunting && !this.petting && !this.musicPlaying ? 1 : 0;
     }
     if (!awake) this.wakeAge = null;
@@ -1429,8 +1420,8 @@ class Animation {
     this.squint = approach(this.squint, this.petting ? 1 : 0, dt / (this.petting ? A.petSquintClose : A.petSquintOpen));
     const smoothSquint = this.squint * this.squint * (3 - 2 * this.squint);
     let shut = Math.sin(Math.PI * blinkPhase);
-    // Two blinks to clear the sleep away.
-    if (this.wakeAge !== null) shut = Math.max(shut, lidsShut((this.wakeAge - 0.44) / 0.24), lidsShut((this.wakeAge - 0.74) / 0.3));
+    // Half the time, a blink to clear the sleep away.
+    if (this.blinksAwake && this.wakeAge !== null) shut = Math.max(shut, lidsShut((this.wakeAge - 0.5) / 0.3));
     const blink = shut * (1 - smoothHunt) * (1 - smoothSquint);
     const eyelid = this.alert * (1 - blink) * (1 - 0.93 * smoothSquint);
     let petSymbolAge = 0;
@@ -1440,7 +1431,6 @@ class Animation {
     }
 
     const pose = newPose(this.gaze);
-    pose.headCursor = this.headGaze;
     // While the tail ripples, the ordinary swing eases down to half its reach.
     pose.swing = swing * (1 - 0.5 * poseAmount) * this.tailMotion;
     pose.curl = curl * curl * this.tailMotion * this.alert;
@@ -1493,7 +1483,7 @@ class Animation {
     pose.squint = Math.max(pose.squint, 0.75 * (1 - lids));
     pose.headNudge.y -= 2.2 * open;
     pose.headNudge.angle += 5 * open;
-    pose.headCursor = pt(pose.headCursor.x, pose.headCursor.y - 90 * open);
+    pose.cursor = pt(pose.cursor.x, pose.cursor.y - 90 * open);
   }
 }
 

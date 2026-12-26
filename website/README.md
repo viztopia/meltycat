@@ -26,7 +26,7 @@ After a change to the renderer, the animation or a built-in skin:
    python3 -m http.server 8766 --bind 127.0.0.1 --directory /tmp/port-check
    ```
 
-   Open http://127.0.0.1:8766/. A faithful port differs only in anti-aliased edges: on 2026-12-26 (50 poses, a
+   Open http://127.0.0.1:8766/. A faithful port differs only in anti-aliased edges: on 2026-12-26 (49 poses, a
    yawn included) the worst cell had 150 pixels (of 206,080) off by more than 64, and the picture below the numbers
    shows reference, port and difference for the four worst cells.
 3. Raise the `?v=` of every changed script in all four pages, or returning visitors keep the old one.
