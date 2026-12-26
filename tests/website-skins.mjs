@@ -113,11 +113,9 @@ class Driver {
 }
 const most = values => Math.max(...values), seeds = [1, 2, 3, 4, 5, 6, 7, 8];
 {
-  const d = new Driver(5);
-  d.jiggle(1);
-  const turned = d.run(1.5, () => ({x: -160, y: 53}));
-  check(turned[5].cursor.x < turned[5].headCursor.x - 20 && turned[5].headCursor.x < 200, 'the eyes lead the head');
-  check(turned.at(-1).headCursor.x === turned.at(-2).headCursor.x, 'the head comes to rest');
+  const d = new Driver(5), from = d.jiggle(1).at(-1).cursor.x;
+  const turned = d.run(.1, () => ({x: -160, y: 53}));
+  check(Math.abs((turned.at(-1).cursor.x + 160) / (from + 160) - Math.exp(-1.9)) < .01, 'the eyes and the head turn together, at the usual pace');
 }
 {
   const rested = seed => { const d = new Driver(seed); d.jiggle(1); d.still(40); return d; };
@@ -129,6 +127,17 @@ const most = values => Math.max(...values), seeds = [1, 2, 3, 4, 5, 6, 7, 8];
   check(seeds.every(seed => { const d = rested(seed); return [...d.jiggle(.5), ...d.still(4)].some(p => p.yawn > .99); }), 'every time');
   check(seeds.every(seed => { const d = new Driver(seed); d.jiggle(1); d.still(28); return [...d.jiggle(.5), ...d.still(4)].every(p => p.yawn === 0); }),
     'no yawn after a short nap');
+  const blinks = Array.from({length: 40}, (_, i) => {
+    const d = new Driver(i + 1);
+    d.jiggle(1); d.still(12);
+    let open = false, count = 0;
+    for (const p of [...d.jiggle(.5), ...d.still(1.5)]) {
+      if (p.eyeOpen > .9) open = true;
+      if (open && p.eyeOpen < .5) { open = false; count += 1; }
+    }
+    return count;
+  });
+  check([...new Set(blinks)].sort().join() === '0,1', `waking, it blinks once or not at all, got ${blinks}`);
   const held = rested(19);
   held.anim.holdsStill = true;
   check([...held.jiggle(.5), ...held.still(4)].every(p => p.yawn === 0 && p.headNudge.y === 0), 'nor under reduced motion or while it is being dressed');

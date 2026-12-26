@@ -47,27 +47,36 @@ void CheckTurn() {
     const auto now = cat::Animation::Clock::time_point{};
     const auto first = animation.Sample(now, {10, 20}, 1, true);
     const auto second = animation.Sample(now + std::chrono::milliseconds(16), {110, 60}, 1, false);
-    const float follow = 1 - std::exp(-26.0f * 0.016f);
+    const float follow = 1 - std::exp(-19.0f * 0.016f);
     Check(first.cursor.X == 10 && first.cursor.Y == 20 &&
           std::abs(second.cursor.X - (10 + 100 * follow)) < 0.001f &&
           std::abs(second.cursor.Y - (20 + 40 * follow)) < 0.001f, "gaze eases toward cursor");
     const auto clamped = animation.Sample(now + std::chrono::seconds(5), {10, 20}, 1, false);
-    const float step = 1 - std::exp(-26.0f * 0.08f);
+    const float step = 1 - std::exp(-19.0f * 0.08f);
     Check(std::abs(clamped.cursor.X - (second.cursor.X + (10 - second.cursor.X) * step)) < 0.001f,
           "frame gap is capped at 0.08 seconds");
+}
 
-    Driver d(5);
-    for (int i = 0; i < 60; ++i) d.Step(56 + 3 * (i % 2));
-    cat::Pose pose{};
-    for (int i = 0; i < 89; ++i) {
-        pose = d.Step(-160);
-        if (i == 5)
-            Check(pose.headCursor && pose.cursor.X < pose.headCursor->X - 20 && pose.headCursor->X < 56,
-                  "eyes lead the turning head");
+void CheckWakeBlink() {
+    bool once = false, never = false, more = false;
+    for (unsigned seed = 1; seed <= 40; ++seed) {
+        Driver d(seed);
+        d.Still(12 * 60);
+        bool open = false;
+        int count = 0;
+        for (int i = 0; i < 120; ++i) {
+            const float eye = d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).eyeOpen;
+            if (eye > 0.9f) open = true;
+            if (open && eye < 0.5f) {
+                open = false;
+                ++count;
+            }
+        }
+        never |= count == 0;
+        once |= count == 1;
+        more |= count > 1;
     }
-    auto last = d.Step(-160);
-    Check(last.headCursor && pose.headCursor && last.headCursor->Equals(*pose.headCursor) &&
-          last.headCursor->Equals(last.cursor), "head lands exactly");
+    Check(once && never && !more, "waking, the cat blinks once or not at all");
 }
 
 void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
@@ -136,13 +145,11 @@ void CheckBlend() {
     scene.cat.angle = 1;
     cat::Pose pose{};
     pose.headNudge = {2, -2, 5};
-    pose.headCursor = Gdiplus::PointF{56, -37};
     pose.yawn = pose.purr = pose.nuzzle = 1;
     cardboard::Blend(pose, scene, 0.5);
     Check(pose.headNudge.x == 1 && pose.headNudge.y == 1 && pose.headNudge.angle == 3,
           "box entry blends the existing head offset");
-    Check(pose.yawn == 0.5f && pose.purr == 0.5f && pose.nuzzle == 0.5f &&
-          pose.headCursor->X == (56 + scene.cat.pose.cursor.x) / 2, "box entry blends the gesture");
+    Check(pose.yawn == 0.5f && pose.purr == 0.5f && pose.nuzzle == 0.5f, "box entry blends the gesture");
 }
 
 void CheckEars(const cat::SkinSpec& skin) {
@@ -165,7 +172,7 @@ void CheckEars(const cat::SkinSpec& skin) {
 
     spread.squint = 0.75f;
     spread.headNudge = {0, -2.2f, 5};
-    spread.headCursor = Gdiplus::PointF{56, -37};
+    spread.cursor = {56, -37};
     std::vector<BYTE> pixels(cat::width * cat::height * 4);
     {
         Gdiplus::Bitmap bitmap(cat::width, cat::height, cat::width * 4, PixelFormat32bppPARGB, pixels.data());
@@ -206,6 +213,7 @@ void CheckDrawing() {
 
 int main() {
     CheckTurn();
+    CheckWakeBlink();
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CheckWake(seed, true);
         CheckWake(seed, false);

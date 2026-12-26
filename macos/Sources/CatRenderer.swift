@@ -50,8 +50,6 @@ struct Pose {
     // A guest that holds the cat's head to a point (the cardboard's bite) moves and turns it after it is placed, and may
     // give the tail a brace of its own so the head's lean doesn't swing it.
     var headNudge = HeadNudge()
-    // Where the head is turned while the eyes, at `cursor`, are already there.
-    var headCursor: CGPoint?
     var yawn: CGFloat = 0
     var tailBrace: CGFloat?
 
@@ -747,7 +745,7 @@ enum CatRenderer {
 
     private static func positionHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> HeadPosition {
         let center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift)
-        let gaze = Gaze(cursor: pose.headCursor ?? pose.cursor, center: center, alert: pose.alert * (1 - 0.65 * pose.nuzzle))
+        let gaze = Gaze(cursor: pose.cursor, center: center, alert: pose.alert * (1 - 0.65 * pose.nuzzle))
         let droop = 1 - pose.alert
         let settle = droop * droop
         var nudge = pose.headNudge
@@ -858,10 +856,8 @@ enum CatRenderer {
             }
         }
         drawChatterMouth(g, gaze, pose, spec)
-        let look = Gaze(cursor: pose.cursor, center: pt(faceCenter.x + lift * 0.12, faceCenter.y - lift),
-                        alert: pose.alert * (1 - 0.65 * pose.nuzzle))
         for side: CGFloat in [-1, 1] {
-            drawEye(g, side, gaze, look, pose, spec)
+            drawEye(g, side, gaze, pose, spec)
             if spec.isLonghair {
                 for row: CGFloat in [0, 1] {
                     let w = { (x: CGFloat, y: CGFloat) in gaze.project(side * x, y, 10) }
@@ -876,8 +872,7 @@ enum CatRenderer {
         drawAccessories(g, spec, .head, front: true, frame)
     }
 
-    private static func drawEye(_ g: CGContext, _ side: CGFloat, _ gaze: Gaze, _ look: Gaze, _ pose: Pose,
-                                _ spec: SkinSpec) {
+    private static func drawEye(_ g: CGContext, _ side: CGFloat, _ gaze: Gaze, _ pose: Pose, _ spec: SkinSpec) {
         let center = gaze.project(side * 13.6, -1, 15)
         let radiusX = 9.7 * (1 - side * gaze.x * 0.17)
         let radiusY = 9.1 * (1 - abs(gaze.y) * 0.14)
@@ -904,10 +899,8 @@ enum CatRenderer {
             return
         }
         g.scaleBy(x: 1, y: pose.eyeOpen)
-        // While the head is still turning, the pupils lead it, but never leave the eye.
-        let ahead = { (eye: CGFloat, head: CGFloat) in min(max(eye + 0.8 * (eye - head), -1.35), 1.35) }
-        let pupilX = ahead(look.x, gaze.x) * (2.1 - 1.0 * pose.hunt)
-        let pupilY = ahead(look.y, gaze.y) * (1.65 - 0.72 * pose.hunt)
+        let pupilX = gaze.x * (2.1 - 1.0 * pose.hunt)
+        let pupilY = gaze.y * (1.65 - 0.72 * pose.hunt)
         let drawOpenLayers = {
             drawEyeLayers(g, spec, closed: false, settle: 1 - pose.alert, brace: pose.hunt) { layer, p in
                 pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0),

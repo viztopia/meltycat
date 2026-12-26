@@ -53,7 +53,6 @@ struct Pose {
     struct HeadNudge { float x, y, angle; } headNudge{};
     std::optional<float> tailBrace = std::nullopt;
 
-    std::optional<Gdiplus::PointF> headCursor = std::nullopt;
     float yawn = 0;
     float purr = 0;
     float nuzzle = 0;

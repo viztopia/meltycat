@@ -184,11 +184,11 @@ final class Animation {
     // Set by the host from what it hears; the cat lets it show only when nothing else has its attention.
     var groove: (nod: CGFloat, tilt: CGFloat) = (0, 0)
     private var grooveWeight: CGFloat = 0
-    private var headGaze = CGPoint.zero
     // Set by the host while snow lies on the cat, which would have to move with its head, and under reduced motion.
     var holdsStill = false
     private var wakeAge: CGFloat?
     private var wokeFrom: CGFloat = 0
+    private var blinksAwake = false
     // 1 while the cat yawns; falls to 0 when something better comes up, and the mouth closes with it.
     private var yawning: CGFloat = 0
 
@@ -489,7 +489,6 @@ final class Animation {
 
         if newPerch {
             gaze = target
-            headGaze = target
             wakeAge = nil
             squint = 0
             petSymbolCount = 0
@@ -498,18 +497,15 @@ final class Animation {
             if !bracing { brace = 0 }
             if !chattering { chatter = 0 }
         }
-        // The eyes jump to what moved and the head comes round after them.
-        let follow = 1 - exp(-26 * dt), turn = 1 - exp(-11 * dt)
+        let follow = 1 - exp(-19 * dt)
         gaze.x += (target.x - gaze.x) * follow
         gaze.y += (target.y - gaze.y) * follow
-        headGaze.x += (gaze.x - headGaze.x) * turn
-        headGaze.y += (gaze.y - headGaze.y) * turn
-        // Lands on it, or a cat at rest would be drawn again every frame.
-        if hypot(gaze.x - headGaze.x, gaze.y - headGaze.y) < 0.05 { headGaze = gaze }
 
         if awake, !wasAwake, !newPerch, !holdsStill, alert < 0.5 {
             wakeAge = 0
             wokeFrom = alert
+            blinksAwake = chance(0.5)
+            nextBlink = animationTime + uniform(3...7)
             yawning = sleptDeeply && guest == nil && !hunting && !petting && !musicPlaying ? 1 : 0
         }
         if !awake { wakeAge = nil }
@@ -649,8 +645,8 @@ final class Animation {
         squint = approach(squint, petting ? 1 : 0, dt / (petting ? Self.petSquintClose : Self.petSquintOpen))
         let smoothSquint = squint * squint * (3 - 2 * squint)
         var shut = sin(.pi * blinkPhase)
-        // Two blinks to clear the sleep away.
-        if let age = wakeAge { shut = max(shut, Self.lids((age - 0.44) / 0.24), Self.lids((age - 0.74) / 0.3)) }
+        // Half the time, a blink to clear the sleep away.
+        if blinksAwake, let age = wakeAge { shut = max(shut, Self.lids((age - 0.5) / 0.3)) }
         let blink = shut * (1 - smoothHunt) * (1 - smoothSquint)
         let eyelid = alert * (1 - blink) * (1 - 0.93 * smoothSquint)
         var petSymbolAge: CGFloat = 0
@@ -660,7 +656,6 @@ final class Animation {
         }
 
         var pose = Pose(cursor: gaze)
-        pose.headCursor = headGaze
         // While the tail ripples, the ordinary swing eases down to half its reach.
         pose.swing = swing * (1 - 0.5 * poseAmount) * tailMotion
         pose.curl = curl * curl * tailMotion * alert
@@ -719,6 +714,6 @@ final class Animation {
         pose.squint = max(pose.squint, 0.75 * (1 - lids))
         pose.headNudge.y -= 2.2 * open
         pose.headNudge.angle += 5 * open
-        pose.headCursor = pose.headCursor.map { CGPoint(x: $0.x, y: $0.y - 90 * open) }
+        pose.cursor.y -= 90 * open
     }
 }

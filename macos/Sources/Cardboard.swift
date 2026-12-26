@@ -797,7 +797,6 @@ struct CardboardStage {
         let m = { (a: CGFloat, b: CGFloat) in S.mix(a, b, w) }
         var p = own
         p.cursor = CGPoint(x: m(own.cursor.x, to.cursor.x), y: m(own.cursor.y, to.cursor.y))
-        p.headCursor = own.headCursor.map { CGPoint(x: m($0.x, to.cursor.x), y: m($0.y, to.cursor.y)) }
         p.yawn = m(own.yawn, 0)
         p.swing = m(own.swing, to.swing)
         p.curl = m(own.curl, 0)

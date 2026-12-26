@@ -335,7 +335,7 @@ struct HeadPosition {
 
 HeadPosition PositionHead(const Pose& pose, float lift, bool longhair) {
     const PointF center{faceCenter.X + lift * 0.12f, faceCenter.Y - lift};
-    const Gaze gaze(pose.headCursor.value_or(pose.cursor), center, pose.alert * (1 - 0.65f * pose.nuzzle));
+    const Gaze gaze(pose.cursor, center, pose.alert * (1 - 0.65f * pose.nuzzle));
     const float droop = 1.0f - pose.alert;
     const float settle = droop * droop;
     const float sleepDrop = 5.8f + (longhair ? 3.0f : 0.0f);
@@ -417,11 +417,7 @@ void DrawEye(Graphics& g, float side, const Gaze& gaze, const Gaze& pupilAim, co
     }
     if (openOpacity > 0.0f) {
         g.ScaleTransform(1.0f, pose.eyeOpen);
-        const auto ahead = [&](float eye, float head) {
-            return pose.peekTarget ? eye : std::clamp(eye + 0.8f * (eye - head), -1.35f, 1.35f);
-        };
-        const PointF pupil(ahead(pupilAim.x, gaze.x) * (2.1f - pose.hunt),
-                           ahead(pupilAim.y, gaze.y) * (1.65f - 0.72f * pose.hunt));
+        const PointF pupil(pupilAim.x * (2.1f - 1.0f * pose.hunt), pupilAim.y * (1.65f - 0.72f * pose.hunt));
         if (!replacesEye(false)) DrawOpenEye(g, skin, pose, openOpacity, radiusX, radiusY, pupil);
         DrawEyeLayers(g, skin, pose, false, openOpacity, side, radiusX, radiusY, pupil);
     }
@@ -685,8 +681,7 @@ void DrawHead(Graphics& g, const Pose& pose, const SkinSpec& skin, float lift,
         g.Restore(creaseState);
     }
     DrawChatterMouth(g, gaze, pose, skin);
-    const auto pupilAim = pose.peekTarget ? Gaze(*pose.peekTarget, head.center, 1.0f)
-        : Gaze(pose.cursor, {faceCenter.X + lift * 0.12f, faceCenter.Y - lift}, pose.alert * (1 - 0.65f * pose.nuzzle));
+    const auto pupilAim = pose.peekTarget ? Gaze(*pose.peekTarget, head.center, 1.0f) : gaze;
     for (const float side : {-1.0f, 1.0f}) {
         DrawEye(g, side, gaze, pupilAim, pose, skin);
         if (longhair) {
@@ -1163,7 +1158,6 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
     // Reuse the head buffer for just the front accessories in that case.
     const bool sameFront = reuse && !sameHead && hasFront_ &&
         previous_->purr == pose.purr && previous_->nuzzle == pose.nuzzle && previous_->yawn == pose.yawn &&
-        previous_->headCursor.value_or(previous_->cursor).Equals(pose.headCursor.value_or(pose.cursor)) &&
         previous_->brace == pose.brace && previous_->alert == pose.alert &&
         previous_->cursor.X == pose.cursor.X && previous_->cursor.Y == pose.cursor.Y &&
         previous_->earTwitch == pose.earTwitch && previous_->grooveTilt == pose.grooveTilt &&
@@ -1225,7 +1219,6 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
 
 bool Pose::SameDrawing(const Pose& other) const {
     if (purr != other.purr || nuzzle != other.nuzzle || yawn != other.yawn) return false;
-    if (alert != 0 && !headCursor.value_or(cursor).Equals(other.headCursor.value_or(other.cursor))) return false;
     if (headNudge.x != other.headNudge.x || headNudge.y != other.headNudge.y ||
         headNudge.angle != other.headNudge.angle || tailBrace != other.tailBrace) return false;
     if (swing != other.swing || curl != other.curl || eyeOpen != other.eyeOpen ||

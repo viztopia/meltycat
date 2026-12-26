@@ -20,7 +20,7 @@ func goldenPoses() -> [(name: String, pose: Pose, headroom: CGFloat)] {
     folded.tailDirection = -1; folded.swing = 0.4
     var yawn = Pose.awake
     yawn.yawn = 1; yawn.eyeOpen = 0; yawn.squint = 0.75; yawn.headNudge = HeadNudge(x: 0, y: -2.2, angle: 5)
-    yawn.headCursor = CGPoint(x: yawn.cursor.x, y: yawn.cursor.y - 90)
+    yawn.cursor.y -= 90
     return [("look-up", lookUp, 24), ("look-down", lookDown, 24), ("asleep", asleep, 24), ("petting", petting, 24),
             ("braced", braced, 24), ("chatter", chatter, 24), ("folded", folded, 24), ("braced-low", braced, 8),
             ("yawn", yawn, 24)]

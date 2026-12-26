@@ -104,12 +104,12 @@ private:
 
     Clock::time_point sleepStarted_{};
     Gdiplus::PointF gaze_{};
-    Gdiplus::PointF headGaze_{};
     bool presentedAwake_ = false;
     bool sleptDeeply_ = false;
     bool guestKeptAwake_ = false;
     std::optional<float> wakeAge_;
     float wokeFrom_ = 0;
+    bool blinksAwake_ = false;
     float yawning_ = 0;
     float petPhase_ = 0;
     float alert_ = 0;
@@ -139,6 +139,7 @@ private:
     std::uniform_int_distribution<int> earTwitchSize_{1, 2};
     std::uniform_int_distribution<int> petHeartSize_{1, 2};
     std::bernoulli_distribution twitchRightEar_{0.5};
+    std::bernoulli_distribution pickWakeBlink_{0.5};
     std::uniform_int_distribution<int> pawTuckRoll_{0, 9};
     std::uniform_real_distribution<float> pawTuckDelay_{1.5f, 4.0f};
     std::uniform_real_distribution<float> tailPoseInterval_{28.0f, 52.0f};
