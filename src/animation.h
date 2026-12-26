@@ -107,6 +107,7 @@ private:
     Gdiplus::PointF headGaze_{};
     bool presentedAwake_ = false;
     bool sleptDeeply_ = false;
+    bool guestKeptAwake_ = false;
     std::optional<float> wakeAge_;
     float wokeFrom_ = 0;
     float yawning_ = 0;

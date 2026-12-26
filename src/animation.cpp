@@ -365,6 +365,9 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     } else if (dozing && !presentedDozing_) {
         BeginSleep(now);
     }
+    // Whenever a guest puts the cat to sleep, or stops keeping it up, the nap starts afresh.
+    if (presentedAwake_ && !awake && (dozing || guestKeptAwake_)) sleptDeeply_ = false;
+    guestKeptAwake_ = awake && !realAwake;
     presentedNaturalDeep_ = naturalDeep;
     presentedDozing_ = dozing;
     if (stillDuringPeek) sleepStarted_ += std::min(elapsed, now - sleepStarted_);

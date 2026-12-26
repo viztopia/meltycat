@@ -93,6 +93,20 @@ void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
           "wake gesture finishes");
 }
 
+void CheckGuestNap(unsigned seed) {
+    Driver d(seed);
+    d.Rise();
+    d.animation.AttendGuest({-30, 60}, cat::Animation::GuestHuntLevel::LevelTwo);
+    d.Still(60);
+    d.animation.DozeForGuest(false);
+    d.Still(120);
+    d.animation.ReleaseGuest();
+    d.Still(60);
+    float peak = 0;
+    for (int i = 0; i < 270; ++i) peak = std::max(peak, d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).yawn);
+    Check(!d.animation.AsleepFromInput() && peak == 0, "a nap taken after a guest starts afresh, with no yawn");
+}
+
 void CheckStroke() {
     // Start the three-second stroke during deep sleep so petting takes effect at peak yawn.
     Driver reference(19);
@@ -195,6 +209,7 @@ int main() {
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CheckWake(seed, true);
         CheckWake(seed, false);
+        CheckGuestNap(seed);
     }
     CheckWake(19, true);
     CheckWake(19, true, true);
