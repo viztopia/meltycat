@@ -81,12 +81,12 @@ do {
     let start = CGPoint(x: 10, y: 20), target = CGPoint(x: 110, y: 60)
     let first = animation.sample(now: 0, cursor: start, tailDirection: 1, newPerch: true)
     check(first.cursor == start, "new perch snaps gaze to cursor, got \(first.cursor)")
-    let follow = 1 - exp(-19 * 0.016)
+    let follow = 1 - exp(-26 * 0.016)
     let second = animation.sample(now: 0.016, cursor: target, tailDirection: 1, newPerch: false)
     check(near(second.cursor.x, 10 + 100 * follow) && near(second.cursor.y, 20 + 40 * follow),
           "gaze eases toward cursor, got \(second.cursor)")
     let clamped = animation.sample(now: 5, cursor: start, tailDirection: 1, newPerch: false)
-    let step = 1 - exp(-19 * 0.08)
+    let step = 1 - exp(-26 * 0.08)
     check(near(clamped.cursor.x, second.cursor.x + (start.x - second.cursor.x) * step),
           "frame gap is capped at 0.08 s, got \(clamped.cursor)")
 }
@@ -219,6 +219,53 @@ do {
     check(d.jiggle(0.5).last!.alert == 1, "and ordinary input wakes it again")
 }
 
+// The eyes get there first, the head comes round after them and lands exactly, so that a cat at rest isn't redrawn.
+do {
+    var d = Driver(seed: 5)
+    _ = d.jiggle(1)
+    let turned = d.run(1.5) { _ in CGPoint(x: -160, y: 53) }
+    let eyes = turned[5].cursor.x, head = turned[5].headCursor!.x
+    check(eyes < head - 20 && head < 56, "the eyes lead the head, eyes \(eyes), head \(head)")
+    check(turned.last!.headCursor! == turned[turned.count - 2].headCursor!, "the head comes to rest")
+}
+
+// Waking.
+do {
+    func risen(from seed: UInt64) -> Driver {
+        var d = Driver(seed: seed)
+        while !d.animation.deepAsleep { _ = d.still(1) }
+        while d.animation.deepAsleep { _ = d.still(1) }
+        return d
+    }
+    func largestDrop(_ poses: [Pose]) -> CGFloat { zip(poses, poses.dropFirst()).map { $0.yawn - $1.yawn }.max()! }
+
+    var d = risen(from: 19)
+    let woken = d.jiggle(0.5) + d.still(4)
+    check(woken.map(\.yawn).max()! > 0.99, "a cat that has slept deeply yawns when it wakes")
+    check(woken.prefix(60).allSatisfy { $0.yawn == 0 }, "but not before it has its eyes open")
+    check(woken.last!.yawn == 0 && woken.last!.eyeOpen > 0.9 && woken.last!.headNudge == HeadNudge(), "and is itself again afterwards")
+
+    check((UInt64(1)...8).allSatisfy { seed in
+        var d = risen(from: seed)
+        return (d.jiggle(0.5) + d.still(4)).contains { $0.yawn > 0.99 }
+    }, "every time")
+    check((UInt64(1)...8).allSatisfy { seed in
+        var d = Driver(seed: seed)
+        _ = d.still(28)
+        return (d.jiggle(0.5) + d.still(4)).allSatisfy { $0.yawn == 0 }
+    }, "no yawn after a short nap")
+
+    var snowed = risen(from: 19)
+    snowed.animation.holdsStill = true
+    check((snowed.jiggle(0.5) + snowed.still(4)).allSatisfy { $0.yawn == 0 && $0.headNudge == HeadNudge() },
+          "nor while something lies on the cat")
+
+    var stroked = risen(from: 19)
+    let before = stroked.jiggle(0.5) + stroked.still(1.6), after = stroked.stroke(1.5)
+    check(before.last!.yawn > 0.9 && after.last!.yawn == 0, "a hand ends the yawn")
+    check(largestDrop(before + after) < 0.15, "and the mouth closes rather than vanishing, largest step \(largestDrop(before + after))")
+}
+
 // Sustained hunting: a sharp tail (the default) twitches fast at the tip, a gentle one flicks slowly.
 do {
     func fastestTip(_ huntTail: SkinSpec.HuntTail, longhair: Bool) -> CGFloat {
@@ -279,6 +326,9 @@ do {
     let symbols = d.stroke(9)
     check(symbols.contains { $0.petSymbolCount > 0 }, "hearts or a note appear while petting")
     check(symbols.allSatisfy { $0.hunt == 0 }, "no hunting while petting")
+    check(symbols.prefix(60).contains { $0.petSymbolCount > 0 && !$0.petIsNote }, "first heart follows the squint")
+    let released = d.still(2).last!
+    check(released.purr == 0 && released.nuzzle == 0, "the cat relaxes after petting")
 }
 
 do {
@@ -292,9 +342,12 @@ do {
 
 do {
     var dreaming = Pose.awake
-    dreaming.alert = 0; dreaming.eyeOpen = 0; dreaming.dreamCount = 1; dreaming.dreamAge = 0.9
+    dreaming.alert = 0; dreaming.eyeOpen = 0; dreaming.dreamCount = 1; dreaming.dreamAge = dreamLifetime / 2
     let dreamPixels = render(dreaming)
-    check(dreamPixels[(29 * CatGeometry.width + 108) * 4 + 3] > 100, "draws a Z while dreaming")
+    // The solid upper and lower strokes straddle the diagonal at half life.
+    for y in [21, 25, 28] {
+        check(dreamPixels[(y * CatGeometry.width + 107) * 4 + 3] > 100, "draws a Z while dreaming")
+    }
 
     var hearts = Pose.awake
     hearts.petSymbolCount = 1; hearts.petSymbolAge = 0.775
@@ -715,8 +768,8 @@ do {
 
 
 // Reference renders of every built-in skin. Most come from the hand-written renderer from before skins became data;
-// whatever was later changed on purpose (Uni's chest, the sleeping cheek, the longhair chin, the new Ragdoll) was
-// re-rendered after review.
+// whatever was later changed on purpose (Uni's chest, the sleeping cheek, the longhair chin, the new Ragdoll, the round
+// head, the straight raised tail, the wine red mouth) was re-rendered after review.
 func goldenPixels(_ url: URL) -> [UInt8]? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
@@ -800,6 +853,7 @@ do {
     if case .success(let spec) = parse(minimal) {
         check(spec.faceColor.r == 128 && spec.ear.r == 128 && spec.outline == nil && spec.pupil.r == 25,
               "colours default sensibly")
+        check([spec.mouth.r, spec.mouth.g, spec.mouth.b] == [112, 42, 54], "a mouth nobody chose a colour for is wine red")
     } else {
         check(false, "parses a minimal skin")
     }
@@ -821,9 +875,11 @@ do {
         check(spec.ears == .folded, "a shorthair keeps its folded ears")
     }
     for skin in Skin.menuOrder { _ = BuiltinSkins.spec(skin) }
-    check(BuiltinSkins.spec(.ragdollMix).marks.count == 11 && BuiltinSkins.spec(.ragdoll).marks.count == 13
+    check(BuiltinSkins.spec(.ragdollMix).marks.count == 11 && BuiltinSkins.spec(.ragdoll).marks.count == 12
           && BuiltinSkins.spec(.orangeTabby).tailBands.count == 5,
           "built-in skins load with their marks")
+    let mouths = Skin.menuOrder.map { BuiltinSkins.spec($0).mouth }
+    check(mouths.allSatisfy { [$0.r, $0.g, $0.b] == [112, 42, 54] }, "every built-in cat has the same mouth, wine red")
 
     check(error(edit([("\"coat\": \"#808080\", ", "")])).contains("palette.coat: required"), "coat is required")
     check(error(edit([("#808080", "grey")])).contains("palette.coat: expected a colour"), "bad colours are named")

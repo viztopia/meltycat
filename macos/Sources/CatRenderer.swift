@@ -10,12 +10,12 @@ enum CatGeometry {
     static let foldedRight = 167
 }
 
-let dreamLifetime: CGFloat = 1.8
-let dreamStagger: CGFloat = 0.32
+let dreamLifetime: CGFloat = 3.2
+let dreamStagger: CGFloat = 0.8
 let chatterMarkLifetime: CGFloat = 0.48
 let chatterMarkStagger: CGFloat = 0.08
-let petSymbolLifetime: CGFloat = 1.55
-let petSymbolStagger: CGFloat = 0.23
+let petSymbolLifetime: CGFloat = 2.6
+let petSymbolStagger: CGFloat = 0.45
 
 struct Pose {
     var cursor: CGPoint
@@ -35,6 +35,8 @@ struct Pose {
     var earTwitch: CGFloat = 0
     var chatterCode = ""
     var squint: CGFloat = 0
+    var purr: CGFloat = 0
+    var nuzzle: CGFloat = 0
     var petSymbolAge: CGFloat = 0
     var petSymbolCount = 0
     var pawTuckLeft: CGFloat = 0
@@ -48,6 +50,9 @@ struct Pose {
     // A guest that holds the cat's head to a point (the cardboard's bite) moves and turns it after it is placed, and may
     // give the tail a brace of its own so the head's lean doesn't swing it.
     var headNudge = HeadNudge()
+    // Where the head is turned while the eyes, at `cursor`, are already there.
+    var headCursor: CGPoint?
+    var yawn: CGFloat = 0
     var tailBrace: CGFloat?
 
     static let awake = Pose(cursor: CatRenderer.faceCenter)
@@ -298,8 +303,8 @@ enum CatRenderer {
             drawHead(g, pose, spec, lift: lift)
         }
         overHead?(g)
-        drawDreams(g, pose)
-        drawPetSymbols(g, pose)
+        drawDreams(g, pose, spec)
+        drawPetSymbols(g, pose, spec)
     }
 
     private static func grooveMove(_ pose: Pose, still: Pose, spec: SkinSpec, lift: CGFloat) -> CGAffineTransform {
@@ -495,7 +500,7 @@ enum CatRenderer {
             if spec.isLonghair {
                 if longhairFaceOutline(head.settle, spec.face).contains(local, using: .evenOdd) { return true }
                 for side: CGFloat in [-1, 1]
-                where longhairEarOutline(side, pose.earTwitch, spec.ears).contains(local, using: .evenOdd) {
+                where longhairEarOutline(side, pose, spec.ears).contains(local, using: .evenOdd) {
                     return true
                 }
             } else if shorthairHeadOutline(pose, settle: head.settle, ears: spec.ears).contains(local, using: .evenOdd) {
@@ -522,7 +527,7 @@ enum CatRenderer {
 
     private static func upperBodyBrace(_ pose: Pose, _ headroom: CGFloat) -> CGFloat {
         // The resting ear silhouette already leaves a few pixels above it.
-        pose.brace * min(1, (headroom + 6) / fullHeadLift)
+        (pose.brace + 0.085 * pose.purr) * min(1, (headroom + 6) / fullHeadLift)
     }
 
     private static func drawFurOutline(_ g: CGContext, _ path: CGPath, _ spec: SkinSpec) {
@@ -626,7 +631,9 @@ enum CatRenderer {
             let normalAngle = restingAngle * pose.tailMotion + pose.swing * (0.32 + 0.77 * u)
                 + 7.3 * pose.curl * u * u.squareRoot() + wave
             let tip = max(0, (u - 0.65) / 0.35)
-            let straightAngle = raisedAngle - 0.22 * (1 - blend)
+            // Straight and alert, but for a soft first fifth where a short tail leaves the rump.
+            let root = max(0, 1 - 5 * u)
+            let straightAngle = raisedAngle - (longhair ? 0.22 * (1 - blend) : 0.55 * root * root)
             // A gentle short tail rises in a hook from the base instead of straightening.
             let raised = gentle ? 0.72 + 1.16 * u : straightAngle
             var angle = blend * normalAngle * (1 - pose.brace) + raised * pose.brace
@@ -740,10 +747,13 @@ enum CatRenderer {
 
     private static func positionHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> HeadPosition {
         let center = pt(faceCenter.x + lift * 0.12, faceCenter.y - lift)
-        let gaze = Gaze(cursor: pose.cursor, center: center, alert: pose.alert)
+        let gaze = Gaze(cursor: pose.headCursor ?? pose.cursor, center: center, alert: pose.alert * (1 - 0.65 * pose.nuzzle))
         let droop = 1 - pose.alert
         let settle = droop * droop
-        let nudge = pose.headNudge
+        var nudge = pose.headNudge
+        nudge.x -= 1.4 * pose.nuzzle
+        nudge.y -= 0.8 * pose.nuzzle
+        nudge.angle -= 4.8 * pose.nuzzle
         return HeadPosition(gaze: gaze,
                             center: pt(center.x + gaze.x * 1.6 + settle * 5.5 + pose.grooveTilt * 1.2 + nudge.x,
                                        center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0))
@@ -751,10 +761,11 @@ enum CatRenderer {
                             angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle: settle)
     }
 
-    private static func earPoint(_ side: CGFloat, _ x: CGFloat, _ y: CGFloat, _ twitch: CGFloat) -> CGPoint {
+    // `twitch` flicks one ear; a yawn lays both out to the sides.
+    private static func earPoint(_ side: CGFloat, _ x: CGFloat, _ y: CGFloat, _ twitch: CGFloat, _ yawn: CGFloat) -> CGPoint {
         let flick = max(0, side * twitch)
         let tip = min(max((-y - 22) / 17, 0), 1)
-        return pt(x + side * 5.3 * flick * tip, y + 3.3 * flick * tip)
+        return pt(x + side * (5.3 * flick + 5 * yawn) * tip, y + (3.3 * flick + 3.6 * yawn) * tip)
     }
 
     // How much wider a sleeping shorthair's lower cheek spreads than the original squash.
@@ -788,7 +799,7 @@ enum CatRenderer {
         MarkFrame(settle: head.settle, brace: 0) { mark, mirrored, p in
             switch mark.space {
             case .skull: return longhairCheek(p.x, p.y, head.settle)
-            case .ear: return earPoint(earSide(mark, mirrored: mirrored), p.x, p.y, pose.earTwitch)
+            case .ear: return earPoint(earSide(mark, mirrored: mirrored), p.x, p.y, pose.earTwitch, pose.yawn)
             default:
                 let base = { (q: CGPoint) in mark.onHead ? Dome.head.depth(at: q, base: 0) : mark.depth }
                 guard let dome = mark.dome else { return head.gaze.project(p.x, p.y, base(p)) }
@@ -812,7 +823,7 @@ enum CatRenderer {
         let silhouette: CGMutablePath
         if spec.isLonghair {
             for side: CGFloat in [-1, 1] {
-                let ear = longhairEarOutline(side, pose.earTwitch, spec.ears)
+                let ear = longhairEarOutline(side, pose, spec.ears)
                 fill(g, spec.ear, ear)
                 drawFurOutline(g, ear, spec)
                 g.saveGState()
@@ -842,13 +853,15 @@ enum CatRenderer {
             clip(g, to: silhouette)
             for side: CGFloat in [-1, 1] {
                 let offset: CGFloat = side < 0 ? -3 : 0
-                let p = { (x: CGFloat, y: CGFloat) in earPoint(side, side * (x + offset), y, pose.earTwitch) }
+                let p = { (x: CGFloat, y: CGFloat) in earPoint(side, side * (x + offset), y, pose.earTwitch, pose.yawn) }
                 stroke(g, [p(15, -23), p(18, -19), p(24, -17), p(28, -23)], spec.crease, 1.2)
             }
         }
         drawChatterMouth(g, gaze, pose, spec)
+        let look = Gaze(cursor: pose.cursor, center: pt(faceCenter.x + lift * 0.12, faceCenter.y - lift),
+                        alert: pose.alert * (1 - 0.65 * pose.nuzzle))
         for side: CGFloat in [-1, 1] {
-            drawEye(g, side, gaze, pose, spec)
+            drawEye(g, side, gaze, look, pose, spec)
             if spec.isLonghair {
                 for row: CGFloat in [0, 1] {
                     let w = { (x: CGFloat, y: CGFloat) in gaze.project(side * x, y, 10) }
@@ -863,7 +876,8 @@ enum CatRenderer {
         drawAccessories(g, spec, .head, front: true, frame)
     }
 
-    private static func drawEye(_ g: CGContext, _ side: CGFloat, _ gaze: Gaze, _ pose: Pose, _ spec: SkinSpec) {
+    private static func drawEye(_ g: CGContext, _ side: CGFloat, _ gaze: Gaze, _ look: Gaze, _ pose: Pose,
+                                _ spec: SkinSpec) {
         let center = gaze.project(side * 13.6, -1, 15)
         let radiusX = 9.7 * (1 - side * gaze.x * 0.17)
         let radiusY = 9.1 * (1 - abs(gaze.y) * 0.14)
@@ -878,7 +892,7 @@ enum CatRenderer {
             let lid = Argb(255, tint(spec.eyelid.r, spec.iris.r), tint(spec.eyelid.g, spec.iris.g),
                            tint(spec.eyelid.b, spec.iris.b))
             let lidWidth = radiusX * (0.77 + 0.23 * pose.alert)
-            let lidCurve = 2.1 - 2.8 * pose.squint
+            let lidCurve = 2.1 - 3.5 * pose.squint
             if !spec.eyeLayers.contains(where: { $0.closed && !$0.over }) {
                 stroke(g, [pt(-lidWidth, 0), pt(-lidWidth * 0.48, lidCurve), pt(lidWidth * 0.43, lidCurve), pt(lidWidth, 0)],
                        lid, 1.35 + 0.4 * pose.squint)
@@ -890,8 +904,10 @@ enum CatRenderer {
             return
         }
         g.scaleBy(x: 1, y: pose.eyeOpen)
-        let pupilX = gaze.x * (2.1 - 1.0 * pose.hunt)
-        let pupilY = gaze.y * (1.65 - 0.72 * pose.hunt)
+        // While the head is still turning, the pupils lead it, but never leave the eye.
+        let ahead = { (eye: CGFloat, head: CGFloat) in min(max(eye + 0.8 * (eye - head), -1.35), 1.35) }
+        let pupilX = ahead(look.x, gaze.x) * (2.1 - 1.0 * pose.hunt)
+        let pupilY = ahead(look.y, gaze.y) * (1.65 - 0.72 * pose.hunt)
         let drawOpenLayers = {
             drawEyeLayers(g, spec, closed: false, settle: 1 - pose.alert, brace: pose.hunt) { layer, p in
                 pt(side * p.x * radiusX / 9.7 + (layer.followPupil ? pupilX : 0),
@@ -946,7 +962,7 @@ enum CatRenderer {
         let squash = settle * cheekSpread
         let cheekEdge = -31 - 1.5 * squash
         // The two lowest curves flatten and widen the cheek as the head settles onto the ledge.
-        let ear = { (side: CGFloat, x: CGFloat, y: CGFloat) in earPoint(side, x, y, pose.earTwitch) }
+        let ear = { (side: CGFloat, x: CGFloat, y: CGFloat) in earPoint(side, x, y, pose.earTwitch, pose.yawn) }
         let path = CGMutablePath()
         if ears == .folded {
             path.addBeziers([pt(cheekEdge, 4), pt(-32, -5), pt(-28, -12), pt(-24, -17),
@@ -960,9 +976,9 @@ enum CatRenderer {
             path.addBeziers([pt(cheekEdge, 4), pt(-32, -5), pt(-28, -12), pt(-24, -17),
                              ear(-1, -25, -24), ear(-1, -24, -34), ear(-1, -22, -39),
                              ear(-1, -21, -42), ear(-1, -18, -41), ear(-1, -16, -38),
-                             ear(-1, -12, -33), ear(-1, -8.5, -26), pt(-5.5, -22),
-                             pt(0, -23.5), pt(7, -23.8), pt(12, -22),
-                             ear(1, 16, -28), ear(1, 23, -35), ear(1, 28, -37),
+                             ear(-1, -12, -33), ear(-1, -8.5, -28), pt(-5.5, -24.2),
+                             pt(0, -25.8), pt(6.5, -25.8), pt(12, -24.2),
+                             ear(1, 16, -29), ear(1, 23, -35), ear(1, 28, -37),
                              ear(1, 31, -38.4), ear(1, 33, -36.4), ear(1, 33, -33),
                              ear(1, 33, -26), pt(32, -20), pt(30, -15), pt(35, -10), pt(38, -3), pt(38, 5)])
         }
@@ -974,8 +990,8 @@ enum CatRenderer {
         return path
     }
 
-    private static func longhairEarOutline(_ side: CGFloat, _ twitch: CGFloat, _ ears: SkinSpec.Ears) -> CGMutablePath {
-        let p = { (x: CGFloat, y: CGFloat) in earPoint(side, x * side, y, twitch) }
+    private static func longhairEarOutline(_ side: CGFloat, _ pose: Pose, _ ears: SkinSpec.Ears) -> CGMutablePath {
+        let p = { (x: CGFloat, y: CGFloat) in earPoint(side, x * side, y, pose.earTwitch, pose.yawn) }
         if ears == .tufted {
             return outline([p(10, -20), p(14, -27), p(23, -35), p(26, -39),
                             p(27, -41), p(28, -43), p(28, -45),
@@ -1028,7 +1044,33 @@ enum CatRenderer {
                         c(-37, -5), c(-34, -7), c(-33, -9)])
     }
 
+    private static func drawYawn(_ g: CGContext, _ gaze: Gaze, _ pose: Pose, _ spec: SkinSpec) {
+        let open = pose.yawn, wide = 3.4 + 4.4 * open, top: CGFloat = 13.6 - 1.4 * open, drop = 11.8 * open
+        let p = { (x: CGFloat, y: CGFloat) in gaze.project(x, y, 16) }
+        let mouth = outline([p(-wide, top + 0.6), p(-wide * 0.5, top - 0.9), p(wide * 0.5, top - 0.9), p(wide, top + 0.6),
+                             p(wide * 1.12, top + drop * 0.55), p(wide * 0.62, top + drop), p(0, top + drop),
+                             p(-wide * 0.62, top + drop), p(-wide * 1.12, top + drop * 0.55), p(-wide, top + 0.6)])
+        let alpha = (255 * easeStep(open * 5)).rounded(.down)
+        // The same for every cat: a colour chosen for the small chattering mouth can turn into a black hole this wide.
+        fill(g, Argb(alpha, SkinSpec.mouthRed.r, SkinSpec.mouthRed.g, SkinSpec.mouthRed.b), mouth)
+        g.saveGState()
+        clip(g, to: mouth)
+        fill(g, Argb(alpha, 240, 138, 146),
+             outline([p(-wide * 0.62, top + drop * 1.2), p(-wide * 0.7, top + drop * 0.5), p(-wide * 0.2, top + drop * 0.46),
+                      p(0, top + drop * 0.56), p(wide * 0.2, top + drop * 0.46), p(wide * 0.7, top + drop * 0.5),
+                      p(wide * 0.62, top + drop * 1.2)]))
+        for side: CGFloat in [-1, 1] {
+            let fang = CGMutablePath()
+            fang.addLines(between: [p(side * wide * 0.44, top - 1), p(side * wide * 0.86, top - 0.4),
+                                    p(side * wide * 0.66, top + 3.6 * open)])
+            fang.closeSubpath()
+            fill(g, Argb(alpha, 255, 246, 221), fang)
+        }
+        g.restoreGState()
+    }
+
     private static func drawChatterMouth(_ g: CGContext, _ gaze: Gaze, _ pose: Pose, _ spec: SkinSpec) {
+        if pose.yawn > 0 { return drawYawn(g, gaze, pose, spec) }
         if pose.chatter <= 0 { return }
         let jawPulse = pose.chatterAge < 0 ? 0 : 0.5 + 0.5 * sin(51 * pose.chatterAge)
         let jaw = pose.chatter * (3.3 + 1.6 * jawPulse)
@@ -1077,10 +1119,12 @@ enum CatRenderer {
 
     private static let bodyFrame = { (brace: CGFloat) in MarkFrame(settle: 0, brace: brace) { _, _, p in p } }
 
+    // Reflect the last shoulder handle in proportion to the next span, at every lift.
     private static func bodyOutline(_ brace: CGFloat, _ spec: SkinSpec) -> CGMutablePath {
+        let backY: CGFloat = spec.isLonghair ? 39 - 5 * brace : 46 - 6 * brace
         if spec.isLonghair {
-            return outline([pt(56, 60 - 19 * brace), pt(66, 36 - 20 * brace), pt(103, 33 - 9 * brace), pt(125, 39),
-                            pt(143, 43), pt(155, 54), pt(161, 68),
+            return outline([pt(56, 60 - 19 * brace), pt(66, 36 - 20 * brace), pt(103, 33 - 9 * brace), pt(125, backY),
+                            pt(143, backY + (6 + 4 * brace) * 18 / 22), pt(155, 54), pt(161, 68),
                             pt(160, 68), pt(159, 68), pt(158, 68),
                             pt(164, 77), pt(167, 88), pt(165, 100),
                             pt(164, 98), pt(163, 97), pt(162, 96),
@@ -1092,10 +1136,10 @@ enum CatRenderer {
                             pt(54, 74 - 11 * brace), pt(53, 65 - 15 * brace), pt(56, 60 - 19 * brace)])
         }
         let path = CGMutablePath()
-        path.addBeziers([pt(62, 52 - 22 * brace), pt(80, 42 - 22 * brace), pt(106, 43 - 12 * brace), pt(127, 46)])
-        path.addBeziers([pt(127, 46), pt(166.5, 51.64), pt(171, 107), pt(161.5, 127),
-                         pt(158.65, 133), pt(149, 133), pt(143, 127),
-                         pt(138, 122), pt(139, 111), pt(137, 101),
+        path.addBeziers([pt(62, 52 - 22 * brace), pt(80, 42 - 22 * brace), pt(106, 43 - 12 * brace), pt(127, backY)])
+        path.addBeziers([pt(127, backY), pt(166.5, backY + (3 + 6 * brace) * 39.5 / 21), pt(171, 107), pt(161.5 + 1.5 * brace, 127 - 3.5 * brace),
+                         pt(158.65 + 1.95 * brace, 133 - 4.55 * brace), pt(149, 133 - 3.5 * brace), pt(143, 127 - 2 * brace),
+                         pt(138, 122 - 0.75 * brace), pt(139, 111), pt(137, 101),
                          pt(135, 91), pt(129, 84), pt(117, 81 + 4 * brace)])
         path.addBeziers([pt(117, 81 + 4 * brace), pt(105, 78 + 8 * brace), pt(93, 80 + 5 * brace),
                          pt(82, 79 + 3 * brace), pt(71, 78 + brace), pt(59, 79 - 5 * brace),
@@ -1241,12 +1285,24 @@ enum CatRenderer {
 
     // MARK: Floating symbols
 
+    private static func highBackAccessory(_ spec: SkinSpec) -> Bool {
+        spec.accessories.contains { item in
+            item.mark.part == .body && item.mark.path.contains { command in
+                command.points.contains { $0.x >= 90 && $0.x <= 145 && $0.y < 38 }
+            }
+        }
+    }
+
     // Each Z in turn, nil while it is off screen: its top-left corner, size and opacity, in cat units.
-    static func dreamGlyphs(_ pose: Pose) -> [(x: CGFloat, y: CGFloat, size: CGFloat, opacity: CGFloat)?] {
-        (0..<pose.dreamCount).map { i in
+    static func dreamGlyphs(_ pose: Pose, _ spec: SkinSpec) -> [(x: CGFloat, y: CGFloat, size: CGFloat, opacity: CGFloat)?] {
+        let compact = pose.dreamCount > 0 && highBackAccessory(spec)
+        return (0..<pose.dreamCount).map { i in
             let phase = (pose.dreamAge - CGFloat(i) * dreamStagger) / dreamLifetime
             if phase <= 0 || phase >= 1 { return nil }
-            return (98 + 14 * CGFloat(i) + 12 * phase, 38 - 7 * CGFloat(i) - 18 * phase,
+            // Slows as it rises, like a sleeper's breath.
+            let rise = phase * (1.5 - 0.5 * phase)
+            return (compact ? 131 + 9 * CGFloat(i) + 5 * rise : 98 + 14 * CGFloat(i) + 10 * rise,
+                    31 - (compact ? 8 : 6) * CGFloat(i) - 15 * rise,
                     6.7 + 1.6 * CGFloat(i) + 1.7 * phase, sin(.pi * phase))
         }
     }
@@ -1256,32 +1312,46 @@ enum CatRenderer {
         let gentle = spec.huntTail == .gentle
         let tail = zip(tailSpine(a, longhair: spec.isLonghair, gentle: gentle), tailSpine(b, longhair: spec.isLonghair, gentle: gentle))
             .map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
-        let dreams = zip(dreamGlyphs(a), dreamGlyphs(b)).compactMap { pair -> CGFloat? in
+        let dreams = zip(dreamGlyphs(a, spec), dreamGlyphs(b, spec)).compactMap { pair -> CGFloat? in
             guard let p = pair.0, let q = pair.1 else { return nil }
             return max(abs(p.x - q.x), abs(p.y - q.y)) + abs(p.size - q.size)
         }.max() ?? 0
         return max(tail, dreams)
     }
 
-    private static func drawDreams(_ g: CGContext, _ pose: Pose) {
-        for case let (x, y, size, opacity)? in dreamGlyphs(pose) {
+    private static func drawDreams(_ g: CGContext, _ pose: Pose, _ spec: SkinSpec) {
+        for case let (x, y, size, opacity)? in dreamGlyphs(pose, spec) {
+            let p = { (u: CGFloat, v: CGFloat) in pt(x + size * u, y + size * v) }
             let letter = CGMutablePath()
-            letter.addLines(between: [pt(x, y), pt(x + size, y), pt(x, y + size), pt(x + size, y + size)])
-            strokePath(g, letter, Argb((96 * opacity).rounded(.down), 46, 53, 52), 2.5, join: .round)
-            strokePath(g, letter, Argb((163 * opacity).rounded(.down), 235, 241, 227), 1.35, join: .round)
+            letter.addBeziers([p(0, 0), p(0.27, -0.07), p(0.65, -0.10), p(0.94, -0.09),
+                               p(0.74, 0.24), p(0.28, 0.60), p(0.04, 0.94),
+                               p(0.34, 0.88), p(0.73, 0.84), p(1, 0.85)])
+            strokePath(g, letter, Argb((215 * opacity).rounded(.down), 255, 252, 246), 0.26 * size + 1.5,
+                       cap: .round, join: .round)
+            strokePath(g, letter, Argb((255 * opacity).rounded(.down), 113, 108, 151), 0.26 * size,
+                       cap: .round, join: .round)
         }
     }
 
-    private static func drawPetSymbols(_ g: CGContext, _ pose: Pose) {
+    private static func drawPetSymbols(_ g: CGContext, _ pose: Pose, _ spec: SkinSpec) {
+        let start: CGFloat = pose.petSymbolCount > 0 && highBackAccessory(spec) ? 135 : 102
         for i in 0..<pose.petSymbolCount {
             let phase = (pose.petSymbolAge - CGFloat(i) * petSymbolStagger) / petSymbolLifetime
             if phase <= 0 || phase >= 1 { continue }
 
             let opacity = min(1, phase * 7) * min(1, (1 - phase) * 2.6)
-            let x = 102 + 13 * CGFloat(i) + 9 * phase
-            let y = 32 - 7 * CGFloat(i) - 19 * phase
-            let size = (i == 0 ? 5.2 : 4.2) * (0.76 + 0.24 * min(1, phase * 6))
-            let p = { (dx: CGFloat, dy: CGFloat) in pt(x + size * dx, y + size * dy) }
+            let drift = sin(2 * CGFloat.pi * phase)
+            let sway = i == 0 ? -drift : drift
+            let x = start + 15 * CGFloat(i) + 8 * phase + 1.7 * sway
+            let y = 32 - 6 * CGFloat(i) - 18 * phase - 0.8 * drift
+            let pop = min(1, phase * 5) - 1
+            let size: CGFloat = (i == 0 ? 6.0 : 4.6) * (1 + pop * pop * (1.55 * pop + 1))
+            let tilt: CGFloat = pose.petIsNote ? 0 : (i == 0 ? -0.16 : 0.21) + 0.12 * sway
+            // Lands plump and settles like jelly.
+            let jelly = 0.14 * exp(-7 * phase) * sin(16 * phase)
+            let p = { (dx: CGFloat, dy: CGFloat) in
+                pt(x + size * (1 + jelly) * (dx - tilt * dy), y + size * (1 - jelly) * (dy + tilt * dx))
+            }
             let symbol = pose.petIsNote
                 // One continuous eighth-note silhouette stays legible at desktop scale.
                 ? outline([p(0, -1.25), p(0.18, -1.05), p(0.99, -0.95), p(0.81, -0.18),
@@ -1290,14 +1360,18 @@ enum CatRenderer {
                            p(0.25, 1.08), p(-0.71, 1.32), p(-0.84, 0.85),
                            p(-1.0, 0.42), p(-0.4, 0.09), p(0, 0.25),
                            p(0, 0), p(0, -0.87), p(0, -1.25)])
-                : outline([p(0, -0.29), p(-0.46, -1.09), p(-1.23, -0.67), p(-0.96, -0.04),
-                           p(-0.77, 0.43), p(-0.27, 0.70), p(0, 0.99),
-                           p(0.27, 0.70), p(0.77, 0.43), p(0.96, -0.04),
-                           p(1.23, -0.67), p(0.46, -1.09), p(0, -0.29)])
+                : outline([p(0, -0.31), p(-0.50, -1.19), p(-1.22, -0.64), p(-0.92, 0.01),
+                           p(-0.72, 0.45), p(-0.23, 0.85), p(0, 0.96),
+                           p(0.23, 0.85), p(0.72, 0.45), p(0.92, 0.01),
+                           p(1.22, -0.64), p(0.50, -1.19), p(0, -0.31)])
             let fillAlpha = (246 * opacity).rounded(.down), edgeAlpha = (220 * opacity).rounded(.down)
             fill(g, pose.petIsNote ? Argb(fillAlpha, 43, 43, 46) : Argb(fillAlpha, 255, 151, 184), symbol)
             strokePath(g, symbol, pose.petIsNote ? Argb(edgeAlpha, 115, 115, 119) : Argb(edgeAlpha, 185, 82, 119), 0.85,
                        join: .round)
+            if !pose.petIsNote {
+                stroke(g, [p(-0.69, -0.20), p(-0.68, -0.36), p(-0.57, -0.46), p(-0.44, -0.46)],
+                       Argb((222 * opacity).rounded(.down), 255, 249, 227), 0.18 * size)
+            }
         }
     }
 }
