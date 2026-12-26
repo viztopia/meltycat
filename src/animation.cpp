@@ -54,6 +54,36 @@ constexpr std::string_view morseLetters[]{
     "-.", "---", ".--.", "--.-", ".-.", "...", "-", "..-", "...-", ".--", "-..-", "-.--", "--..",
 };
 
+constexpr float yawnDelay = 1.0f;
+constexpr float yawnDuration = 2.2f;
+
+float Smooth01(float t) {
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    return u * u * (3 - 2 * u);
+}
+
+struct Key {
+    float time, value;
+};
+
+float Keyed(float t, std::initializer_list<Key> keys) {
+    auto previous = *keys.begin();
+    for (const auto& key : keys) {
+        if (t < key.time) {
+            if (t <= previous.time) return previous.value;
+            const float u = Smooth01((t - previous.time) / (key.time - previous.time));
+            return previous.value + (key.value - previous.value) * u;
+        }
+        previous = key;
+    }
+    return previous.value;
+}
+
+float Lids(float t) {
+    if (t <= 0 || t >= 1) return 0;
+    return t < 0.23f ? Smooth01(t / 0.23f) : t < 0.38f ? 1 : 1 - Smooth01((t - 0.38f) / 0.62f);
+}
+
 float Approach(float value, float target, float step) {
     return value + std::clamp(target - value, -step, step);
 }
@@ -76,7 +106,7 @@ void Animation::ReleaseGuest() {
 
 void Animation::BeginSleep(Clock::time_point now) {
     sleepStarted_ = now;
-    nextDream_ = tailStops + dreamInterval_(random_);
+    nextDream_ = tailStops + std::uniform_real_distribution<float>(5, 8)(random_);
     dreamCount_ = 0;
     nextEarTwitch_ = nextDream_ + earTwitchInterval_(random_);
     earTwitchCount_ = 0;
@@ -202,6 +232,7 @@ void Animation::ObserveLife(Clock::time_point now, bool activity, bool wakingInp
         if (!lastActivity_) lastActivity_ = now;
         if (now - *lastActivity_ >= idleDuration) {
             life_ = LifeState::Light;
+            sleptDeeply_ = false;
             phaseEnds_ = (musicEnded ? now : *lastActivity_ + idleDuration) + firstLightDuration;
         } else if (activity) {
             lastActivity_ = now;
@@ -212,6 +243,7 @@ void Animation::ObserveLife(Clock::time_point now, bool activity, bool wakingInp
         const auto boundary = phaseEnds_;
         if (life_ == LifeState::Light) {
             life_ = LifeState::Deep;
+            sleptDeeply_ = true;
             phaseEnds_ += std::chrono::seconds(deepSeconds_(random_));
             inputTwitchAt_.reset();
             stirredAt_.reset();
@@ -299,7 +331,7 @@ std::string_view Animation::AdvanceChatter(float dt) {
 }
 
 Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tailDirection, bool newPerch,
-                       music::Motion groove, HuntTail huntTail) {
+                       music::Motion groove, HuntTail huntTail, bool holdsStill) {
     const auto elapsed = lastFrame_ ? now - *lastFrame_ : Clock::duration::zero();
     const float dt = std::min(std::chrono::duration<float>(elapsed).count(), 0.08f);
     lastFrame_ = now;
@@ -333,6 +365,9 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     } else if (dozing && !presentedDozing_) {
         BeginSleep(now);
     }
+    // Whenever a guest puts the cat to sleep, or stops keeping it up, the nap starts afresh.
+    if (presentedAwake_ && !awake && (dozing || guestKeptAwake_)) sleptDeeply_ = false;
+    guestKeptAwake_ = awake && !realAwake;
     presentedNaturalDeep_ = naturalDeep;
     presentedDozing_ = dozing;
     if (stillDuringPeek) sleepStarted_ += std::min(elapsed, now - sleepStarted_);
@@ -341,7 +376,8 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     const bool bracing = guestBracing || chattering || (awake && huntStage_ == HuntStage::LevelTwo);
 
     if (newPerch) {
-        gaze_ = target;
+        headGaze_ = gaze_ = target;
+        wakeAge_.reset();
         squint_ = 0;
         petSymbolCount_ = 0;
         if (!awake) alert_ = 0;
@@ -349,12 +385,30 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
         if (!bracing) brace_ = 0;
         if (!chattering) chatter_ = 0;
     }
-    const float follow = 1.0f - std::exp(-19.0f * poseDt);
+    const float follow = 1.0f - std::exp(-26.0f * poseDt);
     gaze_.X += (target.X - gaze_.X) * follow;
     gaze_.Y += (target.Y - gaze_.Y) * follow;
 
-    // Put the braced body down before letting the head and eyes settle into the nap.
-    if (!dozing || brace_ == 0.0f) {
+    const float turn = 1 - std::exp(-11.0f * poseDt);
+    headGaze_.X += (gaze_.X - headGaze_.X) * turn;
+    headGaze_.Y += (gaze_.Y - headGaze_.Y) * turn;
+    // Land exactly so a stationary head can reuse its raster.
+    if (std::hypot(gaze_.X - headGaze_.X, gaze_.Y - headGaze_.Y) < 0.05f) headGaze_ = gaze_;
+
+    if (awake && !presentedAwake_ && !newPerch && !holdsStill && alert_ < 0.5f) {
+        wakeAge_ = 0.0f;
+        wokeFrom_ = alert_;
+        yawning_ = sleptDeeply_ && !guestRequest_ && !hunting && !petting_ && !music_ ? 1.0f : 0.0f;
+    }
+    presentedAwake_ = awake;
+    if (!awake || holdsStill) wakeAge_.reset();
+    if (wakeAge_) {
+        const float age = *wakeAge_;
+        *wakeAge_ += dt;
+        alert_ = wokeFrom_ + (1 - wokeFrom_) * Smooth01(*wakeAge_ / (hunting ? 0.2f : 0.36f));
+        if (age > yawnDelay + yawnDuration) wakeAge_.reset();
+    } else if (!dozing || brace_ == 0.0f) {
+        // Put the braced body down before letting the head and eyes settle into the nap.
         alert_ = Approach(alert_, awake ? 1.0f : 0.0f, poseDt / (awake ? 0.24f : 0.48f));
     }
     const float previousHunt = hunt_;
@@ -473,7 +527,9 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     const bool visiblePetting = petting_ && !sleepGame_;
     squint_ = Approach(squint_, visiblePetting ? 1.0f : 0.0f, poseDt / (visiblePetting ? petSquintClose : petSquintOpen));
     const float squint = squint_ * squint_ * (3.0f - 2.0f * squint_);
-    const float blink = std::sin(pi * blinkPhase) * (1.0f - hunt) * (1.0f - squint);
+    float shut = std::sin(pi * blinkPhase);
+    if (wakeAge_) shut = std::max({shut, Lids((*wakeAge_ - 0.44f) / 0.24f), Lids((*wakeAge_ - 0.74f) / 0.3f)});
+    const float blink = shut * (1.0f - hunt) * (1.0f - squint);
     const float eyelid = std::max(alert_ * (1.0f - blink) * (1.0f - 0.93f * squint), 0.6f * smooth(peek_));
     float petSymbolAge = 0;
     if (petSymbolCount_ > 0) {
@@ -487,7 +543,7 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     const bool free = !playerHasCat && !attentionOnGuest_ && !dozing && peek_ == 0;
     grooveWeight_ = Approach(grooveWeight_, free ? 1.0f : 0.0f, dt / 0.25f);
     const float yielding = grooveWeight_ * (1.0f - hunt) * (1.0f - brace) * (1.0f - squint);
-    return {gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_ * alert_, eyelid,
+    Pose pose{gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_ * alert_, eyelid,
             tailDirection, alert_,
             tailMotion_, dreamAge, visibleDreams, hunt, brace, tailTwitch, chatter_,
             chatterCode.empty() ? -1.0f : chatterAge_, earTwitch, chatterCode, squint, petSymbolAge,
@@ -495,6 +551,28 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
             smooth(pawTuckLeft_), smooth(pawTuckRight_), poseAmount,
             wavePhase, petIsNote_, dozing && alert_ > 0, peekTarget,
             static_cast<float>(groove.nod * yielding), static_cast<float>(groove.tilt * yielding)};
+    pose.headCursor = headGaze_;
+    petPhase_ = squint > 0 ? std::fmod(petPhase_ + dt * 4.2f, 4 * pi) : 0;
+    const float comfort = squint * (1 - hunt) * (1 - brace);
+    pose.purr = comfort * (0.55f + 0.38f * std::sin(petPhase_) + 0.07f * std::sin(4 * petPhase_));
+    pose.nuzzle = comfort * (0.68f + 0.32f * std::sin(0.5f * petPhase_ - 0.45f));
+    if (!wakeAge_) return pose;
+
+    const float lift = std::clamp((*wakeAge_ - 0.1f) / 0.5f, 0.0f, 1.0f);
+    if (lift < 1) pose.headNudge.y -= 2.4f * std::sin(pi * lift) * (1 - brace);
+    const float time = *wakeAge_ - yawnDelay;
+    if (petting_ || hunting || guestRequest_)
+        yawning_ = time <= 0 ? 0 : Approach(yawning_, 0, dt / 0.16f);
+    if (yawning_ == 0 || time <= 0) return pose;
+    pose.yawn = yawning_ * Keyed(time, {{0, 0}, {0.4f, 0.14f}, {0.95f, 1}, {1.4f, 1}, {1.95f, 0}});
+    const float opening = Keyed(time, {{0, 1}, {0.6f, 0}, {1.6f, 0}, {2.15f, 1}});
+    const float lids = 1 - yawning_ * (1 - opening);
+    pose.eyeOpen = std::min(pose.eyeOpen, lids);
+    pose.squint = std::max(pose.squint, 0.75f * (1 - lids));
+    pose.headNudge.y -= 2.2f * pose.yawn;
+    pose.headNudge.angle += 5 * pose.yawn;
+    pose.headCursor->Y -= 90 * pose.yawn;
+    return pose;
 }
 
 } // namespace cat

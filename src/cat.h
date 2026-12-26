@@ -14,12 +14,12 @@ constexpr int topPadding = 24;
 constexpr int cornerX = 152;
 constexpr int cornerY = 72;
 constexpr int foldedRight = 167;
-constexpr float dreamLifetime = 1.8f;
-constexpr float dreamStagger = 0.32f;
+constexpr float dreamLifetime = 3.2f;
+constexpr float dreamStagger = 0.8f;
 constexpr float chatterMarkLifetime = 0.48f;
 constexpr float chatterMarkStagger = 0.08f;
-constexpr float petSymbolLifetime = 1.55f;
-constexpr float petSymbolStagger = 0.23f;
+constexpr float petSymbolLifetime = 2.6f;
+constexpr float petSymbolStagger = 0.45f;
 
 struct Pose {
     Gdiplus::PointF cursor;
@@ -53,6 +53,11 @@ struct Pose {
     struct HeadNudge { float x, y, angle; } headNudge{};
     std::optional<float> tailBrace = std::nullopt;
 
+    std::optional<Gdiplus::PointF> headCursor = std::nullopt;
+    float yawn = 0;
+    float purr = 0;
+    float nuzzle = 0;
+
     bool SameDrawing(const Pose& other) const;
 };
 
@@ -83,7 +88,7 @@ HeadTransform StockHead(const Pose& pose, bool longhair);
 using PaintLayer = std::function<void(Gdiplus::Graphics&)>;
 void Draw(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin, float headroom,
           const PaintLayer& overBody = {}, const PaintLayer& overHead = {});
-void DrawDreamOverlay(Gdiplus::Graphics& graphics, const Pose& pose);
+void DrawDreamOverlay(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin);
 void DrawTrayIcon(Gdiplus::Graphics& graphics, const SkinSpec& skin);
 
 } // namespace cat

@@ -721,8 +721,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let placement = perch.placement
+        animation.holdsStill = displayed?.snow != nil || reduceMotion
         var pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
                                     tailDirection: placement.tailDirection, newPerch: newPerch, huntTail: spec.huntTail)
+        if pose.squint > 0 && reduceMotion {
+            pose.purr = 0
+            pose.nuzzle = 0
+        }
         let snowScene = advanceSnow(now: now, placement: placement, alert: pose.alert, ear: pose.earTwitch,
                                     room: boardRoom ?? 0, newPerch: newPerch, pointer: placement.localCursor(cursor))
         if let shed = snow.shed, shed.shakes { pose = ShakeOff.pose(pose, age: shed.age, lying: shed.lying) }

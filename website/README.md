@@ -11,7 +11,7 @@ built-in skins from `public/skins/`, which are copies of `skins/*.meltycat`.
 After a change to the renderer, the animation or a built-in skin:
 
 1. Make the same change in `public/cat.js`, and copy the skins: `cp skins/*.meltycat website/public/skins/`.
-2. Check the port against the app. This renders 42 poses for all nine skins in Swift, then draws them again in the
+2. Check the port against the app. This renders 50 poses for all nine skins in Swift, then draws them again in the
    browser with `cat.js` and lists the cells that differ:
 
    ```sh
@@ -26,9 +26,13 @@ After a change to the renderer, the animation or a built-in skin:
    python3 -m http.server 8766 --bind 127.0.0.1 --directory /tmp/port-check
    ```
 
-   Open http://127.0.0.1:8766/. A faithful port differs only in anti-aliased edges: on 2026-12-05 (46 poses, nodding
-   included) the worst cell had 166 pixels (of 206,080) off by more than 64, and the picture below the numbers shows reference, port and
-   difference for the four worst cells.
+   Open http://127.0.0.1:8766/. A faithful port differs only in anti-aliased edges: on 2026-12-26 (50 poses, a
+   yawn included) the worst cell had 150 pixels (of 206,080) off by more than 64, and the picture below the numbers
+   shows reference, port and difference for the four worst cells.
+3. Raise the `?v=` of every changed script in all four pages, or returning visitors keep the old one.
+
+One thing differs on purpose: the page's cat has no deep sleep, as anything a visitor does should wake it. Half a
+minute asleep counts as one, so it yawns when it wakes from that.
 
 ## The small sprites
 
@@ -38,7 +42,7 @@ After a change to the renderer, the animation or a built-in skin:
 cd macos/Sources
 swiftc -O -swift-version 5 -framework CoreGraphics -framework ImageIO -framework CoreText \
   CatRenderer.swift Animation.swift Placement.swift Cadence.swift Localization.swift MenuIcon.swift SkinSpec.swift \
-  SkinLibrary.swift Poof.swift Updates.swift Encounters.swift CrabRenderer.swift \
+  SkinLibrary.swift Poof.swift Updates.swift Encounters.swift Scripted.swift CrabRenderer.swift \
   ../../website/sprites/main.swift -o /tmp/meltycat-sprites
 cd ../..
 /tmp/meltycat-sprites . website/public/img

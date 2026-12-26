@@ -485,7 +485,7 @@ public:
         Gdiplus::Graphics graphics(&bitmap);
         graphics.TranslateTransform(float(frame.LeftOutset()), float(frame.placement.topPadding + frame.TopOutset()));
         graphics.ScaleTransform(frame.placement.scale, frame.placement.scale);
-        cat::DrawDreamOverlay(graphics, frame.pose);
+        cat::DrawDreamOverlay(graphics, frame.pose, *frame.skin);
         return true;
     }
 
@@ -768,8 +768,7 @@ struct App {
         const auto listener = encounterLibrary.FirstTrashListener();
         const bool scriptedWasActive = static_cast<bool>(scriptedStage.Active());
         const bool crabWasActive = encounters.HoldsStage();
-        const bool reduceMotion = (boxEnabled || box.Active() || crabEnabled || listener || scriptedWasActive ||
-                                   encountersFocused || musicPresent || trayMenu.SnowEnabled()) && ReduceMotion();
+        const bool reduceMotion = ReduceMotion();
         const bool snowOn = trayMenu.SnowEnabled() && !reduceMotion && !paused;
         if (!snowOn) weather.Stop();
         auto openStage = [&] {
@@ -825,7 +824,9 @@ struct App {
         }
 
         const auto& skin = trayMenu.ActiveSkin();
-        auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail);
+        auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail,
+                                     reduceMotion || (displayed && displayed->snowScene));
+        if (reduceMotion) pose.purr = pose.nuzzle = 0;
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
         if (newPerch) weather.Leave();
         if (!snowOn || !hasCursor || opening.taken || newPerch)

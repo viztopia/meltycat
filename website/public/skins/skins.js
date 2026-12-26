@@ -1441,7 +1441,10 @@ function tick(ms) {
   else if (poseMode === 'hunt') anim.attendGuest({x: -30, y: 40 + (holding() ? 0 : 10 * Math.sin(now * 2.2))}, 2);
   if (poseMode === 'nod' && now >= nextBeat) { groove.add([now]); nextBeat = now + .5; }
   anim.groove = groove.update(now, poseMode === 'nod' ? 'nod' : 'off');
+  anim.musicPlaying = poseMode === 'nod';
+  anim.holdsStill = still.matches || holding();
   lastPose = anim.sample(now, here, 1, false, shown()?.huntTail);
+  if (still.matches) lastPose.purr = lastPose.nuzzle = 0;
   // While editing, the tail holds one gentle bend too, so nothing on the cat moves but what you move.
   if (holding()) {
     Object.assign(lastPose, {swing: TUNE_SWING, curl: 0, tailTwitch: 0, tailWave: 0, tailWavePhase: 0});

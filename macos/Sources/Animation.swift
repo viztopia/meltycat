@@ -7,6 +7,19 @@ private func approach(_ value: CGFloat, _ target: CGFloat, _ step: CGFloat) -> C
 
 private func clamp01(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }
 
+private func smooth01(_ value: CGFloat) -> CGFloat {
+    let u = clamp01(value)
+    return u * u * (3 - 2 * u)
+}
+
+// Eases from key to key: (time, value).
+private func keyed(_ t: CGFloat, _ keys: [(CGFloat, CGFloat)]) -> CGFloat {
+    guard let next = keys.firstIndex(where: { $0.0 > t }) else { return keys.last!.1 }
+    if next == 0 { return keys[0].1 }
+    let a = keys[next - 1], b = keys[next]
+    return a.1 + (b.1 - a.1) * smooth01((t - a.0) / (b.0 - a.0))
+}
+
 // random(in:using:) needs a concrete generator, so wrap the injected one.
 struct AnyGenerator: RandomNumberGenerator {
     var base: any RandomNumberGenerator
@@ -58,6 +71,8 @@ final class Animation {
     private static let blinkDuration: CGFloat = 0.16
     private static let waveCycleDuration: CGFloat = 1.1
     private static let waveFadeDuration: CGFloat = 1.4
+    private static let yawnDelay: CGFloat = 1
+    private static let yawnDuration: CGFloat = 2.2
     // The Mac reports seconds since the last input rather than a tick count, so allow for clock jitter.
     private static let inputJitter: TimeInterval = 0.004
     private static let returnStillSeconds: TimeInterval = 1.5
@@ -92,6 +107,8 @@ final class Animation {
     private var sleepPhaseEnds: TimeInterval = 0
     private var lastStir = longAgo
     private var stirTwitch = false
+    // Whether this sleep has been a deep one: a cat that only dozed has nothing to yawn about.
+    private var sleptDeeply = false
     private var surfacing = false
     private var lastFrame: TimeInterval?
     private var previousInputTime: TimeInterval?
@@ -113,6 +130,7 @@ final class Animation {
     private var petTravel: CGFloat = 0
     private var petting = false
     private var squint: CGFloat = 0
+    private var petPhase: CGFloat = 0
     private var nextPetIsNote = false
     private var petIsNote = false
     private var petSymbolsStarted = longAgo
@@ -166,6 +184,13 @@ final class Animation {
     // Set by the host from what it hears; the cat lets it show only when nothing else has its attention.
     var groove: (nod: CGFloat, tilt: CGFloat) = (0, 0)
     private var grooveWeight: CGFloat = 0
+    private var headGaze = CGPoint.zero
+    // Set by the host while snow lies on the cat, which would have to move with its head, and under reduced motion.
+    var holdsStill = false
+    private var wakeAge: CGFloat?
+    private var wokeFrom: CGFloat = 0
+    // 1 while the cat yawns; falls to 0 when something better comes up, and the mouth closes with it.
+    private var yawning: CGFloat = 0
 
     func attendGuest(at point: CGPoint, level: Int) {
         guestTarget = point
@@ -222,12 +247,14 @@ final class Animation {
         while now >= sleepPhaseEnds {
             deepAsleep.toggle()
             surfacing = !deepAsleep
+            sleptDeeply = true
             sleepPhaseEnds += TimeInterval(uniform(deepAsleep ? Self.deepSleep : Self.lightSleep))
         }
     }
 
     private func beginSleep(_ now: TimeInterval) {
         sleepStarted = now
+        sleptDeeply = false
         nextDream = Self.tailStops + uniform(5...8)
         dreamCount = 0
         nextEarTwitch = nextDream + uniform(10...15)
@@ -329,7 +356,7 @@ final class Animation {
             if petTravel < Self.minPetTravel || now - started < Self.petOnset { return }
             petting = true
             nextPetIsNote = false
-            nextPetSymbol = now + Double(integer(4000...6000)) / 1000
+            nextPetSymbol = now + Double(integer(1200...1800)) / 1000
             return
         }
         if now < nextPetSymbol { return }
@@ -428,6 +455,7 @@ final class Animation {
         let dt = min(elapsed, 0.08)
         lastFrame = now
 
+        let wasAwake = presentedAwake
         let realAwake = lastActivity != nil
         let playerHasCat = petting || huntStage != .ordinary
         // Only the hunt shake leaves the cat following the cursor; once petting ends, the request applies at once.
@@ -461,6 +489,8 @@ final class Animation {
 
         if newPerch {
             gaze = target
+            headGaze = target
+            wakeAge = nil
             squint = 0
             petSymbolCount = 0
             if !awake { alert = 0 }
@@ -468,11 +498,28 @@ final class Animation {
             if !bracing { brace = 0 }
             if !chattering { chatter = 0 }
         }
-        let follow = 1 - exp(-19 * dt)
+        // The eyes jump to what moved and the head comes round after them.
+        let follow = 1 - exp(-26 * dt), turn = 1 - exp(-11 * dt)
         gaze.x += (target.x - gaze.x) * follow
         gaze.y += (target.y - gaze.y) * follow
+        headGaze.x += (gaze.x - headGaze.x) * turn
+        headGaze.y += (gaze.y - headGaze.y) * turn
+        // Lands on it, or a cat at rest would be drawn again every frame.
+        if hypot(gaze.x - headGaze.x, gaze.y - headGaze.y) < 0.05 { headGaze = gaze }
 
-        alert = approach(alert, awake ? 1 : 0, dt / (awake ? 0.24 : 0.48))
+        if awake, !wasAwake, !newPerch, !holdsStill, alert < 0.5 {
+            wakeAge = 0
+            wokeFrom = alert
+            yawning = sleptDeeply && guest == nil && !hunting && !petting && !musicPlaying ? 1 : 0
+        }
+        if !awake { wakeAge = nil }
+        if let age = wakeAge {
+            wakeAge = age + dt
+            alert = wokeFrom + (1 - wokeFrom) * smooth01((age + dt) / (hunting ? 0.2 : 0.36))
+            if age > Self.yawnDelay + Self.yawnDuration { wakeAge = nil }
+        } else {
+            alert = approach(alert, awake ? 1 : 0, dt / (awake ? 0.24 : 0.48))
+        }
         let previousHunt = hunt
         let release = brace > 0 ? Self.huntRelease / Self.braceReleaseSpeed : Self.huntRelease
         hunt = awake ? approach(hunt, hunting ? 1 : 0, dt / (hunting ? 0.18 : release)) : 0
@@ -549,7 +596,7 @@ final class Animation {
             if sleepAge >= nextDream {
                 dreamStarted = nextDream
                 dreamCount = integer(1...3)
-                nextDream = sleepAge + uniform(5...8)
+                nextDream = sleepAge + uniform(7...11)
             }
             dreamAge = sleepAge - dreamStarted
             if dreamCount > 0 && dreamAge < dreamLifetime + CGFloat(dreamCount - 1) * dreamStagger {
@@ -601,7 +648,10 @@ final class Animation {
         let swing = 0.53 * sin(1.84 * t) + 0.23 * sin(2.73 * t + 0.6)
         squint = approach(squint, petting ? 1 : 0, dt / (petting ? Self.petSquintClose : Self.petSquintOpen))
         let smoothSquint = squint * squint * (3 - 2 * squint)
-        let blink = sin(.pi * blinkPhase) * (1 - smoothHunt) * (1 - smoothSquint)
+        var shut = sin(.pi * blinkPhase)
+        // Two blinks to clear the sleep away.
+        if let age = wakeAge { shut = max(shut, Self.lids((age - 0.44) / 0.24), Self.lids((age - 0.74) / 0.3)) }
+        let blink = shut * (1 - smoothHunt) * (1 - smoothSquint)
         let eyelid = alert * (1 - blink) * (1 - 0.93 * smoothSquint)
         var petSymbolAge: CGFloat = 0
         if petSymbolCount > 0 {
@@ -610,6 +660,7 @@ final class Animation {
         }
 
         var pose = Pose(cursor: gaze)
+        pose.headCursor = headGaze
         // While the tail ripples, the ordinary swing eases down to half its reach.
         pose.swing = swing * (1 - 0.5 * poseAmount) * tailMotion
         pose.curl = curl * curl * tailMotion * alert
@@ -628,6 +679,11 @@ final class Animation {
         pose.earTwitch = earTwitch
         pose.chatterCode = chatterCode
         pose.squint = smoothSquint
+        // Keep the chin a beat behind the shoulders, including during release.
+        petPhase = smoothSquint > 0 ? fmod(petPhase + dt * 4.2, 4 * .pi) : 0
+        let comfort = smoothSquint * (1 - smoothHunt) * (1 - smoothBrace)
+        pose.purr = comfort * (0.55 + 0.38 * sin(petPhase) + 0.07 * sin(4 * petPhase))
+        pose.nuzzle = comfort * (0.68 + 0.32 * sin(0.5 * petPhase - 0.45))
         pose.petSymbolAge = petSymbolAge
         pose.petSymbolCount = petSymbolCount
         pose.pawTuckLeft = smooth(pawTuckLeft)
@@ -640,6 +696,29 @@ final class Animation {
         let yielding = grooveWeight * (1 - smoothHunt) * (1 - smoothBrace) * (1 - smoothSquint)
         pose.grooveNod = groove.nod * yielding
         pose.grooveTilt = groove.tilt * yielding
+        if let age = wakeAge { wake(&pose, age: age, dt: dt, busy: petting || hunting || guest != nil) }
         return pose
+    }
+
+    // How far the lids are shut in a blink, `t` from 0 to 1.
+    private static func lids(_ t: CGFloat) -> CGFloat {
+        if t <= 0 || t >= 1 { return 0 }
+        return t < 0.23 ? smooth01(t / 0.23) : t < 0.38 ? 1 : 1 - smooth01((t - 0.38) / 0.62)
+    }
+
+    // Up a little too far, then down to where the head belongs; and after a deep sleep, a yawn.
+    private func wake(_ pose: inout Pose, age: CGFloat, dt: CGFloat, busy: Bool) {
+        pose.headNudge.y -= 2.4 * sin(.pi * clamp01((age - 0.1) / 0.5)) * (1 - pose.brace)
+        let t = age - Self.yawnDelay
+        if busy { yawning = t <= 0 ? 0 : approach(yawning, 0, dt / 0.16) }
+        if yawning == 0 || t <= 0 { return }
+        let open = yawning * keyed(t, [(0, 0), (0.4, 0.14), (0.95, 1), (1.4, 1), (1.95, 0)])
+        let lids = 1 - yawning * (1 - keyed(t, [(0, 1), (0.6, 0), (1.6, 0), (2.15, 1)]))
+        pose.yawn = open
+        pose.eyeOpen = min(pose.eyeOpen, lids)
+        pose.squint = max(pose.squint, 0.75 * (1 - lids))
+        pose.headNudge.y -= 2.2 * open
+        pose.headNudge.angle += 5 * open
+        pose.headCursor = pose.headCursor.map { CGPoint(x: $0.x, y: $0.y - 90 * open) }
     }
 }
