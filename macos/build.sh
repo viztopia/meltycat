@@ -33,6 +33,8 @@ cp "$ROOT/Info.plist" "$CONTENTS/Info.plist"
 mkdir -p "$RES_DIR/skins"
 cp "$ROOT/../skins/"*.meltycat "$RES_DIR/skins/"
 cp "$ROOT/../skins/AI-GUIDE.md" "$RES_DIR/AI-GUIDE.md"
+mkdir -p "$RES_DIR/perches"
+cp "$ROOT/../perches/"*.meltyperch "$ROOT/../perches/GUIDE.md" "$RES_DIR/perches/"
 # The built-in Encounter files are the shared ones in the repository's encounters folder.
 mkdir -p "$RES_DIR/encounters"
 cp "$ROOT/../encounters/crab/crab.meltyencounter" "$RES_DIR/encounters/"

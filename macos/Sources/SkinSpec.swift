@@ -452,7 +452,7 @@ extension SkinSpec {
 }
 
 // Typed access to one JSON object, naming the offending field in errors. Unknown keys are ignored.
-private struct Fields {
+struct Fields {
     let object: [String: Any]
     let prefix: String
 

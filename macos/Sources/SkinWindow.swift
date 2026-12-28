@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 // The cat on a window ledge, as it will appear, for checking a skin before and after import.
 final class SkinPreview: NSView {
     var spec: SkinSpec? { didSet { needsDisplay = true } }
+    // Given, the cat lies on this instead of a window.
+    var shelf: ShelfSpec? { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: 260, height: 226) }
@@ -12,6 +14,16 @@ final class SkinPreview: NSView {
         guard let spec, let g = NSGraphicsContext.current?.cgContext else { return }
         // Views no longer clip to their bounds by default on recent macOS.
         g.clip(to: bounds)
+        if let shelf {
+            let area = ShelfSpec.area.union(CGRect(x: 0, y: 0, width: 200, height: 176))
+            let scale = min(bounds.width / area.width, bounds.height / area.height)
+            g.translateBy(x: (bounds.width - area.width * scale) / 2, y: 0)
+            g.scaleBy(x: scale, y: scale)
+            g.translateBy(x: -area.minX, y: -area.minY)
+            ShelfRenderer.draw(in: g, shelf)
+            CatRenderer.draw(in: g, pose: .awake, spec: spec, headroom: CGFloat(CatGeometry.topPadding))
+            return
+        }
         // The ledge starts a little left of the head and the longhair tail reaches x = 200: centre that span.
         let left: CGFloat = -6, right: CGFloat = 200
         g.translateBy(x: (bounds.width - left - right) / 2, y: 6)
@@ -122,8 +134,15 @@ final class SkinWindowController: NSObject {
     var onImported: ((CustomSkin) -> Void)?
     var onDeleted: ((String) -> Void)?
     var onSelected: ((SkinChoice) -> Void)?
+    var onShelfChosen: ((ShelfChoice) -> Void)?
+    var onShelfDeleted: ((String) -> Void)?
 
+    enum Tab: Int { case cat, perch }
+
+    private var tab = Tab.cat
+    private var current = SkinChoice.builtin(.black)
     private let window: NSWindow
+    private let tabs = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
     private let preview = SkinPreview()
     private let status = NSTextField(wrappingLabelWithString: "")
     private let chooseButton = NSButton(title: "", target: nil, action: nil)
@@ -137,7 +156,7 @@ final class SkinWindowController: NSObject {
     private var text = Settings.language.skinText
 
     override init() {
-        let content = DropView(frame: NSRect(x: 0, y: 0, width: 420, height: 430))
+        let content = DropView(frame: NSRect(x: 0, y: 0, width: 420, height: 466))
         window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = content
@@ -157,7 +176,10 @@ final class SkinWindowController: NSObject {
         siteButton.target = self
         siteButton.action = #selector(openSkinsPage)
 
-        let stack = NSStackView(views: [preview, zone, guideButton, siteButton, status, customRow])
+        tabs.target = self
+        tabs.action = #selector(switchedTab)
+
+        let stack = NSStackView(views: [tabs, preview, zone, guideButton, siteButton, status, customRow])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 12
@@ -177,7 +199,8 @@ final class SkinWindowController: NSObject {
         content.onHover = { [weak self] in self?.zone.lit = $0 }
     }
 
-    func show(current: SkinChoice, spec: SkinSpec) {
+    func show(current: SkinChoice, spec: SkinSpec, tab: Tab) {
+        self.tab = tab
         prepare(current: current, spec: spec)
         if !window.isVisible {
             status.stringValue = ""
@@ -192,8 +215,14 @@ final class SkinWindowController: NSObject {
     // Fills the window without showing it.
     func prepare(current: SkinChoice, spec: SkinSpec) {
         text = Settings.language.skinText
-        window.title = text.changeSkin.trimmingCharacters(in: CharacterSet(charactersIn: "…."))
-        zone.hint.stringValue = text.dropHint
+        let perch = Settings.language.shelfText
+        window.title = (tab == .cat ? text.changeSkin : perch.change).trimmingCharacters(in: CharacterSet(charactersIn: "…."))
+        tabs.setLabel(perch.cats, forSegment: 0)
+        tabs.setLabel(perch.title, forSegment: 1)
+        tabs.selectedSegment = tab.rawValue
+        zone.hint.stringValue = tab == .cat ? text.dropHint : perch.dropHint
+        // The site has no perches yet.
+        siteButton.isHidden = tab == .perch
         chooseButton.title = text.chooseFile
         pasteButton.title = text.paste
         guideButton.title = text.copyGuide
@@ -205,16 +234,47 @@ final class SkinWindowController: NSObject {
     }
 
     func update(current: SkinChoice, spec: SkinSpec) {
+        self.current = current
         preview.spec = spec
-        let all = CustomSkins.all()
-        fillSkinPopup(customs, skins: all, current: current)
+        preview.shelf = tab == .cat ? nil : Settings.shelf.spec ?? ShelfChoice.first.spec
+        if tab == .cat {
+            fillSkinPopup(customs, skins: CustomSkins.all(), current: current)
+        } else {
+            fillSkinPopup(customs, shelves: CustomShelves.all(), current: Settings.shelf)
+        }
         deleteButton.isEnabled = customs.selectedItem != nil
-        customRow.isHidden = all.isEmpty
+        customRow.isHidden = customs.numberOfItems == 0
     }
 
+    private func turn(to tab: Tab) {
+        guard tab != self.tab, let spec = preview.spec else { return }
+        self.tab = tab
+        status.stringValue = ""
+        prepare(current: current, spec: spec)
+    }
+
+    @objc private func switchedTab() {
+        turn(to: Tab(rawValue: tabs.selectedSegment) ?? .cat)
+    }
+
+    private func refresh() {
+        preview.spec.map { update(current: current, spec: $0) }
+    }
+
+    // A cat or a perch, whichever side is showing.
     func importData(_ data: Data) {
         do {
+            if ShelfSpec.isPerch(data) {
+                turn(to: .perch)
+                let shelf = try CustomShelves.save(data)
+                onShelfChosen?(.custom(shelf.id))
+                refresh()
+                status.textColor = .labelColor
+                status.stringValue = text.imported + Settings.language.colon + shelf.spec.name
+                return
+            }
             let skin = try CustomSkins.save(data)
+            turn(to: .cat)
             status.textColor = .labelColor
             status.stringValue = text.imported + Settings.language.colon + skin.spec.name
             onImported?(skin)
@@ -247,6 +307,7 @@ final class SkinWindowController: NSObject {
 
     // The guide plus two complete skins for the AI to start from.
     @objc private func copyGuide() {
+        if tab == .perch { return copyPerchGuide() }
         guard let resources = Bundle.main.resourceURL,
               let guide = try? String(contentsOf: resources.appendingPathComponent("AI-GUIDE.md"), encoding: .utf8) else { return }
         var text = guide
@@ -261,15 +322,36 @@ final class SkinWindowController: NSObject {
         status.stringValue = self.text.guideCopied
     }
 
+    private func copyPerchGuide() {
+        guard let perches = Bundle.main.resourceURL?.appendingPathComponent("perches"),
+              var guide = try? String(contentsOf: perches.appendingPathComponent("GUIDE.md"), encoding: .utf8) else { return }
+        for id in ["maple", "branch"] {
+            if let perch = try? String(contentsOf: perches.appendingPathComponent("\(id).meltyperch"), encoding: .utf8) {
+                guide += "\n\n## Example: \(id)\n\n```json\n\(perch)```\n"
+            }
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(guide, forType: .string)
+        status.textColor = .labelColor
+        status.stringValue = Settings.language.shelfText.guideCopied
+    }
+
     @objc private func selectCustom() {
         guard let id = customs.selectedItem?.representedObject as? String else { return }
-        onSelected?(.custom(id))
+        if tab == .cat { onSelected?(.custom(id)) } else { onShelfChosen?(.custom(id)) }
+        refresh()
     }
 
     @objc private func deleteCustom() {
         guard let id = customs.selectedItem?.representedObject as? String else { return }
-        CustomSkins.delete(id)
         status.stringValue = ""
-        onDeleted?(id)
+        if tab == .cat {
+            CustomSkins.delete(id)
+            onDeleted?(id)
+        } else {
+            CustomShelves.delete(id)
+            onShelfDeleted?(id)
+        }
+        refresh()
     }
 }

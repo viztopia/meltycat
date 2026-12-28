@@ -239,10 +239,23 @@ do {
     func largestDrop(_ poses: [Pose]) -> CGFloat { zip(poses, poses.dropFirst()).map { $0.yawn - $1.yawn }.max()! }
 
     var d = risen(from: 19)
-    let woken = d.jiggle(0.5) + d.still(4)
+    let woken = d.jiggle(0.5) + d.still(5)
     check(woken.map(\.yawn).max()! > 0.99, "a cat that has slept deeply yawns when it wakes")
     check(woken.prefix(60).allSatisfy { $0.yawn == 0 }, "but not before it has its eyes open")
     check(woken.last!.yawn == 0 && woken.last!.eyeOpen > 0.9 && woken.last!.headNudge == HeadNudge(), "and is itself again afterwards")
+
+    // In, up to the top where it strains, and out again, none of it hurried.
+    let gape = woken.filter { $0.yawn > 0.02 }, top = woken.firstIndex { $0.yawn > 0.9 }!
+    let shutting = woken[woken.lastIndex { $0.yawn > 0.9 }!...].prefix { $0.yawn > 0.02 }
+    check((160...200).contains(gape.count), "the mouth is open for about three seconds, got \(gape.count) frames")
+    check(top - woken.firstIndex { $0.yawn > 0.02 }! > 48, "it opens slowly")
+    check(shutting.count > 30, "and shuts without a snap, in \(shutting.count) frames")
+    let turns = woken.map(\.headNudge.angle), steps = zip(turns, turns.dropFirst()).map { $1 - $0 }
+    let quivers = zip(steps, steps.dropFirst()).filter { $0 * $1 < 0 && max(abs($0), abs($1)) > 0.15 }.count
+    check(quivers >= 12, "at the top the head quivers, \(quivers) turns")
+    check(steps.map(abs).max()! < 1.2, "a little, largest step \(steps.map(abs).max()!) degrees")
+    check(woken.map(\.stretch).max()! > 0.9 && woken.last!.stretch == 0, "and the chest rises with it and settles again")
+    check(woken.prefix(60).allSatisfy { $0.stretch == 0 }, "not before the yawn")
 
     check((UInt64(1)...8).allSatisfy { seed in
         var d = risen(from: seed)
@@ -271,10 +284,47 @@ do {
     check((snowed.jiggle(0.5) + snowed.still(4)).allSatisfy { $0.yawn == 0 && $0.headNudge == HeadNudge() },
           "nor while something lies on the cat")
 
+    // Under snow it shakes itself first, so the yawn waits until the snow is off.
+    snowed = risen(from: 19)
+    snowed.animation.holdsStill = true
+    let shaking = snowed.jiggle(0.5) + snowed.still(1.5)
+    snowed.animation.holdsStill = false
+    let clear = snowed.still(4)
+    check(shaking.allSatisfy { $0.yawn == 0 } && clear.map(\.yawn).max()! > 0.99, "it yawns once the snow is off")
+    check(clear.allSatisfy { $0.alert == 1 } && clear.last!.yawn == 0, "without dozing off over it")
+
+    // Shaken out of a deep sleep it hunts first and yawns after.
+    var shaken = Driver(seed: 19)
+    while !shaken.animation.deepAsleep { _ = shaken.still(1) }
+    _ = shaken.still(5)
+    let hunting = shaken.shake(1.5), after1 = shaken.still(7)
+    check(hunting.last!.hunt > 0.9 && hunting.allSatisfy { $0.yawn == 0 }, "no yawn while it hunts")
+    check(after1.map(\.yawn).max()! > 0.99, "but one when the hunt is over")
+    check(after1.allSatisfy { $0.yawn == 0 || $0.hunt == 0 }, "and not before")
+    check((shaken.jiggle(1) + shaken.shake(1.5) + shaken.still(5)).allSatisfy { $0.yawn == 0 }, "and only one")
+    var dozer = Driver(seed: 19)
+    _ = dozer.still(20)
+    check((dozer.shake(1.5) + dozer.still(5)).allSatisfy { $0.yawn == 0 }, "none when it was only dozing")
+    var petted = risen(from: 19)
+    petted.animation.holdsStill = true
+    _ = petted.jiggle(0.5) + petted.stroke(5)
+    petted.animation.holdsStill = false
+    check(petted.still(5).allSatisfy { $0.yawn == 0 }, "and none once a hand has come")
+
     var stroked = risen(from: 19)
-    let before = stroked.jiggle(0.5) + stroked.still(1.6), after = stroked.stroke(1.5)
-    check(before.last!.yawn > 0.9 && after.last!.yawn == 0, "a hand ends the yawn")
-    check(largestDrop(before + after) < 0.15, "and the mouth closes rather than vanishing, largest step \(largestDrop(before + after))")
+    let petting = stroked.stroke(5), handed = petting.lastIndex { $0.yawn > 0.9 }!
+    check(petting.map(\.yawn).max()! > 0.9 && petting[(handed + 15)...].allSatisfy { $0.yawn == 0 && $0.stretch == 0 }, "a hand ends the yawn")
+    check(largestDrop(petting) < 0.15, "and the mouth closes rather than vanishing, largest step \(largestDrop(petting))")
+
+    // Nothing is touched after the shake, and a cat dozes off after six seconds of that, but not in mid-yawn.
+    var late = Driver(seed: 19)
+    while !late.animation.deepAsleep { _ = late.still(1) }
+    late.animation.holdsStill = true
+    _ = late.shake(0.5) + late.still(4)
+    late.animation.holdsStill = false
+    let last = late.still(4.5)
+    check(last.map(\.yawn).max()! > 0.99 && largestDrop(last) < 0.15, "it finishes its yawn before it dozes off again")
+    check(late.still(3).last!.alert == 0, "and then does")
 }
 
 // Sustained hunting: a sharp tail (the default) twitches fast at the tip, a gentle one flicks slowly.
@@ -1009,6 +1059,10 @@ do {
           && Language(setting: "zh-TW")!.skinsPageURL.absoluteString == "https://meltycat.app/zh/skins/"
           && Language(setting: "ja")!.skinsPageURL.absoluteString == "https://meltycat.app/skins/",
           "the Skins page opens in Chinese for Chinese, in English otherwise")
+    check(Language(setting: "zh-CN")?.skinText.title == "皮肤" && Language(setting: "en")?.skinText.title == "Skin",
+          "the cats have one item of their own in the menu")
+    check(Language.all.allSatisfy { $0.skinText.changeSkin.lowercased().contains($0.skinText.title.lowercased()) },
+          "it is the word that Change Skin uses")
     check(Language(setting: "zh-CN")?.skinText.changeSkin == "换皮肤…", "Chinese menu item")
     check(Language(setting: "en")?.skinText.changeSkin == "Change Skin…", "English menu item")
 }
@@ -1114,12 +1168,16 @@ snowPileTests()
 snowContactTests()
 earSnowTests()
 ledgeTests()
+perchSnowTests()
 shownSnowTests()
 coatPictureTests()
 coverHookTests()
 flakeTests()
 brushTests()
 brushReplayTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("ambience"))
+shelfFileTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("perches"))
+shelfPlaceTests()
+shelfLibraryTests()
 
 print(failures == 0 ? "OK" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

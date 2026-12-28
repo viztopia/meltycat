@@ -72,7 +72,7 @@ final class Animation {
     private static let waveCycleDuration: CGFloat = 1.1
     private static let waveFadeDuration: CGFloat = 1.4
     private static let yawnDelay: CGFloat = 1
-    private static let yawnDuration: CGFloat = 2.2
+    private static let yawnDuration: CGFloat = 3.6
     // The Mac reports seconds since the last input rather than a tick count, so allow for clock jitter.
     private static let inputJitter: TimeInterval = 0.004
     private static let returnStillSeconds: TimeInterval = 1.5
@@ -191,6 +191,8 @@ final class Animation {
     private var blinksAwake = false
     // 1 while the cat yawns; falls to 0 when something better comes up, and the mouth closes with it.
     private var yawning: CGFloat = 0
+    // Woken from a deep sleep with something to do first, snow to shake off or a hunt: the yawn comes after it.
+    private var owesYawn = false
 
     func attendGuest(at point: CGPoint, level: Int) {
         guestTarget = point
@@ -255,6 +257,7 @@ final class Animation {
     private func beginSleep(_ now: TimeInterval) {
         sleepStarted = now
         sleptDeeply = false
+        owesYawn = false
         nextDream = Self.tailStops + uniform(5...8)
         dreamCount = 0
         nextEarTwitch = nextDream + uniform(10...15)
@@ -394,7 +397,8 @@ final class Animation {
             let inputBurst = stationaryInput && stationaryInputAt.map { now - $0 <= Self.inputPairWindow } == true
             if stationaryInput { stationaryInputAt = now }
 
-            if let lastActivity, now - lastActivity >= Self.idleDuration {
+            // Not in mid-yawn.
+            if let lastActivity, now - lastActivity >= Self.idleDuration, wakeAge == nil {
                 // A cat a guest has put to sleep is already napping; real idle time mustn't restart its nap.
                 if !guestDoze { beginSleep(lastActivity + Self.idleDuration) }
                 beginSleepCycle(lastActivity + Self.idleDuration)
@@ -501,6 +505,17 @@ final class Animation {
         gaze.x += (target.x - gaze.x) * follow
         gaze.y += (target.y - gaze.y) * follow
 
+        if awake, !wasAwake, !newPerch, sleptDeeply, holdsStill || hunting { owesYawn = true }
+        if guest != nil || petting || musicPlaying || !awake || newPerch { owesYawn = false }
+        if owesYawn, !holdsStill, !hunting, hunt == 0, alert == 1, wakeAge == nil {
+            owesYawn = false
+            // Long up, so only the yawn is left of waking.
+            wakeAge = Self.yawnDelay - 0.4
+            wokeFrom = 1
+            blinksAwake = false
+            nextBlink = max(nextBlink, animationTime + 3)
+            yawning = 1
+        }
         if awake, !wasAwake, !newPerch, !holdsStill, alert < 0.5 {
             wakeAge = 0
             wokeFrom = alert
@@ -707,13 +722,19 @@ final class Animation {
         let t = age - Self.yawnDelay
         if busy { yawning = t <= 0 ? 0 : approach(yawning, 0, dt / 0.16) }
         if yawning == 0 || t <= 0 { return }
-        let open = yawning * keyed(t, [(0, 0), (0.4, 0.14), (0.95, 1), (1.4, 1), (1.95, 0)])
-        let lids = 1 - yawning * (1 - keyed(t, [(0, 1), (0.6, 0), (1.6, 0), (2.15, 1)]))
+        // A long breath in, a moment at the top where neck and chest strain and quiver, and out again at leisure.
+        let open = yawning * keyed(t, [(0, 0), (0.4, 0.1), (1.5, 0.96), (2.4, 1), (3.15, 0)])
+        let lids = 1 - yawning * (1 - keyed(t, [(0.1, 1), (0.9, 0), (2.9, 0), (3.55, 1)]))
+        let back = yawning * keyed(t, [(0, 0), (1.5, 0.8), (2.35, 1), (3.1, -0.1), (3.55, 0)])
+        let strain = yawning * keyed(t, [(1.2, 0), (2, 1), (2.4, 1), (2.75, 0)])
+        let quiver = strain * (0.7 * sin(2 * .pi * 11.3 * t) + 0.3 * sin(2 * .pi * 8.1 * t))
         pose.yawn = open
         pose.eyeOpen = min(pose.eyeOpen, lids)
         pose.squint = max(pose.squint, 0.75 * (1 - lids))
-        pose.headNudge.y -= 2.2 * open
-        pose.headNudge.angle += 5 * open
-        pose.cursor.y -= 90 * open
+        pose.stretch = max(0, yawning * keyed(t, [(0.2, 0), (1.5, 0.75), (2.35, 1), (3.2, 0)]) + 0.05 * quiver)
+        pose.headNudge.x += 0.3 * quiver
+        pose.headNudge.y -= 2.2 * back
+        pose.headNudge.angle += 6 * back + 0.9 * quiver
+        pose.cursor.y -= 90 * max(0, back)
     }
 }

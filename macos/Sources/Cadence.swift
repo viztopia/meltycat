@@ -27,8 +27,9 @@ func eyesChanged(_ pose: Pose, shown: Pose?) -> Bool {
 }
 
 // A dozing cat's tail and Zs drift a fraction of a pixel per frame, and drawing each frame was most of its cost. A
-// frame where only they changed is drawn once they have moved a pixel since the last one shown; a new Z, or any
-// other change, is drawn at once.
+// frame where only they changed is drawn once the tail has moved a pixel since the last one shown; a new Z, or any
+// other change, is drawn at once. The Zs rise so slowly that waiting for a whole pixel shows as steps, so they are
+// drawn at half rate: every other frame, with some slack for the display link's jitter.
 func ambientRedrawNeeded(from shown: Pose, to pose: Pose, spec: SkinSpec, pixelScale: CGFloat) -> Bool {
     func still(_ p: Pose) -> Pose {
         var p = p
@@ -43,5 +44,6 @@ func ambientRedrawNeeded(from shown: Pose, to pose: Pose, spec: SkinSpec, pixelS
         return p
     }
     if still(shown) != still(pose) { return true }
+    if pose.dreamCount > 0 && abs(pose.dreamAge - shown.dreamAge) >= 1.0 / 40 { return true }
     return CatRenderer.ambientMovement(from: shown, to: pose, spec: spec) * pixelScale >= 1
 }

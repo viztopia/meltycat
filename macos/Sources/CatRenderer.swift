@@ -51,6 +51,8 @@ struct Pose {
     // give the tail a brace of its own so the head's lean doesn't swing it.
     var headNudge = HeadNudge()
     var yawn: CGFloat = 0
+    // How far a yawn has the chest up.
+    var stretch: CGFloat = 0
     var tailBrace: CGFloat?
 
     static let awake = Pose(cursor: CatRenderer.faceCenter)
@@ -362,6 +364,7 @@ enum CatRenderer {
             p.petSymbolAge = 0
             p.petSymbolCount = 0
             p.petIsNote = false
+            p.stretch = 0
             return p
         }
 
@@ -525,7 +528,7 @@ enum CatRenderer {
 
     private static func upperBodyBrace(_ pose: Pose, _ headroom: CGFloat) -> CGFloat {
         // The resting ear silhouette already leaves a few pixels above it.
-        (pose.brace + 0.085 * pose.purr) * min(1, (headroom + 6) / fullHeadLift)
+        (pose.brace + 0.085 * pose.purr + 0.13 * pose.stretch) * min(1, (headroom + 6) / fullHeadLift)
     }
 
     private static func drawFurOutline(_ g: CGContext, _ path: CGPath, _ spec: SkinSpec) {

@@ -85,6 +85,9 @@ final class OverlayWindow: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    // Over a full screen window the space under the hidden menu bar counts too; AppKit would push the panel below it.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 // A puff of cloud where the cat arrives or leaves. A leaving cat is drawn here too, so the main overlay is free to
@@ -160,6 +163,8 @@ final class PoofWindow: NSPanel {
 struct Perch {
     var windowID: CGWindowID
     var placement: Placement
+    // Set when the window fills the screen and the cat brings its own perch: the space that can hang in.
+    var room: CGRect? = nil
 }
 
 var primaryScreenHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
@@ -178,19 +183,29 @@ func queryWindow(_ id: CGWindowID) -> FrontWindow? {
     return described.first.flatMap(listedWindow)
 }
 
-func findPerch(on window: FrontWindow) -> Perch? {
-    let frame = window.frame
+// Without a window there is only a perch of the cat's own that is always there, on the screen with `near` on it.
+func findPerch(on window: FrontWindow?, near: CGPoint? = nil) -> Perch? {
     let height = primaryScreenHeight
     let screens = NSScreen.screens.map {
         (frame: flipToTopLeft($0.frame, primaryHeight: height), work: flipToTopLeft($0.visibleFrame, primaryHeight: height))
     }
-    let corner = CGPoint(x: frame.maxX - 1, y: frame.minY)
     let area = { (rect: CGRect) in rect.isNull ? 0 : rect.width * rect.height }
-    guard let screen = screens.first(where: { $0.frame.contains(corner) })
-            ?? screens.filter({ $0.frame.intersects(frame) }).max(by: {
-                area($0.frame.intersection(frame)) < area($1.frame.intersection(frame))
-            }),
-          let placement = findPlacement(frame: frame, screen: screen.frame, work: screen.work, size: Settings.catSize)
+    let own = window.flatMap { window in
+        let corner = CGPoint(x: window.frame.maxX - 1, y: window.frame.minY)
+        return screens.first { $0.frame.contains(corner) } ?? screens.filter { $0.frame.intersects(window.frame) }
+            .max { area($0.frame.intersection(window.frame)) < area($1.frame.intersection(window.frame)) }
+    }
+    guard let screen = own ?? near.flatMap({ near in screens.first { $0.frame.contains(near) } }) ?? screens.first else { return nil }
+    if let room = Shelf.room(for: window?.frame, screen: screen.frame, work: screen.work, shows: Settings.shelfMode) {
+        let size = Settings.catSize
+        guard let ledge = Shelf.ledge(in: room, spot: Settings.shelfSpot, size: size),
+              let placement = findPlacement(frame: ledge, screen: room, work: room, size: size) else { return nil }
+        // One id for each screen, not each window: going from one full screen window to another leaves the cat hanging.
+        let index = screens.firstIndex { $0.frame == screen.frame } ?? 0
+        return Perch(windowID: .max - CGWindowID(index), placement: placement, room: room)
+    }
+    guard let window, own != nil,
+          let placement = findPlacement(frame: window.frame, screen: screen.frame, work: screen.work, size: Settings.catSize)
           else { return nil }
     return Perch(windowID: window.id, placement: placement)
 }

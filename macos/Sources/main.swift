@@ -57,6 +57,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The pointer as the cat last saw it, so a window dragged along with it brushes nothing.
     var snowPointer: CGPoint?
     lazy var snowWindow = SnowWindow()
+    lazy var shelfWindow: ShelfWindow = {
+        let window = ShelfWindow()
+        window.onDrag = { [weak self] in self?.dragShelf(to: $0) }
+        return window
+    }()
+    // Set while the cat is on its own perch: the space that hangs in.
+    var shelfRoom: CGRect?
+    var shelfLeaving = false
+    // The perch under the pointer in the menu.
+    var shelfPreview: ShelfChoice?
+    var shelfPreviewEnd: DispatchWorkItem?
     // Who comes on the next sleep roll after being switched on: the crab or the cardboard (see cardboardTakesSleep).
     var sleepPromise: String?
     var cardboardSleep: IdleTrigger?
@@ -116,6 +127,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onDeleted = { [weak self] id in
             guard let self else { return }
             if skin == .custom(id) { choose(.builtin(.black)) } else { rebuildMenu() }
+        }
+        controller.onShelfChosen = { [weak self] in self?.chooseShelf($0) }
+        controller.onShelfDeleted = { [weak self] id in
+            guard let self else { return }
+            if Settings.shelf == .custom(id) { Settings.shelf = .first }
+            refreshShelf()
+            rebuildMenu()
         }
         return controller
     }()
@@ -190,7 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         encounters?.pollSoon()
     }
 
-    // Double-clicked or dragged-onto-the-app files: Encounter files by their content, anything else as a skin.
+    // Double-clicked or dragged-onto-the-app files: Encounter files by their content; the skin window tells
+    // cats and perches apart.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             guard let data = try? Data(contentsOf: url) else { continue }
@@ -305,24 +324,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateMenuIcon()
         let language = Settings.language
         let menu = NSMenu()
-        let addSkin = { (title: String, choice: SkinChoice) in
-            let item = menu.addItem(withTitle: title, action: #selector(self.chooseSkin(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = choice.setting
-            item.state = choice == self.skin ? .on : .off
-        }
-        for (choice, name) in zip(Skin.menuOrder, language.skinNames) {
-            if choice == .orangeTabby { menu.addItem(.separator()) }
-            addSkin(name, .builtin(choice))
-        }
-        let customs = CustomSkins.all()
-        if !customs.isEmpty {
-            menu.addItem(.separator())
-            for custom in customs { addSkin(custom.spec.name, .custom(custom.id)) }
-        }
-        menu.addItem(.separator())
-        let changeSkin = menu.addItem(withTitle: language.skinText.changeSkin, action: #selector(openSkinWindow), keyEquivalent: "")
-        changeSkin.target = self
+        // What one sees, each with its choices folded away, so the menu stays short however many cats come home.
+        addSkinMenu(to: menu, language)
+        addShelfMenu(to: menu)
+        addAmbienceMenu(to: menu, language.ambienceText)
         menu.addItem(.separator())
         menu.addItem(withTitle: language.encountersText.menuTitle, action: #selector(openEncountersWindow),
                      keyEquivalent: "").target = self
@@ -340,8 +345,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         menu.addItem(.separator())
-        addAmbienceMenu(to: menu, language.ambienceText)
-        menu.addItem(.separator())
         // Size, language, the poof, login and update checks live in the Settings window.
         menu.addItem(withTitle: language.settingsText.menuTitle, action: #selector(openSettingsWindow),
                      keyEquivalent: ",").target = self
@@ -354,8 +357,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.menu = menu
     }
 
+    func addSkinMenu(to menu: NSMenu, _ language: Language) {
+        let choices = NSMenu()
+        let add = { (title: String, choice: SkinChoice) in
+            let item = choices.addItem(withTitle: title, action: #selector(self.chooseSkin(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.setting
+            item.state = choice == self.skin ? .on : .off
+        }
+        for (choice, name) in zip(Skin.menuOrder, language.skinNames) {
+            if choice == .orangeTabby { choices.addItem(.separator()) }
+            add(name, .builtin(choice))
+        }
+        let customs = CustomSkins.all()
+        if !customs.isEmpty {
+            choices.addItem(.separator())
+            for custom in customs { add(custom.spec.name, .custom(custom.id)) }
+        }
+        choices.addItem(.separator())
+        choices.addItem(withTitle: language.skinText.changeSkin, action: #selector(openSkinWindow), keyEquivalent: "").target = self
+        menu.addItem(withTitle: language.skinText.title, action: nil, keyEquivalent: "").submenu = choices
+    }
+
     @objc func openSkinWindow() {
-        skinWindow.show(current: skin, spec: spec)
+        skinWindow.show(current: skin, spec: spec, tab: .cat)
     }
 
 
@@ -527,6 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Room for the guest on the perch's window, in cat units, never past the window's or the screen's left edge.
     func guestRoom(_ placement: Placement) -> CGFloat? {
+        if shelfRoom != nil { return -ShelfSpec.board.minX - CrabRenderer.footprint.width }
         guard let window = frontWindow else { return nil }
         var left = window.frame.minX
         let x = placement.origin.x
@@ -619,10 +645,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let now = max(time, lastFrameTime)
         lastFrameTime = now
         let holding = CGEventSource.buttonState(.combinedSessionState, button: .left)
-        let hop = dismount.update(window: frontWindow?.id, flung: windowMotion.flung(at: now), holding: holding,
+        let stays = Settings.shelfMode == .always
+        let hop = dismount.update(window: stays ? nil : frontWindow?.id, flung: windowMotion.flung(at: now), holding: holding,
                                   shown: frontWindow != nil && presence.shown == frontWindow?.id)
         // A window dragged by hand goes where the hand takes it, so only one moving on its own is led.
-        let observed = hop != .stay ? nil : frontWindow.flatMap { window in
+        let observed = stays ? findPerch(on: frontWindow, near: displayed?.placement.origin)
+            : hop != .stay ? nil : frontWindow.flatMap { window in
             findPerch(on: holding ? window : FrontWindow(pid: window.pid, id: window.id, frame: windowMotion.frame(of: window, at: now)))
         }
         let event = hop == .hop ? presence.leave() : presence.update(now: now, observed: observed?.windowID, holding: holding)
@@ -643,9 +671,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if observed?.windowID == shown {
                 perch = observed
             } else if let displayed, displayed.windowID == shown {
-                perch = Perch(windowID: shown, placement: displayed.placement)
+                perch = Perch(windowID: shown, placement: displayed.placement, room: shelfRoom)
             }
         }
+        if shelfLeaving { shelfLeaving = shelfWindow.advance(to: now) }
+        if shelfRoom != nil, perch?.room == nil {
+            shelfLeaving = shelfWindow.leave(now: now, style: event == .disappear ? style : .none)
+        }
+        shelfRoom = perch?.room
         let height = primaryScreenHeight
         let mouse = NSEvent.mouseLocation
         let cursor = CGPoint(x: mouse.x, y: height - mouse.y)
@@ -721,7 +754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let placement = perch.placement
-        animation.holdsStill = displayed?.snow != nil || reduceMotion
+        animation.holdsStill = displayed?.snow?.onCat == true || reduceMotion
         var pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
                                     tailDirection: placement.tailDirection, newPerch: newPerch, huntTail: spec.huntTail)
         if pose.squint > 0 && reduceMotion {
@@ -741,6 +774,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let landed = progress >= 1
             if landed { appearStart = nil }
             overlay.alphaValue = landed ? 1 : appearCloud ? poofCatAlpha(appearing: true, progress: progress) : progress
+        }
+        if perch.room != nil {
+            shelfLeaving = false
+            if shelfWindow.spec == nil { refreshShelf() }
+            shelfWindow.show(at: placement, alpha: overlay.alphaValue)
+            shelfWindow.updateHit(placement.localCursor(cursor))
         }
         let encounterMoved = guestChanged(guest, shown: displayed?.guest) || eyesChanged(pose, shown: displayed?.pose)
             || show != displayed?.scripted || board != nil || displayed?.boxOut == true

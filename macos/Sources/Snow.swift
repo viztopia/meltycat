@@ -8,12 +8,28 @@ private func ease(_ v: CGFloat) -> CGFloat {
 
 // Where it snows, in cat units around the cat: thick over the cat, thinning to nothing on either side, so that neither
 // the falling snow nor what lies under it ends in a line.
-enum Snowfall {
+struct Snowfall {
     static let left: CGFloat = -230, right: CGFloat = 200
+    static let window = Snowfall(left: left, fade: 150)
+    // The cat's own perch ends not far left of it, and the snow a little past that.
+    static let perch = Snowfall(left: ShelfSpec.board.minX - 40, fade: 40)
 
-    static func density(_ x: CGFloat) -> CGFloat { ease((x - left) / 150) * ease((right - x) / 45) }
+    let left: CGFloat
+    private let fade: CGFloat
+    // As wide as this, were it as thick everywhere as over the cat.
+    let width: CGFloat
 
-    static let width: CGFloat = stride(from: left, to: right, by: 1).reduce(0) { $0 + density($1 + 0.5) }
+    private init(left: CGFloat, fade: CGFloat) {
+        self.left = left
+        self.fade = fade
+        width = stride(from: left, to: Self.right, by: 1).reduce(0) { $0 + Self.density($1 + 0.5, left, fade) }
+    }
+
+    private static func density(_ x: CGFloat, _ left: CGFloat, _ fade: CGFloat) -> CGFloat {
+        ease((x - left) / fade) * ease((right - x) / 45)
+    }
+
+    func density(_ x: CGFloat) -> CGFloat { Self.density(x, left, fade) }
 }
 
 // Weather, not a guest: it takes no stage and asks nothing of whoever is on it. It falls while the cat sleeps and lies
@@ -113,7 +129,7 @@ struct Snow: Equatable {
         let x = flake.position(flake.life).x
         // What one flake brings for snow `deep` units deep after `seconds` of it.
         let share = { (deep: CGFloat, seconds: CGFloat) in
-            deep * Snowfall.width / (Self.most * seconds) * flake.radius * flake.radius / Flake.meanSquare
+            deep * Snowfall.window.width / (Self.most * seconds) * flake.radius * flake.radius / Flake.meanSquare
         }
         switch flake.ground {
         case .cat where settles:
@@ -121,7 +137,7 @@ struct Snow: Equatable {
         case .ledge:
             ledge.land(x, share(Self.ledgeFull, Self.ledgeSeconds)) { x in
                 // Uneven, thinner where less falls, and rounded off at the window's edges.
-                Self.ledgeFull * Snowfall.density(x) * (1 + 0.13 * sin(x * 0.085 + 0.6) + 0.07 * sin(x * 0.21 + 2))
+                Self.ledgeFull * Snowfall.window.density(x) * (1 + 0.13 * sin(x * 0.085 + 0.6) + 0.07 * sin(x * 0.21 + 2))
                     * ease((x + room) / 8) * ease((CGFloat(CatGeometry.cornerX) - x) / 8)
             }
         default:
@@ -551,6 +567,8 @@ struct SnowScene: Equatable {
     var crumbs: [Snow.Crumb]
     // How far left of the cat the ledge's snow reaches, in cat units.
     var reach: CGFloat
+    // Snow on the cat itself moves with its head, so the cat keeps still under it; what lies beside it is no matter.
+    var onCat: Bool { !snow.coat.isEmpty || shed != nil }
 
     // The highest a shaken clump flies above the cat's box.
     static let rise: CGFloat = 46
@@ -701,17 +719,18 @@ struct SnowSky {
 
     private mutating func pick(_ range: ClosedRange<CGFloat>) -> CGFloat { CGFloat.random(in: range, using: &random) }
 
-    // `surface` says how high up a flake at x comes down, and on what.
-    mutating func advance(now: TimeInterval, perSecond: CGFloat, top: CGFloat,
+    // `perSecond` is for a window's whole width; a narrower fall gets its share. `surface` says how high up a flake at x
+    // comes down, and on what.
+    mutating func advance(now: TimeInterval, perSecond: CGFloat, top: CGFloat, fall: Snowfall = .window,
                           surface: (CGFloat) -> (y: CGFloat, ground: Flake.Ground)) -> [Flake] {
         let dt = min(max(CGFloat(now - (last ?? now)), 0), 0.3)
         last = now
-        due = perSecond > 0 ? due + dt * perSecond : 0
+        due = perSecond > 0 ? due + dt * perSecond * fall.width / Snowfall.window.width : 0
         var born: [Flake] = []
         while due >= 1 {
             due -= 1
-            var x = pick(Snowfall.left...Snowfall.right)
-            while pick(0...1) > Snowfall.density(x) { x = pick(Snowfall.left...Snowfall.right) }
+            var x = pick(fall.left...Snowfall.right)
+            while pick(0...1) > fall.density(x) { x = pick(fall.left...Snowfall.right) }
             let size = pick(0...1), inFront = pick(0...1) < Flake.inFront, sway = pick(2...6), phase = pick(0...2 * .pi)
             var (y, ground) = surface(x)
             if inFront && ground == .cat { (y, ground) = (CGFloat(CatGeometry.cornerY), .nothing) }

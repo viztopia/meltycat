@@ -87,8 +87,40 @@ struct Language: Equatable {
     ]
 }
 
+// Strings for the perch in the menu and its side of the skin window. The names follow BuiltinShelves.order.
+struct ShelfText {
+    var title: String
+    var off: String
+    var inFullScreen: String
+    var always: String
+    var names: [String]
+    var change: String
+    var reset: String
+    var cats: String
+    var dropHint: String
+    var guideCopied: String
+}
+
+extension Language {
+    var shelfText: ShelfText { Self.shelfTexts[setting] ?? Self.shelfTexts["en"]! }
+
+    private static let shelfTexts: [String: ShelfText] = [
+        "zh-CN": ShelfText(title: "猫架", off: "关闭", inFullScreen: "全屏时出现", always: "一直出现", names: ["浅枫木", "原木", "蘸色", "树枝", "麻绳", "树皮"],
+                           change: "换猫架…", reset: "回到默认位置", cats: "猫", dropHint: "把猫架文件拖到这里，或按 ⌘V 粘贴猫架内容",
+                           guideCopied: "已复制。把指南发给 AI，说说你想要什么样的猫架，再把它生成的内容导入这里。"),
+        "zh-TW": ShelfText(title: "貓架", off: "關閉", inFullScreen: "全螢幕時出現", always: "一直出現", names: ["淺楓木", "原木", "蘸色", "樹枝", "麻繩", "樹皮"],
+                           change: "換貓架…", reset: "回到預設位置", cats: "貓", dropHint: "把貓架檔案拖到這裡，或按 ⌘V 貼上貓架內容",
+                           guideCopied: "已複製。把指南傳給 AI，說說你想要什麼樣的貓架，再把它產生的內容匯入這裡。"),
+        "en": ShelfText(title: "Perch", off: "Off", inFullScreen: "In Full Screen", always: "Always",
+                        names: ["Maple", "Honey Wood", "Dipped", "Branch", "Sisal", "Live Edge"],
+                        change: "Change Perch…", reset: "Reset Position", cats: "Cat", dropHint: "Drop a perch file here, or press ⌘V to paste one",
+                        guideCopied: "Copied. Send the guide to an AI, say what perch you would like, then import what it writes here."),
+    ]
+}
+
 // Strings for the skin window and the custom skins in the menu.
 struct SkinText {
+    var title: String
     var changeSkin: String
     var dropHint: String
     var chooseFile: String
@@ -110,77 +142,77 @@ extension Language {
     var skinsPageURL: URL { URL(string: setting.hasPrefix("zh") ? "https://meltycat.app/zh/skins/" : "https://meltycat.app/skins/")! }
 
     private static let skinTexts: [String: SkinText] = [
-        "zh-CN": SkinText(changeSkin: "换皮肤…", dropHint: "把皮肤文件拖到这里，或按 ⌘V 粘贴皮肤内容", chooseFile: "选择文件…",
+        "zh-CN": SkinText(title: "皮肤", changeSkin: "换皮肤…", dropHint: "把皮肤文件拖到这里，或按 ⌘V 粘贴皮肤内容", chooseFile: "选择文件…",
                           paste: "粘贴", copyGuide: "复制 AI 指南",
                           guideCopied: "已复制。把指南和猫的照片一起发给 AI，再把它生成的内容导入这里。",
                           delete: "删除", imported: "已导入", importFailed: "无法导入", custom: "自定义",
                           skinsPage: "去 meltycat.app 挑更多猫和配饰", accessoryFile: "这是一件配饰。meltycat 只收整只猫：先在 meltycat.app/skins 把它戴到猫身上，再把猫带回这里。"),
-        "zh-TW": SkinText(changeSkin: "換皮膚…", dropHint: "把皮膚檔案拖到這裡，或按 ⌘V 貼上皮膚內容", chooseFile: "選擇檔案…",
+        "zh-TW": SkinText(title: "皮膚", changeSkin: "換皮膚…", dropHint: "把皮膚檔案拖到這裡，或按 ⌘V 貼上皮膚內容", chooseFile: "選擇檔案…",
                           paste: "貼上", copyGuide: "複製 AI 指南",
                           guideCopied: "已複製。把指南和貓的照片一起傳給 AI，再把它產生的內容匯入這裡。",
                           delete: "刪除", imported: "已匯入", importFailed: "無法匯入", custom: "自訂",
                           skinsPage: "到 meltycat.app 挑更多貓和配飾", accessoryFile: "這是一件配飾。meltycat 只收整隻貓：先在 meltycat.app/skins 把它戴到貓身上，再把貓帶回這裡。"),
-        "en": SkinText(changeSkin: "Change Skin…", dropHint: "Drop a skin file here, or press ⌘V to paste skin text",
+        "en": SkinText(title: "Skin", changeSkin: "Change Skin…", dropHint: "Drop a skin file here, or press ⌘V to paste skin text",
                        chooseFile: "Choose File…", paste: "Paste", copyGuide: "Copy AI Guide",
                        guideCopied: "Copied. Send the guide and a photo of your cat to an AI, then import what it gives you here.",
                        delete: "Delete", imported: "Imported", importFailed: "Couldn't import", custom: "Custom",
                        skinsPage: "More cats and accessories at meltycat.app", accessoryFile: "This is an accessory. meltycat takes whole cats: put it on a cat at meltycat.app/skins, then bring the cat here."),
-        "ja": SkinText(changeSkin: "スキンを変更…", dropHint: "スキンファイルをここにドロップするか、⌘V でスキンの内容を貼り付けてください",
+        "ja": SkinText(title: "スキン", changeSkin: "スキンを変更…", dropHint: "スキンファイルをここにドロップするか、⌘V でスキンの内容を貼り付けてください",
                        chooseFile: "ファイルを選択…", paste: "貼り付け", copyGuide: "AI ガイドをコピー",
                        guideCopied: "コピーしました。ガイドと猫の写真を AI に送り、生成された内容をここに読み込んでください。",
                        delete: "削除", imported: "読み込みました", importFailed: "読み込めません", custom: "カスタム",
                        skinsPage: "meltycat.app で猫やアクセサリーをもっと探す", accessoryFile: "これはアクセサリーです。meltycat は猫まるごとしか読み込めません。meltycat.app/skins で猫に着けてから、その猫をここに持ってきてください。"),
-        "ko": SkinText(changeSkin: "스킨 바꾸기…", dropHint: "스킨 파일을 여기에 끌어 놓거나 ⌘V로 스킨 내용을 붙여 넣으세요",
+        "ko": SkinText(title: "스킨", changeSkin: "스킨 바꾸기…", dropHint: "스킨 파일을 여기에 끌어 놓거나 ⌘V로 스킨 내용을 붙여 넣으세요",
                        chooseFile: "파일 선택…", paste: "붙여넣기", copyGuide: "AI 가이드 복사",
                        guideCopied: "복사했습니다. 가이드와 고양이 사진을 AI에 보내고, 만들어 준 내용을 여기로 가져오세요.",
                        delete: "삭제", imported: "가져왔습니다", importFailed: "가져올 수 없음", custom: "사용자 지정",
                        skinsPage: "meltycat.app에서 고양이와 액세서리 더 보기", accessoryFile: "액세서리 파일입니다. meltycat은 고양이 전체만 가져올 수 있어요. meltycat.app/skins에서 고양이에게 씌운 뒤 그 고양이를 여기로 가져오세요."),
-        "es": SkinText(changeSkin: "Cambiar skin…", dropHint: "Suelta aquí un archivo de skin o pulsa ⌘V para pegar su contenido",
+        "es": SkinText(title: "Skin", changeSkin: "Cambiar skin…", dropHint: "Suelta aquí un archivo de skin o pulsa ⌘V para pegar su contenido",
                        chooseFile: "Elegir archivo…", paste: "Pegar", copyGuide: "Copiar guía para IA",
                        guideCopied: "Copiado. Envía la guía y una foto de tu gato a una IA e importa aquí lo que te devuelva.",
                        delete: "Eliminar", imported: "Importado", importFailed: "No se pudo importar", custom: "Personalizados",
                        skinsPage: "Más gatos y accesorios en meltycat.app", accessoryFile: "Esto es un accesorio. meltycat solo importa gatos completos: pónselo a un gato en meltycat.app/skins y trae aquí ese gato."),
-        "fr": SkinText(changeSkin: "Changer de skin…", dropHint: "Déposez un fichier de skin ici, ou appuyez sur ⌘V pour coller son contenu",
+        "fr": SkinText(title: "Skin", changeSkin: "Changer de skin…", dropHint: "Déposez un fichier de skin ici, ou appuyez sur ⌘V pour coller son contenu",
                        chooseFile: "Choisir un fichier…", paste: "Coller", copyGuide: "Copier le guide pour l’IA",
                        guideCopied: "Copié. Envoyez le guide et une photo de votre chat à une IA, puis importez ici ce qu’elle vous renvoie.",
                        delete: "Supprimer", imported: "Importé", importFailed: "Impossible d’importer", custom: "Personnalisés",
                        skinsPage: "Plus de chats et d’accessoires sur meltycat.app", accessoryFile: "Ceci est un accessoire. meltycat n’importe que des chats complets : mettez-le à un chat sur meltycat.app/skins, puis importez ce chat ici."),
-        "ru": SkinText(changeSkin: "Сменить скин…", dropHint: "Перетащите сюда файл скина или нажмите ⌘V, чтобы вставить его содержимое",
+        "ru": SkinText(title: "Скин", changeSkin: "Сменить скин…", dropHint: "Перетащите сюда файл скина или нажмите ⌘V, чтобы вставить его содержимое",
                        chooseFile: "Выбрать файл…", paste: "Вставить", copyGuide: "Скопировать гайд для ИИ",
                        guideCopied: "Скопировано. Отправьте гайд и фото кошки ИИ, а затем импортируйте сюда полученный результат.",
                        delete: "Удалить", imported: "Импортировано", importFailed: "Не удалось импортировать", custom: "Свои",
                        skinsPage: "Больше кошек и аксессуаров на meltycat.app", accessoryFile: "Это аксессуар. meltycat импортирует только кошку целиком: наденьте его на кошку на meltycat.app/skins и импортируйте сюда эту кошку."),
-        "th": SkinText(changeSkin: "เปลี่ยนสกิน…", dropHint: "ลากไฟล์สกินมาวางที่นี่ หรือกด ⌘V เพื่อวางเนื้อหาสกิน",
+        "th": SkinText(title: "สกิน", changeSkin: "เปลี่ยนสกิน…", dropHint: "ลากไฟล์สกินมาวางที่นี่ หรือกด ⌘V เพื่อวางเนื้อหาสกิน",
                        chooseFile: "เลือกไฟล์…", paste: "วาง", copyGuide: "คัดลอกคู่มือสำหรับ AI",
                        guideCopied: "คัดลอกแล้ว ส่งคู่มือพร้อมรูปแมวของคุณให้ AI แล้วนำสิ่งที่ได้มานำเข้าที่นี่",
                        delete: "ลบ", imported: "นำเข้าแล้ว", importFailed: "นำเข้าไม่ได้", custom: "กำหนดเอง",
                        skinsPage: "ดูแมวและเครื่องประดับเพิ่มเติมที่ meltycat.app", accessoryFile: "นี่คือเครื่องประดับ meltycat รับเฉพาะแมวทั้งตัว ให้ใส่ให้แมวที่ meltycat.app/skins ก่อน แล้วค่อยนำแมวตัวนั้นมาที่นี่"),
-        "vi": SkinText(changeSkin: "Đổi skin…", dropHint: "Kéo tệp skin vào đây hoặc nhấn ⌘V để dán nội dung",
+        "vi": SkinText(title: "Skin", changeSkin: "Đổi skin…", dropHint: "Kéo tệp skin vào đây hoặc nhấn ⌘V để dán nội dung",
                        chooseFile: "Chọn tệp…", paste: "Dán", copyGuide: "Sao chép hướng dẫn cho AI",
                        guideCopied: "Đã sao chép. Gửi hướng dẫn và ảnh mèo của bạn cho AI, rồi nhập kết quả vào đây.",
                        delete: "Xóa", imported: "Đã nhập", importFailed: "Không thể nhập", custom: "Tùy chỉnh",
                        skinsPage: "Thêm mèo và phụ kiện tại meltycat.app", accessoryFile: "Đây là một phụ kiện. meltycat chỉ nhận cả con mèo: hãy đeo nó cho mèo tại meltycat.app/skins rồi mang con mèo đó vào đây."),
-        "de": SkinText(changeSkin: "Skin ändern…", dropHint: "Ziehe eine Skin-Datei hierher oder drücke ⌘V, um den Inhalt einzufügen",
+        "de": SkinText(title: "Skin", changeSkin: "Skin ändern…", dropHint: "Ziehe eine Skin-Datei hierher oder drücke ⌘V, um den Inhalt einzufügen",
                        chooseFile: "Datei auswählen…", paste: "Einfügen", copyGuide: "KI-Anleitung kopieren",
                        guideCopied: "Kopiert. Schicke die Anleitung und ein Foto deiner Katze an eine KI und importiere das Ergebnis hier.",
                        delete: "Löschen", imported: "Importiert", importFailed: "Import nicht möglich", custom: "Eigene",
                        skinsPage: "Mehr Katzen und Accessoires auf meltycat.app", accessoryFile: "Das ist ein Accessoire. meltycat nimmt nur ganze Katzen: Zieh es auf meltycat.app/skins einer Katze an und importiere dann die Katze hier."),
-        "id": SkinText(changeSkin: "Ganti skin…", dropHint: "Seret file skin ke sini, atau tekan ⌘V untuk menempelkan isinya",
+        "id": SkinText(title: "Skin", changeSkin: "Ganti skin…", dropHint: "Seret file skin ke sini, atau tekan ⌘V untuk menempelkan isinya",
                        chooseFile: "Pilih file…", paste: "Tempel", copyGuide: "Salin panduan AI",
                        guideCopied: "Tersalin. Kirim panduan dan foto kucingmu ke AI, lalu impor hasilnya di sini.",
                        delete: "Hapus", imported: "Diimpor", importFailed: "Tidak bisa mengimpor", custom: "Kustom",
                        skinsPage: "Kucing dan aksesori lainnya di meltycat.app", accessoryFile: "Ini aksesori. meltycat hanya menerima kucing utuh: pakaikan ke kucing di meltycat.app/skins, lalu bawa kucing itu ke sini."),
-        "pt": SkinText(changeSkin: "Trocar skin…", dropHint: "Arraste um arquivo de skin para cá ou pressione ⌘V para colar o conteúdo",
+        "pt": SkinText(title: "Skin", changeSkin: "Trocar skin…", dropHint: "Arraste um arquivo de skin para cá ou pressione ⌘V para colar o conteúdo",
                        chooseFile: "Escolher arquivo…", paste: "Colar", copyGuide: "Copiar guia para IA",
                        guideCopied: "Copiado. Envie o guia e uma foto do seu gato para uma IA e importe aqui o que ela gerar.",
                        delete: "Apagar", imported: "Importado", importFailed: "Não foi possível importar", custom: "Personalizados",
                        skinsPage: "Mais gatos e acessórios em meltycat.app", accessoryFile: "Isto é um acessório. O meltycat só importa gatos inteiros: coloque-o num gato em meltycat.app/skins e depois traga esse gato para cá."),
-        "tr": SkinText(changeSkin: "Skin değiştir…", dropHint: "Bir skin dosyasını buraya sürükleyin veya içeriğini yapıştırmak için ⌘V’ye basın",
+        "tr": SkinText(title: "Skin", changeSkin: "Skin değiştir…", dropHint: "Bir skin dosyasını buraya sürükleyin veya içeriğini yapıştırmak için ⌘V’ye basın",
                        chooseFile: "Dosya seç…", paste: "Yapıştır", copyGuide: "Yapay zekâ rehberini kopyala",
                        guideCopied: "Kopyalandı. Rehberi ve kedinizin fotoğrafını bir yapay zekâya gönderin, sonra verdiği sonucu buraya aktarın.",
                        delete: "Sil", imported: "İçe aktarıldı", importFailed: "İçe aktarılamadı", custom: "Özel",
                        skinsPage: "Daha fazla kedi ve aksesuar: meltycat.app", accessoryFile: "Bu bir aksesuar. meltycat yalnızca kedinin tamamını içe aktarır: meltycat.app/skins’te bir kediye takın, sonra o kediyi buraya getirin."),
-        "it": SkinText(changeSkin: "Cambia skin…", dropHint: "Trascina qui un file skin oppure premi ⌘V per incollarne il contenuto",
+        "it": SkinText(title: "Skin", changeSkin: "Cambia skin…", dropHint: "Trascina qui un file skin oppure premi ⌘V per incollarne il contenuto",
                        chooseFile: "Scegli file…", paste: "Incolla", copyGuide: "Copia guida per l’IA",
                        guideCopied: "Copiato. Invia la guida e una foto del tuo gatto a un’IA, poi importa qui ciò che ti restituisce.",
                        delete: "Elimina", imported: "Importato", importFailed: "Impossibile importare", custom: "Personalizzati",
