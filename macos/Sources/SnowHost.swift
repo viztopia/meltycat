@@ -45,8 +45,8 @@ extension AppDelegate {
         let screenTop = NSScreen.screens.first { $0.frame.minX <= x && x < $0.frame.maxX }
             .map { flipToTopLeft($0.visibleFrame, primaryHeight: primaryScreenHeight).minY } ?? placement.origin.y
         let corner = CGFloat(CatGeometry.cornerX), ledge = CGFloat(CatGeometry.cornerY)
-        let landed = snowWindow.update(now: now, perSecond: snow.flakesPerSecond, placement: placement, screenTop: screenTop,
-                                       raise: newPerch) { x in
+        let landed = snowWindow.update(now: now, perSecond: snow.flakesPerSecond, fall: shelfRoom == nil ? .window : .perch,
+                                       placement: placement, screenTop: screenTop, raise: newPerch) { x in
             if let y = pileForSkin().surface(x, snow.shown.coat) { return (y, .cat) }
             return x < -room || x > corner ? (ledge + 48, .nothing) : (ledge - snow.ledge.height(x), .ledge)
         }

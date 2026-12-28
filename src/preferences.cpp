@@ -30,7 +30,8 @@ fs::path Legacy(const fs::path& folder, const std::string& key) {
 bool LoadLegacy(const fs::path& folder, std::map<std::string, std::string>& values) {
     if (folder.empty()) return true;
     for (const std::string key : {"skin", "size", "language", "poof", "encounters", "music", "atmosphere",
-                                  "update-check", "last-update-check", "encounters-enabled"}) {
+                                  "update-check", "last-update-check", "encounters-enabled",
+                                  "perch", "perch-mode", "perch-spot"}) {
         const auto path = Legacy(folder, key);
         std::error_code error;
         if (!fs::exists(path, error)) {

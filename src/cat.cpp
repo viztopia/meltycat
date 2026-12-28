@@ -19,7 +19,7 @@ constexpr float fullHeadLift = 20.0f;
 
 float UpperBodyBrace(const Pose& pose, float headroom) {
     // The resting ear silhouette already leaves a few pixels above it.
-    return (pose.brace + 0.085f * pose.purr) * std::min(1.0f, (headroom + 6.0f) / fullHeadLift);
+    return (pose.brace + 0.085f * pose.purr + 0.13f * pose.stretch) * std::min(1.0f, (headroom + 6.0f) / fullHeadLift);
 }
 
 void Outline(GraphicsPath& path, std::initializer_list<PointF> points) {
@@ -1065,6 +1065,7 @@ Pose HeadKey(Pose pose) {
     pose.swing = pose.curl = pose.tailDirection = pose.tailMotion = pose.tailTwitch = 0;
     pose.tailWave = pose.pawTuckLeft = pose.pawTuckRight = 0;
     pose.dreamCount = pose.petSymbolCount = 0;
+    pose.stretch = 0;
     return pose;
 }
 
@@ -1158,6 +1159,7 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
     // Reuse the head buffer for just the front accessories in that case.
     const bool sameFront = reuse && !sameHead && hasFront_ &&
         previous_->purr == pose.purr && previous_->nuzzle == pose.nuzzle && previous_->yawn == pose.yawn &&
+        previous_->stretch == pose.stretch &&
         previous_->brace == pose.brace && previous_->alert == pose.alert &&
         previous_->cursor.X == pose.cursor.X && previous_->cursor.Y == pose.cursor.Y &&
         previous_->earTwitch == pose.earTwitch && previous_->grooveTilt == pose.grooveTilt &&
@@ -1218,7 +1220,7 @@ void RasterCache::Render(BYTE* pixels, const Pose& pose, const std::shared_ptr<c
 }
 
 bool Pose::SameDrawing(const Pose& other) const {
-    if (purr != other.purr || nuzzle != other.nuzzle || yawn != other.yawn) return false;
+    if (purr != other.purr || nuzzle != other.nuzzle || yawn != other.yawn || stretch != other.stretch) return false;
     if (headNudge.x != other.headNudge.x || headNudge.y != other.headNudge.y ||
         headNudge.angle != other.headNudge.angle || tailBrace != other.tailBrace) return false;
     if (swing != other.swing || curl != other.curl || eyeOpen != other.eyeOpen ||

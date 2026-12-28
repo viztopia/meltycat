@@ -21,9 +21,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let login = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let updates = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
+    private let content = SettingsPaper(frame: NSRect(x: 0, y: 0, width: 384, height: 210))
+
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 200), styleMask: [.titled, .closable],
-                          backing: .buffered, defer: false)
+        window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         super.init()
         window.delegate = self
@@ -34,6 +35,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         slider.action = #selector(sizeChanged)
         sizeValue.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         sizeValue.alignment = .right
+        sizeValue.textColor = Paint.link
         poofPopup.target = self
         poofPopup.action = #selector(poofChanged)
         languagePopup.target = self
@@ -42,36 +44,31 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         login.action = #selector(loginChanged)
         updates.target = self
         updates.action = #selector(updatesChanged)
-        for label in [sizeLabel, poofLabel, languageLabel] { label.alignment = .right }
-
-        let sizeRow = NSStackView(views: [slider, sizeValue])
-        sizeRow.spacing = 10
-        let rows: [[NSView]] = [
-            [sizeLabel, sizeRow],
-            [poofLabel, poofPopup],
-            [languageLabel, languagePopup],
-            [NSGridCell.emptyContentView, login],
-            [NSGridCell.emptyContentView, updates],
-        ]
-        let grid = NSGridView(views: rows)
-        grid.rowSpacing = 12
-        grid.columnSpacing = 10
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.row(at: 0).yPlacement = .center
-        grid.cell(for: sizeRow)?.yPlacement = .center
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        let content = NSView()
-        content.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
-            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -22),
-            slider.widthAnchor.constraint(equalToConstant: 220),
-            sizeValue.widthAnchor.constraint(equalToConstant: 44),
-        ])
+        for (label, control) in [(sizeLabel, slider), (poofLabel, poofPopup), (languageLabel, languagePopup)] as [(NSTextField, NSControl)] {
+            label.textColor = Paint.ink
+            control.setAccessibilityTitleUIElement(label)
+        }
+        for view in [sizeLabel, slider, sizeValue, poofLabel, poofPopup, languageLabel, languagePopup, login, updates] { content.addSubview(view) }
         window.contentView = content
+        window.initialFirstResponder = content
+    }
+
+    // Longer words push the second column to the right; the window keeps its width.
+    private func lay() {
+        let labels = [sizeLabel, poofLabel, languageLabel], right = content.bounds.width - 20
+        let column = max(108, labels.map { ceil($0.intrinsicContentSize.width) }.max()! + 34)
+        let place = { (view: NSView, x: CGFloat, middle: CGFloat, width: CGFloat) in
+            let height = view.intrinsicContentSize.height
+            view.frame = view.frame(forAlignmentRect: NSRect(x: x, y: middle - height / 2, width: width, height: height))
+        }
+        for (label, middle) in zip(labels, [26, 62, 99] as [CGFloat]) { place(label, 20, middle, column - 26) }
+        place(slider, column, 26, right - column - 50)
+        place(sizeValue, right - 48, 26, 48)
+        place(poofPopup, column, 62, right - column)
+        place(languagePopup, column, 99, right - column)
+        place(login, 20, 148, right - 20)
+        place(updates, 20, login.isHidden ? 148 : 179, right - 20)
+        window.setContentSize(NSSize(width: 384, height: login.isHidden ? 179 : 210))
     }
 
     // The window the cat may sit on while it is in front.
@@ -88,9 +85,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func prepare() {
         let language = Settings.language
         window.title = language.settingsText.menuTitle.trimmingCharacters(in: CharacterSet(charactersIn: "…."))
-        sizeLabel.stringValue = language.settingsText.size + language.colon.trimmingCharacters(in: .whitespaces)
-        poofLabel.stringValue = language.poofText.title + language.colon.trimmingCharacters(in: .whitespaces)
-        languageLabel.stringValue = language.menuLabel + language.colon.trimmingCharacters(in: .whitespaces)
+        sizeLabel.stringValue = language.settingsText.size
+        poofLabel.stringValue = language.poofText.title
+        languageLabel.stringValue = language.menuLabel
         slider.doubleValue = Double(Settings.catSize)
         sizeValue.stringValue = CatSize.percent(Settings.catSize)
 
@@ -115,8 +112,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         updates.title = language.updateText.automatically
         updates.state = Settings.autoCheckUpdates ? .on : .off
-        window.layoutIfNeeded()
-        window.setContentSize(window.contentView?.fittingSize ?? window.frame.size)
+        lay()
     }
 
     @objc private func sizeChanged() {
@@ -150,5 +146,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func updatesChanged() {
         Settings.autoCheckUpdates = updates.state == .on
+    }
+}
+
+private final class SettingsPaper: NSView {
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { window?.performClose(nil) } else { super.keyDown(with: event) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Paint.paper.setFill()
+        bounds.fill()
+        Paint.line.setFill()
+        NSRect(x: 20, y: 125, width: bounds.width - 40, height: 1).fill()
     }
 }

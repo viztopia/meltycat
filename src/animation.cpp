@@ -55,7 +55,7 @@ constexpr std::string_view morseLetters[]{
 };
 
 constexpr float yawnDelay = 1.0f;
-constexpr float yawnDuration = 2.2f;
+constexpr float yawnDuration = 3.6f;
 
 float Smooth01(float t) {
     const float u = std::clamp(t, 0.0f, 1.0f);
@@ -230,9 +230,9 @@ void Animation::ObserveLife(Clock::time_point now, bool activity, bool wakingInp
 
     if (life_ == LifeState::Awake) {
         if (!lastActivity_) lastActivity_ = now;
-        if (now - *lastActivity_ >= idleDuration) {
+        if (now - *lastActivity_ >= idleDuration && !wakeAge_) {
             life_ = LifeState::Light;
-            sleptDeeply_ = false;
+            sleptDeeply_ = owesYawn_ = false;
             phaseEnds_ = (musicEnded ? now : *lastActivity_ + idleDuration) + firstLightDuration;
         } else if (activity) {
             lastActivity_ = now;
@@ -364,6 +364,9 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
         nextEarTwitch_ = earTwitchInterval_(random_);
     } else if (dozing && !presentedDozing_) {
         BeginSleep(now);
+    } else if (!awake && presentedAwake_ && !naturalDeep && !dozing) {
+        // Start the visible light nap without rolling new dreams or paw positions.
+        sleepStarted_ = now;
     }
     // Whenever a guest puts the cat to sleep, or stops keeping it up, the nap starts afresh.
     if (presentedAwake_ && !awake && (dozing || guestKeptAwake_)) sleptDeeply_ = false;
@@ -389,6 +392,17 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     gaze_.X += (target.X - gaze_.X) * follow;
     gaze_.Y += (target.Y - gaze_.Y) * follow;
 
+    if (awake && !presentedAwake_ && !newPerch && sleptDeeply_ && (holdsStill || hunting))
+        owesYawn_ = true;
+    if (guestRequest_ || petting_ || music_ || !awake || newPerch) owesYawn_ = false;
+    if (owesYawn_ && !holdsStill && !hunting && hunt_ == 0 && alert_ == 1 && !wakeAge_) {
+        owesYawn_ = false;
+        wakeAge_ = yawnDelay - 0.4f;
+        wokeFrom_ = 1;
+        blinksAwake_ = false;
+        nextBlink_ = std::max(nextBlink_, animationTime_ + 3);
+        yawning_ = 1;
+    }
     if (awake && !presentedAwake_ && !newPerch && !holdsStill && alert_ < 0.5f) {
         wakeAge_ = 0.0f;
         wokeFrom_ = alert_;
@@ -449,10 +463,17 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     bool tuckPaws = false;
     if (awake) {
         tailMotion_ = Approach(tailMotion_, 1.0f, dt / 0.35f);
-    } else if (!stillDuringPeek && (dozing || naturalDeep)) {
+    } else if (!stillDuringPeek) {
+        // This also controls the longhair tail's curvature. Ease through sleep
+        // boundaries instead of snapping the whole plume to a new angle.
+        const float age = std::chrono::duration<float>(now - sleepStarted_).count();
+        const float settle = Smooth01((age - tailFadeStarts) / (tailStops - tailFadeStarts));
+        const float rest = dozing ? 0.f : .5f;
+        const float targetMotion = naturalDeep ? 0.f : 1 - (1 - rest) * settle;
+        tailMotion_ = Approach(tailMotion_, targetMotion, dt / (targetMotion > tailMotion_ ? 1.f : 4.f));
+    }
+    if (!stillDuringPeek && (dozing || naturalDeep)) {
         const float sleepAge = std::chrono::duration<float>(now - sleepStarted_).count();
-        const float settle = std::clamp((sleepAge - tailFadeStarts) / (tailStops - tailFadeStarts), 0.0f, 1.0f);
-        tailMotion_ = naturalDeep ? 0.0f : 1.0f - settle * settle * (3.0f - 2.0f * settle);
         tuckPaws = sleepAge >= pawTuckAt_;
         if (sleepAge >= nextDream_) {
             dreamStarted_ = nextDream_;
@@ -478,8 +499,6 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
             const float phase = std::chrono::duration<float>(now - *inputTwitchAt_).count() / earTwitchDuration;
             if (phase < 1.0f) earTwitch = inputTwitchSide_ * std::sin(pi * phase);
         }
-    } else if (!dozing) {
-        tailMotion_ = 0.5f;
     }
 
     const float tuckStep = poseDt / (tuckPaws ? pawTuckDuration : pawUntuckDuration);
@@ -487,16 +506,23 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     pawTuckRight_ = dozing ? 0.0f : Approach(pawTuckRight_, tuckPaws && tuckRight_ ? 1.0f : 0.0f, tuckStep);
     const auto smooth = [](float v) { return v * v * (3.0f - 2.0f * v); };
 
+    const float previousTime = animationTime_;
     if (tailMotion_ > 0) animationTime_ += poseDt;
     const float t = animationTime_;
     constexpr float curlDuration = 2.2f;
     constexpr float blinkDuration = 0.16f;
-    if (t > nextCurl_ + curlDuration) nextCurl_ = t + curlInterval_(random_);
+    // Decide at the start of a curl. Closing the eyes should neither
+    // unwind a moving tail nor let a new curl start during a nap.
+    if (previousTime < nextCurl_ && t >= nextCurl_) curling_ = awake;
+    if (t > nextCurl_ + curlDuration) {
+        curling_ = false;
+        nextCurl_ = t + curlInterval_(random_);
+    }
     if (t > nextBlink_ + blinkDuration) nextBlink_ = t + blinkInterval_(random_);
 
     const float curlPhase = std::clamp((t - nextCurl_) / curlDuration, 0.0f, 1.0f);
     const float blinkPhase = std::clamp((t - nextBlink_) / blinkDuration, 0.0f, 1.0f);
-    const float curl = std::sin(pi * curlPhase);
+    const float curl = curling_ ? std::sin(pi * curlPhase) : 0.f;
     // Now and then the tail ripples once or twice, instead of its usual swing and curl.
     if (awake && t >= nextTailPose_) {
         waveCycles_ = waveCycleCount_(random_);
@@ -540,7 +566,7 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     const bool free = !playerHasCat && !attentionOnGuest_ && !dozing && peek_ == 0;
     grooveWeight_ = Approach(grooveWeight_, free ? 1.0f : 0.0f, dt / 0.25f);
     const float yielding = grooveWeight_ * (1.0f - hunt) * (1.0f - brace) * (1.0f - squint);
-    Pose pose{gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_ * alert_, eyelid,
+    Pose pose{gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_, eyelid,
             tailDirection, alert_,
             tailMotion_, dreamAge, visibleDreams, hunt, brace, tailTwitch, chatter_,
             chatterCode.empty() ? -1.0f : chatterAge_, earTwitch, chatterCode, squint, petSymbolAge,
@@ -560,14 +586,21 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     if (petting_ || hunting || guestRequest_)
         yawning_ = time <= 0 ? 0 : Approach(yawning_, 0, dt / 0.16f);
     if (yawning_ == 0 || time <= 0) return pose;
-    pose.yawn = yawning_ * Keyed(time, {{0, 0}, {0.4f, 0.14f}, {0.95f, 1}, {1.4f, 1}, {1.95f, 0}});
-    const float opening = Keyed(time, {{0, 1}, {0.6f, 0}, {1.6f, 0}, {2.15f, 1}});
+    pose.yawn = yawning_ * Keyed(time, {{0,0}, {.4f,.1f}, {1.5f,.96f}, {2.4f,1}, {3.15f,0}});
+    const float opening = Keyed(time, {{.1f,1}, {.9f,0}, {2.9f,0}, {3.55f,1}});
+    const float back = yawning_ * Keyed(time, {{0,0}, {1.5f,.8f}, {2.35f,1}, {3.1f,-.1f}, {3.55f,0}});
+    const float strain = yawning_ * Keyed(time, {{1.2f,0}, {2,1}, {2.4f,1}, {2.75f,0}});
+    const float phase = 6.2831853f * time;
+    const float quiver = strain * (.7f * std::sin(11.3f * phase) + .3f * std::sin(8.1f * phase));
+    pose.stretch = std::max(0.f, yawning_ * Keyed(time, {{.2f,0}, {1.5f,.75f}, {2.35f,1}, {3.2f,0}})
+                                   + .05f * quiver);
     const float lids = 1 - yawning_ * (1 - opening);
     pose.eyeOpen = std::min(pose.eyeOpen, lids);
     pose.squint = std::max(pose.squint, 0.75f * (1 - lids));
-    pose.headNudge.y -= 2.2f * pose.yawn;
-    pose.headNudge.angle += 5 * pose.yawn;
-    pose.cursor.Y -= 90 * pose.yawn;
+    pose.headNudge.x += .3f * quiver;
+    pose.headNudge.y -= 2.2f * back;
+    pose.headNudge.angle += 6 * back + .9f * quiver;
+    pose.cursor.Y -= 90 * std::max(0.f, back);
     return pose;
 }
 

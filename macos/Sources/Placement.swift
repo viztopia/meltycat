@@ -16,19 +16,23 @@ struct Placement: Equatable {
     }
 }
 
-private func covers(_ outer: CGRect, _ inner: CGRect) -> Bool {
+func covers(_ outer: CGRect, _ inner: CGRect) -> Bool {
     outer.minX <= inner.minX + 1 && outer.minY <= inner.minY + 1
         && outer.maxX >= inner.maxX - 1 && outer.maxY >= inner.maxY - 1
 }
 
 // The app's windows, front to back. Field editors and menus such as Chrome's extensions menu are separate
-// layer-0 windows lying inside a larger window of the same app; the cat belongs on that one.
+// layer-0 windows lying inside a larger window of the same app; the cat belongs on that one. So are the thin strips as
+// wide as the window that Chrome in full screen keeps just above the screen.
 func perchWindowIndex(_ frames: [CGRect]) -> Int? {
-    frames.indices.first { i in
-        !frames.indices.contains { j in
-            j != i && covers(frames[j], frames[i]) && frames[j].width * frames[j].height > frames[i].width * frames[i].height
-        }
+    let strip: CGFloat = 60
+    func belongs(_ part: CGRect, to whole: CGRect) -> Bool {
+        guard whole.width * whole.height > part.width * part.height else { return false }
+        if covers(whole, part) { return true }
+        return part.height < strip && abs(part.minX - whole.minX) <= 1 && abs(part.maxX - whole.maxX) <= 1
+            && part.minY < whole.minY && part.minY >= whole.minY - strip
     }
+    return frames.indices.first { i in !frames.contains { belongs(frames[i], to: $0) } }
 }
 
 struct FrontWindow: Equatable {

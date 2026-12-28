@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://meltycat.app/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,600..900,100,1&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/skins/skins.css?v=38">
+<link rel="stylesheet" href="/skins/skins.css?v=51">
 </head>
 <body>
 <canvas id="halftone" aria-hidden="true"></canvas>
@@ -27,13 +27,15 @@
   <a class="lang" href="/skins/" hreflang="en" lang="en" aria-label="English">EN</a>
   <a class="pill eye get" href="/zh/#install">领一只猫</a>
 </nav>
-<main class="work">
+<main class="work" id="work">
   <div class="left">
   <h1 class="vh">皮肤</h1>
   <section class="stage" aria-label="试穿">
     <div class="win">
+      <div id="wall" aria-hidden="true"></div>
       <div class="bar"><i></i><i></i><i></i><input id="name" maxlength="40" aria-label="猫的名字" spellcheck="false"></div>
       <div class="page" id="page"><b style="width:46%" aria-hidden="true"></b><b style="width:80%" aria-hidden="true"></b><p class="desc" id="desc"></p><small class="by" id="by"></small><span class="tags" id="tags"></span></div>
+      <canvas id="perch" aria-hidden="true"></canvas>
       <canvas id="cat" role="img" aria-label="你的猫，趴在窗口的角上"></canvas>
       <div class="box" id="box" hidden><i class="h hnw" data-h="size"></i><i class="h hne" data-h="size"></i><i class="h hsw" data-h="size"></i><i class="h hse" data-h="size"></i><i class="rot" data-h="rot" title="转一转"></i></div>
     </div>
@@ -47,7 +49,7 @@
     </div>
   </section>
   <div class="links">
-  <a href="https://github.com/viztopia/meltycat-cattery">猫和配饰的仓库（GitHub）</a>
+  <a href="https://github.com/viztopia/meltycat-cattery">猫、配饰和猫架的仓库（GitHub）</a>
 </div>
   </div>
   <section class="bench">
@@ -55,9 +57,9 @@
       <div class="tabs" id="tabs" role="tablist">
         <button class="tab" role="tab" id="tab-cats" aria-controls="cats" aria-selected="true">猫</button>
         <button class="tab" role="tab" id="tab-items" aria-controls="items" aria-selected="false">配饰</button>
+        <button class="tab" role="tab" id="tab-perches" aria-controls="perchPanel" aria-selected="false">猫架</button>
       </div>
-      <span class="edithint" id="editHint" hidden>先选要调哪一个：</span>
-      <button type="button" class="tool undo" aria-label="撤销" title="撤销 (⌘Z)" disabled hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="tunebtn importbtn" id="importBtn" title="打开一只猫（.meltycat）或一件配饰（.json）"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg><span>导入</span></button><button type="button" class="tunebtn importbtn" id="previewBtn" title="预览" aria-pressed="false" hidden><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>预览</span></button><button type="button" class="tunebtn" id="tuneTop" aria-pressed="false"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>调一调</span></button>
+      <button type="button" class="tool undo" aria-label="撤销" title="撤销 (⌘Z)" disabled hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="tunebtn importbtn" id="importBtn" title="打开一只猫（.meltycat）、一件配饰（.json）或一款猫架（.meltyperch）"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg><span>导入</span></button><button type="button" class="tunebtn importbtn" id="previewBtn" title="预览" aria-pressed="false" hidden><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>预览</span></button><button type="button" class="tunebtn" id="tuneTop" aria-pressed="false"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>调一调</span></button>
     </div>
     <div class="panel" id="cats" role="tabpanel" aria-labelledby="tab-cats">
       <div class="filters" id="catFilters" role="group" aria-label="筛选"></div>
@@ -67,8 +69,13 @@
       <div class="filters" id="itemFilters" role="group" aria-label="筛选"></div>
       <div class="grid items-grid" id="itemGrid"></div>
     </div>
+    <div class="panel" id="perchPanel" role="tabpanel" aria-labelledby="tab-perches" hidden>
+      <div class="filters" id="perchShows" role="group" aria-label="零件"></div>
+      <div id="perchParts"></div>
+    </div>
     <div class="panel tunepanel" id="tune" aria-label="调一调" hidden>
       <div class="previewbar" id="previewBar" hidden><b>预览中</b><button type="button" class="pill" id="endPreview">退出预览</button></div>
+      <span class="edithint">先选要调哪一个：</span>
       <div class="worn" id="worn" role="tablist" aria-label="调哪个"></div>
       <div class="tunebox" id="tunebox"></div>
     </div>
@@ -117,9 +124,18 @@
   </div>
   <div class="acts"><button type="button" class="pill ghost" id="openFile">打开文件…</button><button type="button" class="pill ghost" data-close>关闭</button></div>
 </dialog>
+<dialog id="makePerch" class="guide" aria-labelledby="makePerchTitle">
+  <h3 id="makePerchTitle">请 AI 帮你画猫架</h3>
+  <ol class="steps">
+    <li><b>复制指南。</b>它告诉 AI 一块猫架是怎么画的。<button type="button" class="pill" id="perchGuide">复制 AI 指南</button></li>
+    <li><b>去问 AI。</b>打开 ChatGPT、Claude 或 Gemini，粘贴指南，再说你想要什么：一块冲浪板、一条长面包。</li>
+    <li><b>把它的回答贴到这里。</b>猫架会直接挂到你的猫下面。<textarea id="perchReply" rows="4" spellcheck="false" placeholder="把 AI 的回答粘贴到这里" aria-label="把 AI 的回答粘贴到这里"></textarea><span id="perchNote" role="alert"></span><button type="button" class="pill" id="usePerch">挂上去</button></li>
+  </ol>
+  <div class="acts"><button type="button" class="pill ghost" data-close>关闭</button></div>
+</dialog>
 <dialog id="share" class="guide" aria-labelledby="shareTitle">
   <h3 id="shareTitle">投稿</h3>
-  <div class="dtabs" role="tablist"><button type="button" role="tab" data-dt="cat" aria-selected="true">你的猫</button><button type="button" role="tab" data-dt="item" aria-selected="false">你的配饰</button></div>
+  <div class="dtabs" role="tablist"><button type="button" role="tab" data-dt="cat" aria-selected="true">你的猫</button><button type="button" role="tab" data-dt="item" aria-selected="false">你的配饰</button><button type="button" role="tab" data-dt="perch" aria-selected="false">你的猫架</button></div>
   <div data-dp="cat">
   <p>投稿的猫会出现在这里的猫列表里，谁都可以领回家。两种方式：</p>
   <h4>填表单</h4>
@@ -175,16 +191,44 @@
     <p class="sub">把文件给它，再贴上这段提示词，它会帮你开好 PR。</p>
     <button type="button" class="pill" data-copy="fileItemPrompt">复制给 AI 的提示词</button>
   </div>
+  <div data-dp="perch" hidden>
+  <p>投稿的猫架会出现在这里的猫架列表里，谁家的猫都能趴。两种方式：</p>
+  <h4>填表单</h4>
+  <p class="sub">要有 GitHub 账号，不用会 Git。</p>
+  <ol class="steps">
+    <li><b>复制你的猫架</b>，就是窗口里现在这块。<button type="button" class="pill" data-copy="perch">复制我的猫架</button></li>
+    <li><b>打开表单</b>，粘贴到「猫架」那一栏，再写一句介绍和几个标签。<a class="pill ghost" id="perchFormLink" target="_blank" rel="noopener">打开表单 ↗</a></li>
+  </ol>
+  <h4>交给你的 AI</h4>
+  <p class="sub">WorkBuddy、豆包电脑版的「工作任务」这类能操作电脑的 AI 都行，Claude Code、Codex 也可以。提示词里已经带着你的猫架，它会帮你开好 PR。</p>
+  <button type="button" class="pill" data-copy="perchPrompt">复制给 AI 的提示词</button>
+  </div>
+  <div data-dp="file-perch" hidden>
+    <p>投稿的猫架会出现在这里的猫架列表里，谁家的猫都能趴。</p>
+    <h4>填表单</h4>
+    <p class="sub">要有 GitHub 账号，不用会 Git。</p>
+    <ol class="steps">
+      <li><b>选择你的猫架</b>，就是那个 .meltyperch 文件，再点复制。<span class="pickrow"><button type="button" class="pill ghost" data-pick="perch">选择文件…</button><button type="button" class="pill" data-pickcopy="perch" hidden></button></span></li>
+      <li><b>打开表单</b>，粘贴到「猫架」那一栏，再写一句介绍和几个标签。<a class="pill ghost" href="https://github.com/viztopia/meltycat-cattery/issues/new?template=submit-perch.yml" target="_blank" rel="noopener">打开表单 ↗</a></li>
+    </ol>
+    <p class="sub">想先看看效果？在这里<button type="button" class="linkish" data-openfile>打开文件</button>，调好了从编辑里投稿。</p>
+    <h4>交给你的 AI</h4>
+    <p class="sub">把文件给它，再贴上这段提示词，它会帮你开好 PR。</p>
+    <button type="button" class="pill" data-copy="filePerchPrompt">复制给 AI 的提示词</button>
+  </div>
   <p class="needs">协议：默认 <b>CC BY 4.0</b>，别人可以使用、转发、修改，但要署上你的名字。<a href="https://github.com/viztopia/meltycat-cattery#which-licence--选哪个协议" target="_blank" rel="noopener">其他选择</a></p>
   <button type="button" class="pill ghost" data-close>关闭</button>
 </dialog>
 <dialog id="pick" class="guide pick" aria-labelledby="pickTitle"><h3 id="pickTitle">加配饰</h3><div class="filters" id="pickFilters" role="group" aria-label="筛选"></div><div class="grid items-grid" id="pickGrid"></div><div class="acts"><button type="button" class="go" id="pickMake">自己做一件 →</button><span class="pickcount" id="pickCount"></span><button type="button" class="pill ghost" data-close>关闭</button><button type="button" class="pill" id="pickOk" disabled>确定</button></div></dialog>
 <dialog id="ask" class="ask"><p id="askText"></p><div class="acts"><button type="button" class="pill" id="askAlt" hidden></button><button type="button" class="pill" id="askYes"></button><button type="button" class="pill ghost" data-close autofocus>取消</button></div></dialog>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="file" accept=".meltycat,.json,application/json,text/plain" hidden>
+<input type="file" id="file" accept=".meltycat,.meltyperch,.json,application/json,text/plain" hidden>
 <input type="file" id="pickFile" accept=".meltycat,.json,application/json,text/plain" hidden>
-<script src="/cat.js?v=14"></script>
+<script src="/cat.js?v=15"></script>
 <script src="/skins/items.js?v=24"></script>
-<script src="/skins/skins.js?v=70"></script>
+<script src="/halftone.js?v=5"></script>
+<script src="/perches/parts.js?v=1"></script>
+<script src="/skins/perches.js?v=10"></script>
+<script src="/skins/skins.js?v=75"></script>
 </body>
 </html>

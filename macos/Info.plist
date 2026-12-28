@@ -32,6 +32,18 @@
                 <string>io.github.viztopia.meltycat.encounter</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>meltycat perch</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.viztopia.meltycat.perch</string>
+            </array>
+        </dict>
     </array>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
@@ -88,6 +100,23 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>meltyencounter</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.viztopia.meltycat.perch</string>
+            <key>UTTypeDescription</key>
+            <string>meltycat perch</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>meltyperch</string>
                 </array>
             </dict>
         </dict>

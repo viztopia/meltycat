@@ -5,21 +5,18 @@ import UniformTypeIdentifiers
 final class EncounterThumbnail: NSView {
     enum Look { case crab, cardboard, asset(EncounterSpec.Asset), none }
 
-    static let size = NSSize(width: 56, height: 44)
+    static let size = NSSize(width: 68, height: 56)
     var look = Look.none { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
-    override var intrinsicContentSize: NSSize { Self.size }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let g = NSGraphicsContext.current?.cgContext else { return }
+        Sky.draw(in: g, bounds, radius: 12, plain: true)
         g.clip(to: bounds)
-        g.addPath(CGPath(roundedRect: bounds, cornerWidth: 8, cornerHeight: 8, transform: nil))
-        g.setFillColor(NSColor.quaternaryLabelColor.withAlphaComponent(0.12).cgColor)
-        g.fillPath()
         switch look {
         case .crab:
-            let size = CrabRenderer.footprint, scale = min(40 / size.width, 30 / size.height)
+            let size = CrabRenderer.footprint, scale = min(46 / size.width, 34 / size.height)
             g.translateBy(x: (bounds.width - size.width * scale) / 2, y: (bounds.height - size.height * scale) / 2)
             g.scaleBy(x: scale, y: scale)
             // The renderer puts the footprint's left edge at -distance - width and its bottom on the cat's corner.
@@ -31,76 +28,153 @@ final class EncounterThumbnail: NSView {
             scene.box.x = 0
             scene.box.y = 0
             scene.box.a = 0
-            let scale: CGFloat = 0.5
+            let scale: CGFloat = 0.58
             g.translateBy(x: bounds.midX, y: bounds.midY + 3)
             g.scaleBy(x: scale, y: scale)
             g.translateBy(x: 0, y: -55)
             CardboardRenderer.drawBack(in: g, scene)
             CardboardRenderer.drawFront(in: g, scene)
         case .asset(let asset):
-            let scale = min(30 / asset.size.width, 30 / asset.size.height, 2)
+            let scale = min(36 / asset.size.width, 36 / asset.size.height, 2)
             g.translateBy(x: bounds.midX, y: bounds.midY)
             g.scaleBy(x: scale, y: scale)
             ScriptedRenderer.draw(asset, ScriptedPlayer.Shown(center: .zero, opacity: 1), in: g)
         case .none:
-            let image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-            image?.draw(in: bounds.insetBy(dx: 18, dy: 12))
+            Sign.sparkles.draw(in: g, Paint.link, at: CGPoint(x: bounds.midX, y: bounds.midY), scale: 1.3)
         }
     }
 }
 
-// Rows separated by hairlines inside one rounded box, like a grouped list in System Settings.
-final class GroupBox: NSView {
-    let stack = NSStackView()
+// On or off, in the window's own yellow.
+final class SlideSwitch: NSButton {
+    static let size = NSSize(width: 38, height: 22)
 
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.borderWidth = 1
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 0
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+    init(on: Bool, _ target: AnyObject?, _ action: Selector) {
+        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        setButtonType(.pushOnPushOff)
+        isBordered = false
+        title = ""
+        state = on ? .on : .off
+        self.target = target
+        self.action = action
+        setAccessibilityRole(.checkBox)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+    override var isFlipped: Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11).fill() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let g = NSGraphicsContext.current?.cgContext else { return }
+        let on = state == .on, track = bounds.insetBy(dx: 0.5, dy: 0.5)
+        g.setFillColor((on ? Paint.yellow : Paint.lilac).cgColor)
+        g.setStrokeColor((on ? Paint.yellowDown : Paint.buttonEdge).cgColor)
+        g.addPath(roundedPath(track, 11))
+        g.drawPath(using: .fillStroke)
+        g.setFillColor((on ? Paint.onYellow : Paint.dropSign).cgColor)
+        g.fillEllipse(in: CGRect(x: on ? bounds.maxX - 18 : 4, y: 4, width: 14, height: 14))
+    }
+}
+
+// One encounter: its picture, what it is, and what one can do with it.
+final class EncounterCard: NSView {
+    struct Words {
+        var name: String, badge: String, note = "", about: String
+        var status = ""
     }
 
-    func set(_ rows: [NSView]) {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for (index, row) in rows.enumerated() {
-            if index > 0 {
-                // Indented past the thumbnails.
-                let holder = NSView()
-                let line = NSBox()
-                line.boxType = .separator
-                line.translatesAutoresizingMaskIntoConstraints = false
-                holder.addSubview(line)
-                NSLayoutConstraint.activate([
-                    line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 80),
-                    line.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
-                    line.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-                    holder.heightAnchor.constraint(equalToConstant: 1),
-                ])
-                stack.addArrangedSubview(holder)
-                holder.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            }
-            stack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    static let left: CGFloat = 94, right: CGFloat = 16
+
+    private let words: Words
+    private let thumbnail = EncounterThumbnail()
+    private let actions: [PillButton]
+    private let toggle: SlideSwitch
+    private var aboutFrame = NSRect.zero, statusFrame = NSRect.zero
+
+    init(_ look: EncounterThumbnail.Look, _ words: Words, actions: [PillButton], toggle: SlideSwitch, width: CGFloat) {
+        self.words = words
+        self.actions = actions
+        self.toggle = toggle
+        super.init(frame: .zero)
+        thumbnail.look = look
+        toggle.setAccessibilityLabel(words.name)
+        ([thumbnail, toggle] + actions).forEach(addSubview)
+
+        let space = width - Self.left - Self.right
+        var y: CGFloat = 38
+        let place = { (text: NSAttributedString) -> NSRect in
+            let frame = NSRect(x: Self.left, y: y, width: space, height: text.size(within: space).height)
+            y = frame.maxY
+            return frame
         }
+        if !words.about.isEmpty { aboutFrame = place(about) }
+        if !words.status.isEmpty {
+            y += 6
+            statusFrame = NSRect(x: Self.left + 12, y: y, width: space - 12, height: status.size(within: space - 12).height)
+            y = statusFrame.maxY
+        }
+        if !actions.isEmpty {
+            y += 9
+            var x = Self.left
+            for button in actions {
+                button.frame = NSRect(x: x, y: y, width: min(button.fittingWidth, width - Self.right - x), height: 28)
+                x = button.frame.maxX + 8
+            }
+            y += 28
+        }
+        frame.size = NSSize(width: width, height: max(y + 14, EncounterThumbnail.size.height + 28))
+        thumbnail.frame = NSRect(origin: NSPoint(x: 14, y: 14), size: EncounterThumbnail.size)
+        toggle.frame.origin = NSPoint(x: width - Self.right - SlideSwitch.size.width, y: 14)
     }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+
+    private var about: NSAttributedString { label(words.about, 12, Paint.muted) }
+    private var status: NSAttributedString { label(words.status, 11, Paint.muted) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let g = NSGraphicsContext.current?.cgContext else { return }
+        g.setFillColor(Paint.card.cgColor)
+        g.setStrokeColor(Paint.line.cgColor)
+        g.addPath(roundedPath(bounds.insetBy(dx: 0.5, dy: 0.5), 14))
+        g.drawPath(using: .fillStroke)
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        let clipped = options.union(.truncatesLastVisibleLine)
+        let tags = [words.badge, words.note].filter { !$0.isEmpty }.map { label($0, 11, Paint.muted) }
+        let widths = tags.map { min(ceil($0.size().width), 150) + 14 }
+        let name = label(words.name, 14, Paint.ink, semibold: true)
+        let space = toggle.frame.minX - Self.left - 18 - widths.reduce(0) { $0 + $1 + 6 }
+        let width = min(ceil(name.size().width), space)
+        name.draw(with: CGRect(x: Self.left, y: 15, width: width + 1, height: 20), options: clipped)
+        var x = Self.left + width + 8
+        for (tag, width) in zip(tags, widths) {
+            g.setFillColor(Paint.lilac.cgColor)
+            g.addPath(roundedPath(CGRect(x: x, y: 16, width: width, height: 18), 9))
+            g.fillPath()
+            tag.draw(with: CGRect(x: x + 7, y: 18, width: width - 13, height: 14), options: clipped)
+            x += width + 6
+        }
+        about.draw(with: aboutFrame, options: options)
+        guard !words.status.isEmpty else { return }
+        status.draw(with: statusFrame, options: options)
+        g.setFillColor(Paint.dropLitEdge.cgColor)
+        g.fillEllipse(in: CGRect(x: Self.left + 1, y: statusFrame.minY + 4.5, width: 5, height: 5))
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityLabel() -> String? {
+        [words.name, words.badge, words.note, words.about, words.status].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+private final class Cards: NSView {
+    override var isFlipped: Bool { true }
 }
 
 final class EncountersWindowController: NSObject, NSWindowDelegate {
@@ -112,81 +186,60 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
     var onTryCardboard: (() -> Void)?
     var onCardboardSwitch: ((Bool) -> Void)?
     var canPlayCardboard: (() -> Bool)?
-    private var cardboardTry: NSButton?
     var onWorksChanged: (() -> Void)?
     // Ends the Encounter with this id at once if it is on stage: switched off, removed or updated.
     var onCancel: ((String) -> Void)?
 
     private let window: NSWindow
+    private let content = DropView(frame: NSRect(x: 0, y: 0, width: width, height: 300))
     private let intro = NSTextField(wrappingLabelWithString: "")
-    private let importButton = NSButton(title: "", target: nil, action: nil)
-    private let pasteButton = NSButton(title: "", target: nil, action: nil)
-    private let list = GroupBox()
-    private lazy var zone = DropZone(buttons: [importButton, pasteButton])
-    private let message = NSTextField(wrappingLabelWithString: "")
-    private var crabStatus = NSTextField(labelWithString: "")
-    private var crabSwitch = NSSwitch()
-    private var crabGuide = NSButton()
-    private var tryButtons: [NSButton] = []
+    private let list = NSScrollView()
+    private let strip = DropStrip()
+    private lazy var importButton = PillButton(.primary, .folder, self, #selector(chooseFile))
+    private lazy var pasteButton = PillButton(.plain, .clipboard, self, #selector(paste))
+    private var tryButtons: [PillButton] = []
+    private var cardboardTry: PillButton?
     private var shown: [String]?
     private var refresh: Timer?
-    private var restoreGuide: Timer?
+    private var copiedUntil = Date.distantPast
 
-    static let width: CGFloat = 520
+    static let width: CGFloat = 464
+    // Beyond this the cards scroll.
+    static let listHeight: CGFloat = 520
 
     override init() {
-        let content = DropView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 300))
         window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = content
         super.init()
         window.delegate = self
+        window.initialFirstResponder = content
 
-        intro.textColor = .secondaryLabelColor
+        intro.textColor = Paint.muted
         intro.isSelectable = false
-        for (button, action) in [(importButton, #selector(chooseFile)), (pasteButton, #selector(paste))] {
-            button.bezelStyle = .rounded
-            button.target = self
-            button.action = action
-        }
-        message.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        message.isSelectable = true
-
-        let stack = NSStackView(views: [intro, list, zone, message])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
-        let inner = Self.width - 40
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            intro.widthAnchor.constraint(equalToConstant: inner),
-            list.widthAnchor.constraint(equalToConstant: inner),
-            zone.widthAnchor.constraint(equalToConstant: inner),
-            message.widthAnchor.constraint(equalToConstant: inner),
-        ])
+        intro.font = .systemFont(ofSize: 13)
+        list.drawsBackground = false
+        list.documentView = Cards()
+        list.autohidesScrollers = true
+        list.verticalScrollElasticity = .none
+        for view in [intro, list, strip, importButton, pasteButton] { content.addSubview(view) }
         content.onData = { [weak self] in self?.importData($0) }
         content.onPaste = { [weak self] in self?.paste() }
-        content.onHover = { [weak self] in self?.zone.lit = $0 }
+        content.onHover = { [weak self] in self?.strip.lit = $0 }
     }
 
     // Fills the window without showing it.
     func prepare() {
         let text = Settings.language.encountersText, words = worksText
-        window.title = text.menuTitle.trimmingCharacters(in: CharacterSet(charactersIn: "…."))
+        let bare = { (title: String) in title.trimmingCharacters(in: CharacterSet(charactersIn: "….")) }
+        window.title = bare(text.menuTitle)
         intro.stringValue = words.intro
-        importButton.title = Settings.language.skinText.chooseFile
+        importButton.title = bare(Settings.language.skinText.chooseFile)
         pasteButton.title = Settings.language.skinText.paste
-        zone.hint.stringValue = words.dropHint
-        if !window.isVisible { message.stringValue = "" }
+        strip.hint = words.dropHint
+        if !window.isVisible { strip.say("") }
         shown = nil
         update()
-        fit()
     }
 
     func show() {
@@ -206,31 +259,27 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
     // The window the cat may sit on while it is in front: not while a sheet or panel covers it.
     var perchWindow: NSWindow? { window.isVisible && window.isKeyWindow ? window : nil }
 
-    private func fit() {
-        window.layoutIfNeeded()
-        window.setContentSize(window.contentView?.fittingSize ?? window.frame.size)
-    }
-
     private var library: EncounterLibrary? { EncounterLibrary.standard }
 
+    // The cards are laid out anew whenever something on them reads differently.
     func update() {
         guard let (enabled, runtime) = state?() else { return }
         let works = library?.list() ?? []
-        let ids = works.map { "\($0.id)@\($0.version)" }
-        if ids != shown {
-            shown = ids
-            rebuild(works)
+        let status = crabStatus(enabled, runtime), copied = Date() < copiedUntil
+        let next = works.map { "\($0.id)@\($0.version)" } + ["\(enabled)", status, "\(copied)"]
+        if next != shown {
+            shown = next
+            rebuild(works, crab: enabled, status, copied: copied)
         }
-        crabSwitch.state = enabled ? .on : .off
-        let lines = EncounterRuntime.statusLines(Settings.language.encountersText, enabled: enabled,
-                                                 visit: runtime?.visit ?? .none, heard: runtime?.lastHeard,
-                                                 now: Date().timeIntervalSince1970)
-        // The first line only repeats the switch when the crab is simply on.
-        let visit: EncounterRuntime.Visit = runtime?.visit ?? EncounterRuntime.Visit.none
-        crabStatus.stringValue = enabled ? lines.dropFirst(visit == EncounterRuntime.Visit.none ? 1 : 0)
-            .joined(separator: " · ") : ""
-        crabStatus.isHidden = crabStatus.stringValue.isEmpty
         refreshTry()
+    }
+
+    private func crabStatus(_ enabled: Bool, _ runtime: EncounterRuntime?) -> String {
+        let visit = runtime?.visit ?? EncounterRuntime.Visit.none
+        let lines = EncounterRuntime.statusLines(Settings.language.encountersText, enabled: enabled, visit: visit,
+                                                 heard: runtime?.lastHeard, now: Date().timeIntervalSince1970)
+        // The first line only repeats the switch when the crab is simply on.
+        return enabled ? lines.dropFirst(visit == EncounterRuntime.Visit.none ? 1 : 0).joined(separator: " · ") : ""
     }
 
     func refreshTry() {
@@ -239,104 +288,79 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         cardboardTry?.isEnabled = canPlayCardboard?() ?? false
     }
 
-    private func rebuild(_ works: [EncounterSpec]) {
+    private func rebuild(_ works: [EncounterSpec], crab enabled: Bool, _ status: String, copied: Bool) {
         let text = Settings.language.encountersText, words = worksText, language = Settings.language.setting
-        tryButtons = []
-        crabSwitch = NSSwitch()
-        crabSwitch.target = self
-        crabSwitch.action = #selector(switchedCrab)
-        crabStatus = small("", color: .tertiaryLabelColor)
-        crabGuide = linkButton(text.copyGuide, #selector(copyInstallGuide))
+        let width = Self.width - 32
+        let toggle = { (on: Bool, action: Selector, id: String) -> SlideSwitch in
+            let toggle = SlideSwitch(on: on, self, action)
+            toggle.identifier = NSUserInterfaceItemIdentifier(id)
+            return toggle
+        }
+        let button = { (look: PillButton.Look, sign: Sign, title: String, action: Selector, id: String) -> PillButton in
+            let button = PillButton(look, sign, size: 12, self, action)
+            button.title = title
+            button.identifier = NSUserInterfaceItemIdentifier(id)
+            return button
+        }
         let crab = BuiltInEncounters.crab
-        var rows = [row(look: .crab, name: crab?.name(for: language) ?? "", badge: words.builtIn, details: [
-            small(crab?.description(for: language) ?? "", color: .secondaryLabelColor), crabStatus, crabGuide,
-        ], actions: [], toggle: crabSwitch)]
-        let boxSwitch = NSSwitch()
-        boxSwitch.state = Settings.encounterEnabled(CardboardStage.id) ? .on : .off
-        boxSwitch.target = self
-        boxSwitch.action = #selector(switchedCardboard(_:))
-        let boxTry = iconButton("play.circle", words.tryButton, #selector(tryCardboard), CardboardStage.id)
+        let boxTry = button(.plain, .play, words.tryButton, #selector(tryCardboard), CardboardStage.id)
         cardboardTry = boxTry
-        rows.append(row(look: .cardboard, name: CardboardStage.name(for: language), badge: words.builtIn, details: [
-            small(words.cardboardAbout, color: .secondaryLabelColor), small(words.asleep, color: .tertiaryLabelColor),
-        ], actions: [boxTry], toggle: boxSwitch))
+        tryButtons = []
+        var cards = [
+            EncounterCard(.crab, .init(name: crab?.name(for: language) ?? "", badge: words.builtIn,
+                                       about: crab?.description(for: language) ?? "", status: status),
+                          actions: [button(.plain, .sparkles, copied ? text.copied : text.copyGuide, #selector(copyInstallGuide), "crab")],
+                          toggle: toggle(enabled, #selector(switchedCrab), "crab"), width: width),
+            EncounterCard(.cardboard, .init(name: CardboardStage.name(for: language), badge: words.builtIn, note: words.windowOnly,
+                                            about: words.cardboardAbout, status: words.asleep),
+                          actions: [boxTry],
+                          toggle: toggle(Settings.encounterEnabled(CardboardStage.id), #selector(switchedCardboard(_:)), CardboardStage.id),
+                          width: width),
+        ]
         let builtIns = BuiltInEncounters.scripted
         let imported = works.sorted { $0.name(for: language).localizedStandardCompare($1.name(for: language)) == .orderedAscending }
         for spec in builtIns + imported {
             let builtIn = builtIns.contains { $0.id == spec.id }
-            let toggle = NSSwitch()
-            toggle.state = Settings.encounterEnabled(spec.id) ? .on : .off
-            toggle.identifier = NSUserInterfaceItemIdentifier(spec.id)
-            toggle.target = self
-            toggle.action = #selector(switchedWork(_:))
-            let tryIt = iconButton("play.circle", words.tryButton, #selector(tryWork(_:)), spec.id)
+            let tryIt = button(.plain, .play, words.tryButton, #selector(tryWork(_:)), spec.id)
             tryButtons.append(tryIt)
-            let remove = builtIn ? nil : iconButton("trash", words.removeButton, #selector(removeWork(_:)), spec.id)
-            var details = [small(words.trigger(spec.trigger), color: .tertiaryLabelColor)]
-            let about = spec.description(for: language)
-            if !about.isEmpty { details.insert(small(about, color: .secondaryLabelColor), at: 0) }
-            rows.append(row(look: spec.asset.map(EncounterThumbnail.Look.asset) ?? .none, name: spec.name(for: language),
-                            badge: builtIn ? words.builtIn : words.by(spec.author, spec.version), details: details,
-                            actions: [tryIt] + (remove.map { [$0] } ?? []),
-                            toggle: toggle))
+            let remove = builtIn ? [] : [button(.danger, .trash, words.removeButton, #selector(removeWork(_:)), spec.id)]
+            cards.append(EncounterCard(spec.asset.map(EncounterThumbnail.Look.asset) ?? .none,
+                                       .init(name: spec.name(for: language), badge: builtIn ? words.builtIn : words.by(spec.author, spec.version),
+                                             about: spec.description(for: language), status: words.trigger(spec.trigger)),
+                                       actions: [tryIt] + remove,
+                                       toggle: toggle(Settings.encounterEnabled(spec.id), #selector(switchedWork(_:)), spec.id), width: width))
         }
-        list.set(rows)
-        fit()
+        lay(cards)
     }
 
-    private func row(look: EncounterThumbnail.Look, name: String, badge: String, details: [NSView], actions: [NSButton],
-                     toggle: NSSwitch) -> NSView {
-        let thumbnail = EncounterThumbnail()
-        thumbnail.look = look
-        let title = NSTextField(labelWithString: name)
-        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        let tag = small(badge, color: .tertiaryLabelColor)
-        let titleLine = NSStackView(views: [title, tag])
-        titleLine.spacing = 6
-        titleLine.alignment = .firstBaseline
-        let words = NSStackView(views: [titleLine] + details)
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = 3
-        for detail in details where detail is NSTextField {
-            detail.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
+    private func lay(_ cards: [EncounterCard]) {
+        guard let holder = list.documentView else { return }
+        let scrolled = list.contentView.bounds.origin
+        holder.subviews.forEach { $0.removeFromSuperview() }
+        var y: CGFloat = 0
+        for card in cards {
+            card.frame.origin = NSPoint(x: 0, y: y)
+            holder.addSubview(card)
+            y = card.frame.maxY + 10
         }
-        let controls = NSStackView(views: actions + [toggle])
-        controls.spacing = 10
-        let line = NSStackView(views: [thumbnail, words, NSView(), controls])
-        line.alignment = .centerY
-        line.spacing = 12
-        line.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 14)
-        thumbnail.setContentHuggingPriority(.required, for: .horizontal)
-        controls.setContentHuggingPriority(.required, for: .horizontal)
-        return line
-    }
+        holder.frame = NSRect(x: 0, y: 0, width: Self.width - 32, height: y - 10)
 
-    private func small(_ text: String, color: NSColor) -> NSTextField {
-        let field = NSTextField(wrappingLabelWithString: text)
-        field.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        field.textColor = color
-        field.isSelectable = false
-        return field
-    }
+        let introHeight = intro.attributedStringValue.size(within: Self.width - 44).height
+        intro.frame = NSRect(x: 18, y: 14, width: Self.width - 36, height: introHeight)
+        list.frame = NSRect(x: 16, y: intro.frame.maxY + 12, width: Self.width - 32, height: min(holder.frame.height, Self.listHeight))
+        strip.frame = NSRect(x: 16, y: list.frame.maxY + 12, width: Self.width - 32, height: 49)
+        let half = (Self.width - 40) / 2, buttons = strip.frame.maxY + 10
+        importButton.frame = NSRect(x: 16, y: buttons, width: half, height: 36)
+        pasteButton.frame = NSRect(x: 24 + half, y: buttons, width: half, height: 36)
+        list.contentView.scroll(to: scrolled)
+        list.reflectScrolledClipView(list.contentView)
 
-    private func linkButton(_ title: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.isBordered = false
-        button.contentTintColor = .linkColor
-        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        return button
-    }
-
-    private func iconButton(_ symbol: String, _ label: String, _ action: Selector, _ id: String) -> NSButton {
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()
-        let button = NSButton(image: image, target: self, action: action)
-        button.isBordered = false
-        button.toolTip = label
-        button.identifier = NSUserInterfaceItemIdentifier(id)
-        button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-        button.contentTintColor = .secondaryLabelColor
-        return button
+        // The title bar stays where it is.
+        let size = NSSize(width: Self.width, height: buttons + 52), top = window.frame.maxY
+        if window.contentView?.frame.size != size {
+            window.setContentSize(size)
+            window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -344,25 +368,17 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         refresh = nil
     }
 
-    private func say(_ text: String, error: Bool = false) {
-        message.textColor = error ? .systemRed : .secondaryLabelColor
-        message.stringValue = text
-        fit()
-    }
-
     @objc private func copyInstallGuide() {
         guard let encounters = Bundle.main.resourceURL?.appendingPathComponent("encounters"),
               let guide = EncounterRuntime.guide(in: encounters) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(guide, forType: .string)
-        crabGuide.title = Settings.language.encountersText.copied
-        restoreGuide?.invalidate()
-        restoreGuide = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
-            self?.crabGuide.title = Settings.language.encountersText.copyGuide
-        }
+        copiedUntil = Date(timeIntervalSinceNow: 2)
+        update()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.05) { [weak self] in self?.update() }
     }
 
-    @objc private func switchedCardboard(_ sender: NSSwitch) {
+    @objc private func switchedCardboard(_ sender: NSButton) {
         Settings.setEncounterEnabled(CardboardStage.id, sender.state == .on)
         onCardboardSwitch?(sender.state == .on)
         update()
@@ -382,7 +398,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         (BuiltInEncounters.scripted + (library?.list() ?? [])).first { $0.id == sender.identifier?.rawValue }
     }
 
-    @objc private func switchedWork(_ sender: NSSwitch) {
+    @objc private func switchedWork(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue else { return }
         Settings.setEncounterEnabled(id, sender.state == .on)
         if sender.state == .off { onCancel?(id) }
@@ -408,7 +424,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
             library?.remove(spec.id)
             Settings.setEncounterEnabled(spec.id, nil)
             onWorksChanged?()
-            say(words.removed(name))
+            strip.say(words.removed(name))
             update()
         }
     }
@@ -436,7 +452,7 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
         let words = worksText
         let spec: EncounterSpec
         do { spec = try EncounterSpec.parse(data) } catch {
-            say(words.refused + Settings.language.colon + "\(error)", error: true)
+            strip.say(words.refused + Settings.language.colon + "\(error)", error: true)
             return
         }
         let name = spec.name(for: Settings.language.setting)
@@ -445,9 +461,9 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
             do {
                 onCancel?(spec.id)
                 if try library.install(data) == .added { Settings.setEncounterEnabled(spec.id, true) }
-                say(words.imported(name))
+                strip.say(words.imported(name))
             } catch {
-                say(words.refused + Settings.language.colon + "\(error)", error: true)
+                strip.say(words.refused + Settings.language.colon + "\(error)", error: true)
             }
             onWorksChanged?()
             update()
@@ -467,7 +483,8 @@ final class EncountersWindowController: NSObject, NSWindowDelegate {
 struct WorksText {
     var intro, dropHint, builtIn, tryButton, removeButton, refused, update, cancel, trash: String
     var byFormat, removeFormat, removedFormat, importedFormat, updateFormat: String
-    var cardboardAbout = "", asleep = ""
+    // The box needs more room beside the cat than a perch has.
+    var cardboardAbout = "", asleep = "", windowOnly = ""
 
     func by(_ author: String, _ version: String) -> String {
         byFormat.replacingOccurrences(of: "{author}", with: author).replacingOccurrences(of: "{version}", with: version)
@@ -492,7 +509,7 @@ var worksText: WorksText {
                     removedFormat: "已卸载「{name}」", importedFormat: "已导入「{name}」",
                     updateFormat: "用 {version} 更新「{name}」？",
                     cardboardAbout: "有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。",
-                    asleep: "小猫睡着时")
+                    asleep: "小猫睡着时", windowOnly: "仅限窗口")
         : WorksText(intro: "Little things that happen to your cat on the desktop. Each can be switched on or off.",
                     dropHint: "Drop an encounter file here, or paste its text",
                     builtIn: "Built in", tryButton: "Try", removeButton: "Remove", refused: "Couldn't import",
@@ -500,5 +517,5 @@ var worksText: WorksText {
                     byFormat: "{author} · {version}", removeFormat: "Remove “{name}”?", removedFormat: "Removed “{name}”",
                     importedFormat: "Imported “{name}”", updateFormat: "Update “{name}” to {version}?",
                     cardboardAbout: "A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth.",
-                    asleep: "While the cat sleeps")
+                    asleep: "While the cat sleeps", windowOnly: "Not on a perch")
 }

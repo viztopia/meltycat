@@ -14,10 +14,28 @@ namespace {
 constexpr char customPrefix[] = "custom:";
 constexpr wchar_t skinExtension[] = L".meltycat";
 
-constexpr struct { const char* id; WORD resource; } builtins[]{
-    {"ragdoll", ID_SKIN_RAGDOLL}, {"ragdoll-mix", ID_SKIN_RAGDOLL_MIX}, {"maine-coon", ID_SKIN_MAINE_COON},
-    {"siberian", ID_SKIN_SIBERIAN}, {"orange-tabby", ID_SKIN_ORANGE_TABBY}, {"black", ID_SKIN_BLACK},
-    {"li-hua", ID_SKIN_LI_HUA}, {"classic-tuxedo", ID_SKIN_CLASSIC_TUXEDO}, {"tuxedo", ID_SKIN_TUXEDO}
+struct Builtin { const char* id; WORD resource; };
+
+template<class Spec> struct Art;
+template<> struct Art<cat::SkinSpec> {
+    static constexpr auto parse = cat::ParseSkin;
+    static constexpr auto extension = skinExtension;
+    static constexpr auto folder = L"skins";
+    static constexpr Builtin builtins[]{
+        {"ragdoll", ID_SKIN_RAGDOLL}, {"ragdoll-mix", ID_SKIN_RAGDOLL_MIX}, {"maine-coon", ID_SKIN_MAINE_COON},
+        {"siberian", ID_SKIN_SIBERIAN}, {"orange-tabby", ID_SKIN_ORANGE_TABBY}, {"black", ID_SKIN_BLACK},
+        {"li-hua", ID_SKIN_LI_HUA}, {"classic-tuxedo", ID_SKIN_CLASSIC_TUXEDO}, {"tuxedo", ID_SKIN_TUXEDO}
+    };
+};
+
+template<> struct Art<cat::PerchSpec> {
+    static constexpr auto parse = cat::ParsePerch;
+    static constexpr auto extension = L".meltyperch";
+    static constexpr auto folder = L"perches";
+    static constexpr Builtin builtins[]{
+        {"maple", ID_PERCH_MAPLE}, {"honey", ID_PERCH_HONEY}, {"dipped", ID_PERCH_DIPPED},
+        {"branch", ID_PERCH_BRANCH}, {"sisal", ID_PERCH_SISAL}, {"bark", ID_PERCH_BARK}
+    };
 };
 
 std::string_view Resource(WORD id) {
@@ -34,11 +52,11 @@ std::filesystem::path CustomDirectory() {
     if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &path))) return {};
     const std::filesystem::path result(path);
     CoTaskMemFree(path);
-    return result / L"meltycat" / L"skins";
+    return result / L"meltycat";
 }
 
-std::optional<std::string> CustomId(const std::filesystem::path& path) {
-    if (!IsSkinFile(path)) return std::nullopt;
+std::optional<std::string> CustomId(const std::filesystem::path& path, const wchar_t* extension) {
+    if (CompareStringOrdinal(path.extension().c_str(), -1, extension, -1, TRUE) != CSTR_EQUAL) return std::nullopt;
     const auto name = path.stem().native();
     if (name.size() <= 5 || name.compare(0, 5, L"skin-") != 0 ||
         name.find_first_not_of(L"0123456789", 5) != std::wstring::npos) return std::nullopt;
@@ -48,7 +66,9 @@ std::optional<std::string> CustomId(const std::filesystem::path& path) {
 } // namespace
 
 bool IsSkinFile(const std::filesystem::path& path) {
-    return CompareStringOrdinal(path.extension().c_str(), -1, skinExtension, -1, TRUE) == CSTR_EQUAL;
+    for (const auto ext : {L".meltycat", L".meltyperch", L".json"})
+        if (CompareStringOrdinal(path.extension().c_str(), -1, ext, -1, TRUE) == CSTR_EQUAL) return true;
+    return false;
 }
 
 std::filesystem::path ExecutablePath() {
@@ -109,44 +129,52 @@ std::optional<std::string> ReadSkinFile(const std::filesystem::path& path, std::
     return bytes;
 }
 
-SkinLibrary::SkinLibrary() : SkinLibrary(CustomDirectory()) {}
+template<class Spec>
+ArtLibrary<Spec>::ArtLibrary() : ArtLibrary([] {
+    auto path = CustomDirectory();
+    if (!path.empty()) path /= Art<Spec>::folder;
+    return path;
+}()) {}
 
-SkinLibrary::SkinLibrary(std::filesystem::path directory) : directory_(std::move(directory)) {
+template<class Spec>
+ArtLibrary<Spec>::ArtLibrary(std::filesystem::path directory) : directory_(std::move(directory)) {
     std::wstring error;
-    for (const auto& builtin : builtins) {
-        auto skin = cat::ParseSkin(Resource(builtin.resource), error);
-        if (!skin) throw std::runtime_error("Invalid built-in skin: " + std::string(builtin.id));
-        builtin_.push_back({builtin.id, std::make_shared<cat::SkinSpec>(std::move(*skin))});
+    for (const auto& builtin : Art<Spec>::builtins) {
+        auto skin = Art<Spec>::parse(Resource(builtin.resource), error);
+        if (!skin) throw std::runtime_error("Invalid built-in resource: " + std::string(builtin.id));
+        builtin_.push_back({builtin.id, std::make_shared<Spec>(std::move(*skin))});
     }
 
     if (directory_.empty()) return;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(directory_, ec), end; !ec && it != end; it.increment(ec)) {
-        const auto id = CustomId(it->path());
+        const auto id = CustomId(it->path(), Art<Spec>::extension);
         if (!id) continue;
         const auto text = ReadSkinFile(it->path(), error);
         if (!text) continue;
-        auto skin = cat::ParseSkin(*text, error);
-        if (skin) custom_.push_back({*id, std::make_shared<cat::SkinSpec>(std::move(*skin))});
+        auto skin = Art<Spec>::parse(*text, error);
+        if (skin) custom_.push_back({*id, std::make_shared<Spec>(std::move(*skin))});
     }
-    std::sort(custom_.begin(), custom_.end(), [](const SkinEntry& a, const SkinEntry& b) { return a.id < b.id; });
+    std::sort(custom_.begin(), custom_.end(), [](const Entry& a, const Entry& b) { return a.id < b.id; });
 }
 
-Skin SkinLibrary::Find(std::string_view id) const {
+template<class Spec>
+std::shared_ptr<const Spec> ArtLibrary<Spec>::Find(std::string_view id) const {
     const auto& entries = id.substr(0, sizeof(customPrefix) - 1) == customPrefix ? custom_ : builtin_;
-    const auto entry = std::find_if(entries.begin(), entries.end(), [id](const SkinEntry& item) {
+    const auto entry = std::find_if(entries.begin(), entries.end(), [id](const Entry& item) {
         return item.id == id;
     });
     return entry == entries.end() ? nullptr : entry->skin;
 }
 
-std::optional<SkinEntry> SkinLibrary::Import(std::string_view text, std::wstring& error) {
-    auto skin = cat::ParseSkin(text, error);
+template<class Spec>
+std::optional<LibraryEntry<Spec>> ArtLibrary<Spec>::Import(std::string_view text, std::wstring& error) {
+    auto skin = Art<Spec>::parse(text, error);
     if (!skin) return std::nullopt;
     std::error_code ec;
     if (!directory_.empty()) std::filesystem::create_directories(directory_, ec);
     if (directory_.empty() || ec) {
-        error = L"couldn't create the skins folder";
+        error = L"couldn't create the import folder";
         return std::nullopt;
     }
 
@@ -154,7 +182,7 @@ std::optional<SkinEntry> SkinLibrary::Import(std::string_view text, std::wstring
     auto millis = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     for (;;) {
         const auto name = L"skin-" + std::to_wstring(millis++);
-        const auto path = directory_ / (name + skinExtension);
+        const auto path = directory_ / (name + Art<Spec>::extension);
         const auto temporary = directory_ / (name + L".tmp");
         HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -167,7 +195,7 @@ std::optional<SkinEntry> SkinLibrary::Import(std::string_view text, std::wstring
                            written == text.size();
         CloseHandle(file);
         if (saved && MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) {
-            SkinEntry entry{customPrefix + winrt::to_string(name), std::make_shared<cat::SkinSpec>(std::move(*skin))};
+            Entry entry{customPrefix + winrt::to_string(name), std::make_shared<Spec>(std::move(*skin))};
             custom_.push_back(entry);
             return entry;
         }
@@ -175,23 +203,27 @@ std::optional<SkinEntry> SkinLibrary::Import(std::string_view text, std::wstring
         DeleteFileW(temporary.c_str());
         if (!saved || (failure != ERROR_FILE_EXISTS && failure != ERROR_ALREADY_EXISTS)) break;
     }
-    error = L"couldn't save the skin";
+    error = L"couldn't save the file";
     return std::nullopt;
 }
 
-bool SkinLibrary::Delete(std::string_view id) {
-    const auto entry = std::find_if(custom_.begin(), custom_.end(), [id](const SkinEntry& item) {
+template<class Spec>
+bool ArtLibrary<Spec>::Delete(std::string_view id) {
+    const auto entry = std::find_if(custom_.begin(), custom_.end(), [id](const Entry& item) {
         return item.id == id;
     });
     if (entry == custom_.end()) return false;
     const auto name = winrt::to_hstring(id.substr(sizeof(customPrefix) - 1));
-    const auto path = directory_ / (std::wstring(name) + skinExtension);
+    const auto path = directory_ / (std::wstring(name) + Art<Spec>::extension);
     if (!DeleteFileW(path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) return false;
     custom_.erase(entry);
     return true;
 }
 
-std::wstring SkinLibrary::Guide() {
+template<class Spec>
+std::wstring ArtLibrary<Spec>::Guide() {
+    if constexpr (std::is_same_v<Spec, cat::PerchSpec>)
+        return std::wstring(winrt::to_hstring(Resource(ID_PERCH_GUIDE)));
     std::string text(Resource(ID_SKIN_GUIDE));
     const auto append = [&](const char* title, WORD id) {
         text += "\n\n## Appendix: ";
@@ -206,3 +238,6 @@ std::wstring SkinLibrary::Guide() {
     return std::wstring(winrt::to_hstring(text));
 }
 
+
+template class ArtLibrary<cat::SkinSpec>;
+template class ArtLibrary<cat::PerchSpec>;

@@ -24,7 +24,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MeltyCat","url":"https://meltycat.app/","description":"A free, open-source desktop pet for macOS and Windows: a soft little cat that melts onto the top-right corner of your active window.","applicationCategory":"DesktopEnhancementApplication","operatingSystem":"macOS 11 or later, Windows 10, Windows 11","softwareVersion":"0.7.1","license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/viztopia/meltycat/releases/latest","image":"https://meltycat.app/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://github.com/viztopia/meltycat"]}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MeltyCat","url":"https://meltycat.app/","description":"A free, open-source desktop pet for macOS and Windows: a soft little cat that melts onto the top-right corner of your active window.","applicationCategory":"DesktopEnhancementApplication","operatingSystem":"macOS 11 or later, Windows 10, Windows 11","softwareVersion":"0.9.0","license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/viztopia/meltycat/releases/latest","image":"https://meltycat.app/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://github.com/viztopia/meltycat"]}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,600..900,100,1&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
@@ -38,8 +38,13 @@
   <i style="background:linear-gradient(160deg,#FF9F6E,#C266C9)"></i>
   <i style="background:linear-gradient(160deg,#E88AAE,#8C7BDD)"></i>
   <i style="background:linear-gradient(160deg,#BFE5CF,#F6B8C8)"></i>
+  <i style="background:linear-gradient(160deg,#6E9BCB,#CBBFE8)"></i>
   <i style="background:linear-gradient(170deg,#1F2460,#3E2B6E)"></i>
+  <i style="background:linear-gradient(160deg,#8B7CC8,#F5B5AE)"></i>
   <i style="background:linear-gradient(160deg,#FFE3A6,#FFC2B4)"></i>
+</div>
+<div class="film" id="film" aria-hidden="true">
+  <svg class="view" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><circle cx="850" cy="380" r="74" fill="#FFF1C2"/><g class="clouds" fill="#fff" fill-opacity=".75"><path d="M250 210a42 42 0 0 1 78-22 34 34 0 0 1 54 22 26 26 0 0 1 0 52H262a26 26 0 0 1-12-52z"/><path d="M860 150a34 34 0 0 1 62-18 28 28 0 0 1 44 18 21 21 0 0 1 0 42h-96a21 21 0 0 1-10-42z"/></g><path d="M0 640C260 540 470 560 700 620S1220 520 1600 610V900H0z" fill="#B7D9C3"/><path d="M0 730C300 640 560 700 860 720S1340 640 1600 700V900H0z" fill="#9ACAA6"/><path d="M0 820C360 750 700 820 1000 800S1420 770 1600 800V900H0z" fill="#82BA92"/></svg>
 </div>
 <div class="grain"></div>
 
@@ -60,7 +65,7 @@
     </section>
     <section class="act" data-title="photos">
       <h2>A life of its own.</h2>
-      <p>It watches your pointer when something catches its eye, and naps when nothing's going on, more deeply the longer it's left alone. Turn on Snow, and while it sleeps it gets snowed on, and so does your window. Brush the snow off with the pointer, or let the cat shake itself.</p>
+      <p>It watches your pointer when something catches its eye, and naps when nothing's going on, more deeply the longer it's left alone.</p>
       <p class="fine">Hold still for a few seconds and see.</p>
     </section>
     <section class="act" data-title="sketch">
@@ -78,16 +83,27 @@
       <p>Change its coat and markings, then dress it up: a Santa hat, a scarf, little wings. Whatever it wears stays on as it turns, naps and hunts.</p>
       <p class="fine">Try a few on in the window, then make your own on the <a href="/skins/">Skins page</a>.</p>
     </section>
+    <section class="act" data-title="weather">
+      <h2>A little ambience.</h2>
+      <p>Turn on Snow under Ambience, and once the cat is asleep, flakes drift down onto the window ledge, the cat's back, even its hat.</p>
+      <p class="fine">Brush the snow off its back, slowly. A quick shake wakes the cat, and it shakes itself clean.</p>
+    </section>
     <section class="act n" data-title="terminal">
       <h2>Something's moving…</h2>
-      <p>Turn on Encounters and a little crab sneaks over while your cat naps. Connect Claude Code or Codex, and it also drops by while your AI is working. Now and then a cardboard box turns up, and the cat bites holes in it: grab the box and feed it yourself. Throw a file away, and a paper ball bonks the cat on the head.</p>
+      <p>Turn on Encounters and a little crab sneaks over while your cat naps. Connect Claude Code or Codex, and it also drops by while your AI is working. There's also a cardboard box, a paper ball and more to discover.</p>
       <p class="fine">The connection only says your AI is busy. Never your prompts, files or tools.</p>
+    </section>
+    <section class="act" data-title="view" id="perches">
+      <h2>It brings its own perch.</h2>
+      <p>When a window fills the screen there's no ledge left to lie on, so the cat brings a board of its own. It can stay there all the time, too.</p>
+      <div class="try" id="boards"></div>
+      <p class="fine">Try another one, or drag the board somewhere else. <a href="/skins/#perches">Build your own →</a></p>
     </section>
     <section class="act" data-title="Install MeltyCat" id="install">
       <h2>Make room for a cat.</h2>
       <p>Nine cats come built in. Pick one in the window, or <a href="/skins/">make your own</a>: change its coat, dress it up, or have an AI draw your cat from a photo.</p>
       <div class="row"><a class="pill" id="dl1" href="https://github.com/viztopia/meltycat/releases/latest/download/meltycat-macos-universal.zip">Download for macOS</a><a class="pill ghost" id="dl2" href="https://github.com/viztopia/meltycat/releases/latest/download/meltycat-windows-x64.zip">Windows</a></div>
-      <p class="fine">v0.8.2 · macOS 11+ (Apple silicon and Intel) · Windows 10 and 11 · MIT License</p>
+      <p class="fine">v0.9.0 · macOS 11+ (Apple silicon and Intel) · Windows 10 and 11 · MIT License</p>
     </section>
   </div>
 
@@ -104,11 +120,15 @@
           <div class="pane sketch"><canvas id="pad"></canvas><span>Scribble here, fast</span></div>
           <div class="pane player"><div class="track"><div class="art" id="art"></div><div><b id="song"></b><span id="artist"></span></div></div><div class="eq" id="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="prog"><i id="prog"></i></div><div class="ctl"><button type="button" id="prev"><svg viewBox="0 0 24 24"><path d="M7 5v14M18 6v12l-9-6z"/></svg></button><button type="button" id="play" class="big"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg></button><button type="button" id="next"><svg viewBox="0 0 24 24"><path d="M17 5v14M6 6v12l9-6z"/></svg></button><button type="button" id="sound" class="sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none"/><path class="x" d="M17 9.5l5 5M22 9.5l-5 5" fill="none"/></svg></button></div></div>
           <div class="pane dress"><h3>Try something on</h3><div class="try" id="try"></div><a class="own" href="/skins/">More on the Skins page →</a></div>
+          <div class="pane weather"><b>28°</b><span>Light snow, heavier overnight</span><ol><li>Now<b>28°</b></li><li>6PM<b>28°</b></li><li>7PM<b>27°</b></li><li>8PM<b>25°</b></li><li>9PM<b>23°</b></li></ol></div>
           <div class="pane term" id="term"></div>
+          <div class="pane full"></div>
           <div class="pane install"><h3>Install MeltyCat?</h3><p>Pick a cat. You can change it anytime.</p><div class="heads" id="heads"></div><a class="own" href="/skins/">Or make your own cat →</a><div class="row"><a class="pill" id="dl3" href="https://github.com/viztopia/meltycat/releases/latest/download/meltycat-macos-universal.zip">macOS</a><a class="pill ghost" id="dl4" href="https://github.com/viztopia/meltycat/releases/latest/download/meltycat-windows-x64.zip">Windows</a></div></div>
         </div>
+        <canvas id="perch"></canvas><canvas id="ledge"></canvas><div id="brush"></div>
         <div id="crab"></div><canvas id="bubble"></canvas>
         <canvas id="cat" role="img" aria-label="Uni, a tuxedo cat, on the corner of the window"></canvas>
+        <canvas id="air"></canvas>
       </div>
     </div>
   </div>
@@ -128,9 +148,10 @@
   </footer>
 </section>
 
-<script src="/cat.js?v=14"></script>
+<script src="/cat.js?v=15"></script>
+<script src="/snow.js?v=2"></script>
 <script src="/music.js"></script>
 <script src="/skins/items.js"></script>
-<script src="/site.js?v=4"></script>
+<script src="/site.js?v=7"></script>
 </body>
 </html>

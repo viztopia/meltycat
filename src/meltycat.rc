@@ -40,3 +40,10 @@ BEGIN
         VALUE "Translation", 0x0409, 1200
     END
 END
+ID_PERCH_MAPLE RCDATA "perches\\maple.meltyperch"
+ID_PERCH_HONEY RCDATA "perches\\honey.meltyperch"
+ID_PERCH_DIPPED RCDATA "perches\\dipped.meltyperch"
+ID_PERCH_BRANCH RCDATA "perches\\branch.meltyperch"
+ID_PERCH_SISAL RCDATA "perches\\sisal.meltyperch"
+ID_PERCH_BARK RCDATA "perches\\bark.meltyperch"
+ID_PERCH_GUIDE RCDATA "perches\\GUIDE.md"

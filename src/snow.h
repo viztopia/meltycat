@@ -10,7 +10,7 @@ inline double Ease(double x) {
     x = std::clamp(x, 0., 1.);
     return x*x*(3-2*x);
 }
-inline double Density(double x) { return Ease((x+230)/150)*Ease((200-x)/45); }
+inline double Density(double x, bool perch=false) { return Ease(perch ? (x+94)/40 : (x+230)/150)*Ease((200-x)/45); }
 inline double Hash(int n) {
     double v = sin(n*127.1+11.7)*43758.5453;
     return v-floor(v);
@@ -70,6 +70,8 @@ struct Pile {
     Profile base{}, hold{}, release{}, texture{}, contact{};
     std::array<Profile,2> ear{};
     std::array<bool,N> head{};
+    std::array<int,N> part{};
+    static constexpr double sheer = 9;
     cat::HeadTransform rest;
     static constexpr double none = 1000;
 
@@ -81,7 +83,7 @@ struct Pile {
             double r = radius(i), sum = 0, weight = 0;
             int k = int(6*r);
             for (int j=std::max(0,i-k);j<=std::min(N-1,i+k);++j) {
-                if (!all && base[j]==none) continue;
+                if (!all && (base[j]==none || part[j]!=part[i])) continue;
                 double d = (j-i)*.5/r, w = exp(-d*d/2);
                 sum += values[j]*w;
                 weight += w;
@@ -123,6 +125,12 @@ struct Pile {
             base[i] = std::min(body[i],face[i]);
             if (base[i]>=cat::cornerY-2 && Coat::X(i)<=cat::cornerX) base[i]=none;
             head[i] = face[i]<=body[i];
+            // Keep both surface blurs on the same stretch of outline. A hat's
+            // bobble must not pull snow up from the back across a sheer drop.
+            if (i>0) {
+                const bool split = base[i]!=none && base[i-1]!=none && abs(base[i]-base[i-1])>sheer;
+                part[i] = part[i-1] + (split ? 1 : 0);
+            }
         }
         // Compare the actual silhouettes, so a hat covering an ear stays still.
         for (int side : {-1,1}) {
@@ -413,10 +421,10 @@ struct Weather {
             changed|=Sweep(coat,stroke,now,room,dt);
         return changed;
     }
-    void Spawn(double now,double room,double top) {
+    void Spawn(double now,double room,double top,bool perch=false) {
         auto pick=[&]{return std::generate_canonical<double,53>(random);};
         double x;
-        do { x=-230+430*pick(); } while (pick()>Density(x));
+        do { x=perch ? -94+294*pick() : -230+430*pick(); } while (pick()>Density(x,perch));
         double u=pick(), r=.9+1.5*u*u, speed=17+17*pick();
         int i=Coat::Index(x);
         double y=cat::cornerY;
@@ -435,7 +443,7 @@ struct Weather {
     }
     void Advance(double now,bool asleep,cat::Pose& pose,const Opening& opening,
                  const std::shared_ptr<const cat::SkinSpec>& current,double room,double top,
-                 std::optional<Stroke> stroke=std::nullopt) {
+                 std::optional<Stroke> stroke=std::nullopt,bool perch=false) {
         double elapsed=last<0 ? 0 : std::max(0.,now-last), dt=std::min(.1,elapsed);
         last=now;
         falling=asleep || (falling && opening.taken);
@@ -494,8 +502,10 @@ struct Weather {
             }
         }
         double rate=18*std::clamp(fallingFor/12,.12,1.);
+        // Each symmetric ease ramp contributes half its width to the density integral.
+        if (perch) rate *= (294.-20.-22.5)/(430.-75.-22.5);
         due=falling ? due+std::min(.3,elapsed)*rate : 0;
-        while (due>=1) { --due; Spawn(now,room,top); }
+        while (due>=1) { --due; Spawn(now,room,top,perch); }
         air.erase(std::remove_if(air.begin(),air.end(),[&](const Flake& f) {
             if (now-f.born<f.life) return false;
             Land(f,room);
@@ -561,7 +571,7 @@ inline void DrawCat(Gdiplus::Graphics& g,const cat::Pose& pose,const cat::SkinSp
                                       shed->age/.9*1.3-.3*Hash(i/14));
             }
             if (h<=.05) { flush(); continue; }
-            if (!run.empty() && abs(run.back().y-p.base[i])>9) flush();
+            if (!run.empty() && abs(run.back().y-p.base[i])>Pile::sheer) flush();
             double x=Coat::X(i), y=p.base[i];
             if (!shed && pose.earTwitch!=0) {
                 // Keep the remaining cap attached to the moving ear (cat::EarPoint).

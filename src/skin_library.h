@@ -6,28 +6,35 @@
 #include <memory>
 
 using Skin = std::shared_ptr<const cat::SkinSpec>;
+using Perch = std::shared_ptr<const cat::PerchSpec>;
 
-struct SkinEntry {
+template<class Spec>
+struct LibraryEntry {
     std::string id;
-    Skin skin;
+    std::shared_ptr<const Spec> skin;
 };
 
-class SkinLibrary {
+template<class Spec>
+class ArtLibrary {
 public:
-    SkinLibrary();
-    explicit SkinLibrary(std::filesystem::path directory);
-
-    Skin Find(std::string_view id) const;
-    const std::vector<SkinEntry>& CustomSkins() const { return custom_; }
-    std::optional<SkinEntry> Import(std::string_view text, std::wstring& error);
+    using Entry = LibraryEntry<Spec>;
+    ArtLibrary();
+    explicit ArtLibrary(std::filesystem::path directory);
+    std::shared_ptr<const Spec> Find(std::string_view id) const;
+    const std::vector<Entry>& Builtins() const { return builtin_; }
+    const std::vector<Entry>& CustomSkins() const { return custom_; }
+    std::optional<Entry> Import(std::string_view text, std::wstring& error);
     bool Delete(std::string_view id);
     static std::wstring Guide();
 
 private:
     std::filesystem::path directory_;
-    std::vector<SkinEntry> builtin_;
-    std::vector<SkinEntry> custom_;
+    std::vector<Entry> builtin_, custom_;
 };
+
+using SkinLibrary = ArtLibrary<cat::SkinSpec>;
+using SkinEntry = SkinLibrary::Entry;
+using PerchLibrary = ArtLibrary<cat::PerchSpec>;
 
 std::optional<std::string> ReadSkinFile(const std::filesystem::path& path, std::wstring& error);
 bool IsSkinFile(const std::filesystem::path& path);

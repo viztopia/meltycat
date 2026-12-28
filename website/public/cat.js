@@ -160,8 +160,9 @@ function pawTucks(pose, spec) {
     near: spec.missingFrontPaws.has('left') ? 1 : pose.pawTuckRight};
 }
 
-// Expects a y-down context in cat-local units, already offset by the top padding.
-function draw(g, pose, spec, headroom) {
+// Expects a y-down context in cat-local units, already offset by the top padding. `over` lays something, snow say, on
+// the body (under the head) and on the head.
+function draw(g, pose, spec, headroom, over) {
   const tucks = pawTucks(pose, spec);
   const brace = upperBodyBrace(pose, headroom);
   const body = bodyOutline(brace, spec);
@@ -173,7 +174,9 @@ function draw(g, pose, spec, headroom) {
   drawAccessories(g, spec, 'body', true, bodyFrame(brace));
   drawNearFrontPaw(g, body, spec, brace, pose.brace, tucks.near);
   if (spec.isLonghair) drawLonghairRuff(g, brace, spec);
+  over?.body?.(g);
   drawHead(g, pose, spec, brace * fullHeadLift);
+  over?.head?.(g);
   drawDreams(g, pose, spec);
   drawPetSymbols(g, pose, spec);
 }
@@ -418,6 +421,9 @@ function positionHead(pose, lift, longhair) {
       center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0)) + pose.grooveNod * 2.4 + nudge.y),
     angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle};
 }
+
+// Where the head sits without the nudges a guest gives it.
+const stockHead = (pose, lift, longhair) => positionHead({...pose, headNudge: {x: 0, y: 0, angle: 0}}, lift, longhair);
 
 // `twitch` flicks one ear; a yawn lays both out to the sides.
 function earPoint(side, x, y, twitch, yawn) {
@@ -1047,6 +1053,7 @@ class Animation {
     // `yawning` is 1 while the cat yawns; it falls to 0 when something better comes up, and the mouth closes with it.
     this.wakeAge = null; this.wokeFrom = 0; this.blinksAwake = false; this.yawning = 0;
     this.nextCurl = this.uniform(10.5, 21);
+    this.curling = false;
     this.nextBlink = this.uniform(3, 7);
     this.nextTailPose = this.uniform(28, 52);
   }
@@ -1395,14 +1402,20 @@ class Animation {
     this.pawTuckRight = approach(this.pawTuckRight, tuckPaws && this.tuckRight ? 1 : 0, tuckStep);
     const smooth = v => v * v * (3 - 2 * v);
 
+    const before = this.animationTime;
     if (this.tailMotion > 0 && (awake || this.peek === 0)) this.animationTime += dt;
     const t = this.animationTime;
-    if (t > this.nextCurl + A.curlDuration) this.nextCurl = t + this.uniform(10.5, 21);
+    // Settled as a curl begins: one under way goes on as the eyes close, and none begins in a nap.
+    if (before < this.nextCurl && t >= this.nextCurl) this.curling = awake;
+    if (t > this.nextCurl + A.curlDuration) {
+      this.curling = false;
+      this.nextCurl = t + this.uniform(10.5, 21);
+    }
     if (t > this.nextBlink + A.blinkDuration) this.nextBlink = t + this.uniform(3, 7);
 
     const curlPhase = clamp01((t - this.nextCurl) / A.curlDuration);
     const blinkPhase = clamp01((t - this.nextBlink) / A.blinkDuration);
-    const curl = Math.sin(Math.PI * curlPhase);
+    const curl = this.curling ? Math.sin(Math.PI * curlPhase) : 0;
     // Now and then the tail ripples once or twice, instead of its usual swing and curl.
     if (awake && t >= this.nextTailPose) {
       this.waveCycles = this.integer(1, 2);
@@ -1433,7 +1446,7 @@ class Animation {
     const pose = newPose(this.gaze);
     // While the tail ripples, the ordinary swing eases down to half its reach.
     pose.swing = swing * (1 - 0.5 * poseAmount) * this.tailMotion;
-    pose.curl = curl * curl * this.tailMotion * this.alert;
+    pose.curl = curl * curl * this.tailMotion;
     // A peek opens the eyes partway while the head and body stay asleep.
     pose.eyeOpen = Math.max(eyelid, 0.6 * smoothPeek);
     pose.tailDirection = tailDirection;
@@ -1840,5 +1853,5 @@ function parseSkin(text) {
   return spec;
 }
 
-return {GEO, newPose, draw, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
+return {GEO, newPose, draw, stockHead, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
 })();

@@ -266,6 +266,14 @@ void CheckPreferences() {
     Check(fallback.Read("size") == "90" && fallback.Save("encounters-enabled", "paper-ball,jump") &&
           Read(local / L"meltycat-encounters-enabled.txt") == "paper-ball\njump\n",
           L"missing roaming path uses legacy files");
+    Check(fallback.Save("perch", "honey") && fallback.Save("perch-mode", "fullscreen") &&
+          fallback.Save("perch-spot", "0.8,0.2"), L"save perch settings without a roaming path");
+    const Preferences restarted({}, local);
+    const Preferences recovered(folder.path / L"recovered", local);
+    for (const auto* key : {"perch", "perch-mode", "perch-spot"}) {
+        Check(restarted.Read(key) == fallback.Read(key) && recovered.Read(key) == fallback.Read(key),
+              L"perch settings survive a fallback restart and first migration");
+    }
     const auto saved = Read(file);
     const HANDLE lock = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     Check(lock != INVALID_HANDLE_VALUE && !moved.Save("music", "on") && moved.Read("music") == "off" &&

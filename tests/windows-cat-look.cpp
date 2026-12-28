@@ -57,6 +57,52 @@ void CheckTurn() {
           "frame gap is capped at 0.08 seconds");
 }
 
+void CheckSleepTail() {
+    Driver d(19);
+    d.Still(359);
+    auto last = cat::TailSpine(d.Step(), true, false).back();
+    float jump = 0;
+    cat::Pose pose{};
+    for (int i = 0; i <= 13 * 60; ++i) {
+        pose = d.Step();
+        const auto tip = cat::TailSpine(pose, true, false).back();
+        jump = std::max(jump, std::hypot(tip.X - last.X, tip.Y - last.Y));
+        last = tip;
+        if (i == 4 * 60) Check(pose.tailMotion == 1, "tail keeps swinging at the start of light sleep");
+    }
+    Check(jump < 2 && pose.tailMotion == .5f, "longhair tail eases into a half swing without a jump");
+}
+
+void CheckSleepCurl() {
+    // Locate the first curl independently of the library's random distribution.
+    Driver reference(19);
+    int onset = 0;
+    while (reference.frame < 22 * 60) {
+        auto pose = reference.Step(56 + reference.frame % 2);
+        if (pose.curl > .5f) { onset = reference.frame - 1; break; }
+    }
+    Check(onset > 360, "awake cat starts a curl");
+    if (onset <= 360) return;
+    Driver awake(19), sleeping(19);
+    bool continuous = true, slept = false;
+    for (int i = 0; i < onset + 3 * 60; ++i) {
+        auto control = awake.Step(56 + i % 2);
+        auto pose = sleeping.Step(56 + std::min(i, onset - 360) % 2);
+        if (!sleeping.animation.AsleepFromInput()) continue;
+        slept |= pose.eyeOpen == 0 && pose.curl > .5f;
+        for (float side : {-1.f, 1.f}) {
+            control.tailDirection = pose.tailDirection = side;
+            const auto delta = cat::TailSpine(pose, false, false).back() -
+                               cat::TailSpine(control, false, false).back();
+            continuous &= std::hypot(delta.X, delta.Y) < .001f;
+        }
+    }
+    Check(slept && continuous, "short tails finish a curl unchanged while the eyes close, on either side");
+    for (int i = 0; i < 22 * 60; ++i)
+        continuous &= sleeping.Step(56 + (onset - 360) % 2).curl == 0;
+    Check(continuous, "no new curls during light sleep");
+}
+
 void CheckWakeBlink() {
     bool once = false, never = false, more = false;
     for (unsigned seed = 1; seed <= 40; ++seed) {
@@ -87,7 +133,7 @@ void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
     float peak = 0;
     bool delayed = true, still = true;
     cat::Pose pose{};
-    for (int i = 0; i < 270; ++i) {
+    for (int i = 0; i < 332; ++i) {
         pose = d.Step(i < 30 ? 56 + 3 * (i % 2) : 56);
         peak = std::max(peak, pose.yawn);
         if (i < 60 && pose.yawn != 0) delayed = false;
@@ -98,8 +144,20 @@ void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
     else if (deep) Check(peak > 0.99f, "deep sleep always leads to a yawn");
     else Check(peak == 0, "light sleep alone never leads to a yawn");
     if (seed == 19) Check(pose.eyeOpen > 0.9f, "eyes reopen after waking");
-    Check(pose.yawn == 0 && pose.headNudge.y == 0 && pose.headNudge.angle == 0 && pose.alert == 1,
+    Check(pose.yawn == 0 && pose.stretch == 0 && pose.headNudge.y == 0 && pose.headNudge.angle == 0 && pose.alert == 1,
           "wake gesture finishes");
+    if (holdsStill && deep) {
+        d.holdsStill = false;
+        float stretch = 0;
+        bool interrupted = false;
+        for (int i = 0; i < 265; ++i) {
+            pose = d.Step(56);
+            stretch = std::max(stretch, pose.stretch);
+            if (pose.yawn > 0 && d.animation.AsleepFromInput()) interrupted = true;
+        }
+        Check(!interrupted, "finish deferred yawn before a nap");
+        Check(stretch > .98f && pose.stretch == 0 && pose.yawn == 0, "deferred yawn lifts and relaxes chest");
+    }
 }
 
 void CheckGuestNap(unsigned seed) {
@@ -112,7 +170,7 @@ void CheckGuestNap(unsigned seed) {
     d.animation.ReleaseGuest();
     d.Still(60);
     float peak = 0;
-    for (int i = 0; i < 270; ++i) peak = std::max(peak, d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).yawn);
+    for (int i = 0; i < 332; ++i) peak = std::max(peak, d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).yawn);
     Check(!d.animation.AsleepFromInput() && peak == 0, "a nap taken after a guest starts afresh, with no yawn");
 }
 
@@ -121,7 +179,7 @@ void CheckStroke() {
     Driver reference(19);
     reference.Rise();
     Driver d(19);
-    d.Still(reference.frame - 55);
+    d.Still(reference.frame - 12);
     float previous = 0, largestDrop = 0;
     bool heart = false;
     for (int i = 0; i < 300; ++i) {
@@ -213,6 +271,8 @@ void CheckDrawing() {
 
 int main() {
     CheckTurn();
+    CheckSleepTail();
+    CheckSleepCurl();
     CheckWakeBlink();
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CheckWake(seed, true);

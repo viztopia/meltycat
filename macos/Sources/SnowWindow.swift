@@ -48,14 +48,14 @@ final class SnowWindow: NSPanel {
     }()
 
     // `screenTop` is the top of the screen's usable area in top-left coordinates. Returns the flakes that just came down.
-    func update(now: TimeInterval, perSecond: CGFloat, placement: Placement, screenTop: CGFloat, raise: Bool,
+    func update(now: TimeInterval, perSecond: CGFloat, fall: Snowfall, placement: Placement, screenTop: CGFloat, raise: Bool,
                 surface: (CGFloat) -> (y: CGFloat, ground: Flake.Ground)) -> [Flake] {
         let scale = placement.scale
         let origin = CGPoint(x: placement.origin.x, y: placement.origin.y + placement.topPadding)
         if placement.scale != self.placement?.scale { clear() }
         self.placement = placement
         let top = max(CGFloat(CatGeometry.cornerY) - Self.height, (screenTop - origin.y) / scale)
-        let born = sky.advance(now: now, perSecond: perSecond, top: top, surface: surface)
+        let born = sky.advance(now: now, perSecond: perSecond, top: top, fall: fall, surface: surface)
         let landed = sky.landed(now: now)
         guard inAir > 0 || !born.isEmpty else {
             if isVisible { orderOut(nil) }
