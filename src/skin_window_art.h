@@ -104,7 +104,7 @@ inline void Sky(Graphics& g) {
     Star(g, 375, 162, 6, white);
     Star(g, 438, 139, 4, white);
     Star(g, 83, 213, 5, 0xffffc467);
-    for (auto pt : {PointF{62,116}, PointF{163,137}, PointF{350,94}, PointF{411,191}, PointF{465,102}})
+    for (auto pt : {PointF{62,116}, PointF{122,140}, PointF{368,84}, PointF{411,191}, PointF{465,102}})
         Dot(g, white, pt.X, pt.Y, 1.8f);
     GraphicsPath clouds(FillModeWinding);
     for (auto p : {PointF{12,237},PointF{61,260},PointF{100,276},PointF{422,281},PointF{468,253},PointF{510,231}})
@@ -158,7 +158,7 @@ inline void Scene(Graphics& g, const cat::SkinSpec& skin, const Perch& shelf) {
     g.Restore(state);
 }
 
-enum class Icon { Cat, Shelf, Folder, Clipboard, Sparkles, Back, Forward, Down, External, Trash, Drop, Check };
+enum class Icon { Cat, Shelf, Folder, Clipboard, Sparkles, Back, Forward, Down, External, Trash, Drop, Check, Play };
 
 inline void Symbol(Graphics& g, Icon icon, ARGB color, float x, float y) {
     const auto state = g.Save();
@@ -170,6 +170,7 @@ inline void Symbol(Graphics& g, Icon icon, ARGB color, float x, float y) {
         g.DrawLines(&pen, points.begin(), static_cast<int>(points.size()));
     };
     switch (icon) {
+    case Icon::Play: line({{6,4},{15.5f,10},{6,16},{6,4}}); break;
     case Icon::Check: line({{6,10},{9,13},{14,7}}); break;
     case Icon::Cat: {
         GraphicsPath face;

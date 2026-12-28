@@ -20,6 +20,11 @@ constexpr DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPC
 constexpr int windowWidth = wardrobe::width;
 constexpr int windowHeight = wardrobe::height;
 constexpr UINT_PTR statusTimer = 1;
+
+const wchar_t* MessageSeparator(const TrayMenu& menu) {
+    const auto language = menu.Language();
+    return language == L"zh-CN" || language == L"zh-TW" || language == L"ja" ? L"：" : L": ";
+}
 enum Control { Choose = 101, Paste, Guide, SkinList, Remove, SkinsPage, CatTab, ShelfTab, Previous, Next };
 
 LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
@@ -374,7 +379,7 @@ void SkinWindow::ImportFile(const std::filesystem::path& path) {
     if (IsSkinFile(path)) {
         if (const auto data = ReadSkinFile(path, error)) return ImportText(*data);
     } else error = L"expected a .meltycat, .meltyperch or .json file";
-    Status(std::wstring(menu_.Text().importFailed) + L": " + error, true);
+    Status(std::wstring(menu_.Text().importFailed) + MessageSeparator(menu_) + error, true);
 }
 
 void SkinWindow::ImportText(std::string_view text) {
@@ -383,7 +388,7 @@ void SkinWindow::ImportText(std::string_view text) {
         const auto skin = library.Import(text, error);
         if (!skin) {
             if (cat::IsAccessoryItem(text)) Status(menu_.Text().accessoryFile);
-            else Status(std::wstring(menu_.Text().importFailed) + L": " + error, true);
+            else Status(std::wstring(menu_.Text().importFailed) + MessageSeparator(menu_) + error, true);
             return;
         }
         perchTab_ = shelf;
@@ -391,7 +396,7 @@ void SkinWindow::ImportText(std::string_view text) {
         else menu_.SetSkin(skin->id);
         changed_();
         Refresh();
-        Status(std::wstring(menu_.Text().imported) + L": " + skin->skin->name);
+        Status(std::wstring(menu_.Text().imported) + MessageSeparator(menu_) + skin->skin->name);
     };
     if (cat::IsPerch(text)) importArt(menu_.perches, true);
     else importArt(library_, false);
@@ -422,7 +427,7 @@ void SkinWindow::Paste() {
             Status(menu_.Text().importFailed, true);
         }
     } else if (tooLarge) {
-        Status(std::wstring(menu_.Text().importFailed) + L": file is larger than 512 KB", true);
+        Status(std::wstring(menu_.Text().importFailed) + MessageSeparator(menu_) + L"file is larger than 512 KB", true);
     }
 }
 
@@ -547,9 +552,10 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case SkinList: ShowChoices(); return 0;
         case SkinsPage: {
             const auto language = menu_.Language();
-            const auto url = language == L"zh-CN" || language == L"zh-TW"
+            std::wstring url = language == L"zh-CN" || language == L"zh-TW"
                 ? L"https://meltycat.app/zh/skins/" : L"https://meltycat.app/skins/";
-            ShellExecuteW(window_, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+            if (perchTab_) url += L"#perches";
+            ShellExecuteW(window_, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
         }
         }
