@@ -1,38 +1,83 @@
 import AppKit
 
+// What the pointer rests on in the menu: the cat tries it on at once, and nothing is kept until it is chosen.
+enum MenuPreview: Equatable {
+    case cat(SkinChoice), perch(ShelfChoice)
+
+    init?(_ item: NSMenuItem?) {
+        guard let item, let setting = item.representedObject as? String else { return nil }
+        if item.action == #selector(AppDelegate.chooseSkin(_:)), let choice = SkinChoice(setting: setting) {
+            self = .cat(choice)
+        } else if item.action == #selector(AppDelegate.pickShelf(_:)), let choice = ShelfChoice(setting: setting) {
+            self = .perch(choice)
+        } else {
+            return nil
+        }
+    }
+}
+
 extension AppDelegate {
-    // A board under the pointer in the menu shows on the cat's perch at once, before it is chosen.
     func refreshShelf() {
-        shelfWindow.spec = (shelfPreview ?? Settings.shelf).spec ?? ShelfChoice.first.spec
+        var choice = Settings.shelf
+        if case .perch(let tried)? = menuPreview { choice = tried }
+        shelfWindow.spec = choice.spec ?? ShelfChoice.first.spec
     }
 
-    // The menu lets go of an item a moment before it says that the item was chosen, so the old board waits a little
+    // The menu lets go of an item a moment before it says that the item was chosen, so the old look waits a little
     // before it comes back.
-    func previewShelf(_ choice: ShelfChoice?) {
-        shelfPreviewEnd?.cancel()
-        shelfPreviewEnd = nil
-        guard choice != shelfPreview else { return }
-        if choice != nil {
-            shelfPreview = choice
-            refreshShelf()
-            return
-        }
-        let end = DispatchWorkItem { [weak self] in
-            self?.shelfPreview = nil
-            self?.refreshShelf()
-        }
-        shelfPreviewEnd = end
+    func preview(_ next: MenuPreview?) {
+        menuPreviewEnd?.cancel()
+        menuPreviewEnd = nil
+        guard next != menuPreview else { return }
+        guard next == nil else { return tryOn(next) }
+        let end = DispatchWorkItem { [weak self] in self?.tryOn(nil) }
+        menuPreviewEnd = end
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: end)
+    }
+
+    private func tryOn(_ next: MenuPreview?) {
+        menuPreview = next
+        refreshShelf()
+        var wanted = skin
+        if case .cat(let tried)? = next { wanted = tried }
+        if wanted != worn, let look = look(of: wanted) {
+            worn = wanted
+            spec = look
+        }
+        if !screensAsleep { frame() }
+    }
+
+    // What was tried on has been chosen: it stays as it is.
+    func endPreview() {
+        menuPreviewEnd?.cancel()
+        menuPreviewEnd = nil
+        menuPreview = nil
+    }
+
+    func look(of choice: SkinChoice) -> SkinSpec? {
+        switch choice {
+        case .builtin(let builtin): BuiltinSkins.spec(builtin)
+        case .custom(let id): CustomSkins.spec(id)
+        }
+    }
+
+    // A place to show what is tried on: a perch when one is tried and none is up, or when the cat has nowhere to lie.
+    func previewPerch(instead ordinary: Perch?) -> Perch? {
+        switch menuPreview {
+        case .perch? where ordinary?.room == nil, .cat? where ordinary == nil: break
+        default: return nil
+        }
+        let mouse = NSEvent.mouseLocation
+        return findPerch(on: nil, near: CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y), shows: .always)
     }
 
     func chooseShelf(_ choice: ShelfChoice) {
         Settings.shelf = choice
         if Settings.shelfMode == .off { Settings.shelfMode = .fullScreen }
-        shelfPreviewEnd?.cancel()
-        shelfPreviewEnd = nil
-        shelfPreview = nil
+        endPreview()
         refreshShelf()
         rebuildMenu()
+        skinWindow.refresh()
         if !screensAsleep { frame() }
     }
 
@@ -94,10 +139,10 @@ extension AppDelegate {
 
 extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        previewShelf((item?.representedObject as? String).flatMap(ShelfChoice.init(setting:)))
+        preview(MenuPreview(item))
     }
 
-    func menuDidClose(_ menu: NSMenu) { previewShelf(nil) }
+    func menuDidClose(_ menu: NSMenu) { preview(nil) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         item.action != #selector(resetShelfSpot) || Settings.shelfSpot != Shelf.home

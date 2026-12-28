@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var appearanceObservation: NSKeyValueObservation?
     private var lastMenuIcon: (skinRevision: Int, dark: Bool)?
     var skin = Settings.skin
+    // Whose look the cat has: the skin's own, or one being tried on.
+    var worn = Settings.skin
     var encounters: EncounterRuntime?
     // At most one imported encounter plays at a time, and never beside the crab.
     var scripted: ScriptedPlayer?
@@ -65,9 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Set while the cat is on its own perch: the space that hangs in.
     var shelfRoom: CGRect?
     var shelfLeaving = false
-    // The perch under the pointer in the menu.
-    var shelfPreview: ShelfChoice?
-    var shelfPreviewEnd: DispatchWorkItem?
+    var menuPreview: MenuPreview?
+    var menuPreviewEnd: DispatchWorkItem?
+    // Whether the cat was last seen on a perch hung up only to try something on.
+    var onPreviewPerch = false
     // Who comes on the next sleep roll after being switched on: the crab or the cardboard (see cardboardTakesSleep).
     var sleepPromise: String?
     var cardboardSleep: IdleTrigger?
@@ -286,20 +289,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A custom skin whose file has gone falls back to the default cat.
     func loadSkin() {
         skin = Settings.skin
-        switch skin {
-        case .builtin(let builtin):
-            spec = BuiltinSkins.spec(builtin)
-        case .custom(let id):
-            if let custom = CustomSkins.spec(id) {
-                spec = custom
-            } else {
-                skin = .builtin(.black)
-                spec = BuiltinSkins.spec(.black)
-            }
-        }
+        if look(of: skin) == nil { skin = .builtin(.black) }
+        worn = skin
+        spec = look(of: skin) ?? BuiltinSkins.spec(.black)
     }
 
     func choose(_ choice: SkinChoice) {
+        endPreview()
         Settings.skin = choice
         loadSkin()
         rebuildMenu()
@@ -359,6 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func addSkinMenu(to menu: NSMenu, _ language: Language) {
         let choices = NSMenu()
+        choices.delegate = self
         let add = { (title: String, choice: SkinChoice) in
             let item = choices.addItem(withTitle: title, action: #selector(self.chooseSkin(_:)), keyEquivalent: "")
             item.target = self
@@ -649,12 +646,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hop = dismount.update(window: stays ? nil : frontWindow?.id, flung: windowMotion.flung(at: now), holding: holding,
                                   shown: frontWindow != nil && presence.shown == frontWindow?.id)
         // A window dragged by hand goes where the hand takes it, so only one moving on its own is led.
-        let observed = stays ? findPerch(on: frontWindow, near: displayed?.placement.origin)
+        let ordinary = stays ? findPerch(on: frontWindow, near: displayed?.placement.origin)
             : hop != .stay ? nil : frontWindow.flatMap { window in
             findPerch(on: holding ? window : FrontWindow(pid: window.pid, id: window.id, frame: windowMotion.frame(of: window, at: now)))
         }
-        let event = hop == .hop ? presence.leave() : presence.update(now: now, observed: observed?.windowID, holding: holding)
-        let puff = event.map { poofGate.cloud(for: $0, at: now, mode: Settings.poof) } == true
+        // Trying something on, the cat comes, moves and goes back at once and without a cloud.
+        let tried = previewPerch(instead: ordinary), trying = tried != nil || onPreviewPerch
+        onPreviewPerch = tried != nil
+        let observed = tried ?? ordinary
+        let event = tried.map { presence.show($0.windowID) } ?? (hop == .hop || trying && ordinary == nil ? presence.leave()
+            : presence.update(now: now, observed: observed?.windowID, holding: holding))
+        let puff = !trying && event.map { poofGate.cloud(for: $0, at: now, mode: Settings.poof) } == true
         let style = poofStyle(puff: puff, reduceMotion: reduceMotion)
         if event == .disappear, style != .none, let displayed { puffOut(displayed, now: now, cloud: style == .cloud) }
         let appearing = event == .appear
@@ -786,7 +788,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let snowMoved = snowScene != displayed?.snow
         let effects = !poofs.isEmpty || appearStart != nil || encounterMoved || snow.shed != nil || !snow.crumbs.isEmpty
         schedule(effects ? 1.0 / 60 : frameInterval(perched: true, pose: pose, secondsSinceInput: idle, windowMoving: windowMoving))
-        let skinID = "\(skin.setting)#\(skinRevision)"
+        let skinID = "\(worn.setting)#\(skinRevision)"
         if resting && samePlacement && displayed?.resting == true && displayed?.skin == skinID && !arriving
             && !encounterMoved && !snowMoved { return }
         if samePlacement && !newPerch && !arriving && !encounterMoved && !snowMoved, let shown = displayed, shown.skin == skinID,

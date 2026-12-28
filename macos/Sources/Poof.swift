@@ -38,6 +38,14 @@ struct PerchPresence {
         return observed == nil ? .disappear : .appear
     }
 
+    // Shown for as long as something in the menu is tried on: at once, without waiting for anything to settle.
+    mutating func show(_ id: CGWindowID) -> PerchEvent? {
+        pending = nil
+        guard shown != id else { return nil }
+        defer { shown = id }
+        return shown == nil ? .appear : .move
+    }
+
     // A cat hopping off goes at once rather than wait for the loss to settle.
     mutating func leave() -> PerchEvent? {
         guard shown != nil else { return nil }

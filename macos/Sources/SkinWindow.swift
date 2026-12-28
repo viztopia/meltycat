@@ -1,48 +1,17 @@
 import AppKit
 import UniformTypeIdentifiers
 
-// The cat on a window ledge, as it will appear, for checking a skin before and after import.
-final class SkinPreview: NSView {
-    var spec: SkinSpec? { didSet { needsDisplay = true } }
-    // Given, the cat lies on this instead of a window.
-    var shelf: ShelfSpec? { didSet { needsDisplay = true } }
-
-    override var isFlipped: Bool { true }
-    override var intrinsicContentSize: NSSize { NSSize(width: 260, height: 226) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let spec, let g = NSGraphicsContext.current?.cgContext else { return }
-        // Views no longer clip to their bounds by default on recent macOS.
-        g.clip(to: bounds)
-        if let shelf {
-            let area = ShelfSpec.area.union(CGRect(x: 0, y: 0, width: 200, height: 176))
-            let scale = min(bounds.width / area.width, bounds.height / area.height)
-            g.translateBy(x: (bounds.width - area.width * scale) / 2, y: 0)
-            g.scaleBy(x: scale, y: scale)
-            g.translateBy(x: -area.minX, y: -area.minY)
-            ShelfRenderer.draw(in: g, shelf)
-            CatRenderer.draw(in: g, pose: .awake, spec: spec, headroom: CGFloat(CatGeometry.topPadding))
-            return
-        }
-        // The ledge starts a little left of the head and the longhair tail reaches x = 200: centre that span.
-        let left: CGFloat = -6, right: CGFloat = 200
-        g.translateBy(x: (bounds.width - left - right) / 2, y: 6)
-        let ledge = CGRect(x: left, y: CGFloat(CatGeometry.topPadding + CatGeometry.cornerY),
-                           width: CGFloat(CatGeometry.cornerX) - left, height: bounds.height)
-        g.addPath(CGPath(roundedRect: ledge, cornerWidth: 8, cornerHeight: 8, transform: nil))
-        g.setFillColor(NSColor.windowBackgroundColor.blended(withFraction: 0.5, of: .gray)?.cgColor ?? .white)
-        g.fillPath()
-        g.translateBy(x: 0, y: CGFloat(CatGeometry.topPadding))
-        CatRenderer.draw(in: g, pose: .awake, spec: spec, headroom: CGFloat(CatGeometry.topPadding))
-    }
-}
-
-// Accepts dropped files or text anywhere in the window, and ⌘V.
+// The paper everything lies on. Accepts dropped files or text anywhere, ⌘V, Esc and the left and right keys.
 final class DropView: NSView {
     var onData: ((Data) -> Void)?
     var onPaste: (() -> Void)?
     // A drag is over the window.
     var onHover: ((Bool) -> Void)?
+    var onStep: ((Int) -> Void)?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var focusRingType: NSFocusRingType { get { .none } set {} }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -50,6 +19,20 @@ final class DropView: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Paint.paper.setFill()
+        dirtyRect.fill()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 53: window?.performClose(nil)
+        case 123 where onStep != nil: onStep?(-1)
+        case 124 where onStep != nil: onStep?(1)
+        default: super.keyDown(with: event)
+        }
+    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         onHover?(true)
@@ -84,52 +67,6 @@ final class DropView: NSView {
     }
 }
 
-// Where to drop a file: a dashed box with the hint and the buttons that do the same, lit while a drag is over the
-// window. The whole window takes the drop; the box only shows where it goes.
-final class DropZone: NSView {
-    let hint = NSTextField(wrappingLabelWithString: "")
-    private let icon = NSImageView()
-    var lit = false { didSet { needsDisplay = true; icon.contentTintColor = lit ? .controlAccentColor : .tertiaryLabelColor } }
-
-    init(buttons: [NSButton]) {
-        super.init(frame: .zero)
-        icon.image = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: nil)
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 22, weight: .light)
-        icon.contentTintColor = .tertiaryLabelColor
-        hint.alignment = .center
-        hint.textColor = .secondaryLabelColor
-        let row = NSStackView(views: buttons)
-        let stack = NSStackView(views: [icon, hint, row])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            hint.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -32),
-        ])
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)
-        if lit {
-            NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
-            box.fill()
-        }
-        box.lineWidth = lit ? 2 : 1.2
-        box.setLineDash([5, 4], count: 2, phase: 0)
-        (lit ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor).setStroke()
-        box.stroke()
-    }
-}
-
 final class SkinWindowController: NSObject {
     var onImported: ((CustomSkin) -> Void)?
     var onDeleted: ((String) -> Void)?
@@ -139,71 +76,61 @@ final class SkinWindowController: NSObject {
 
     enum Tab: Int { case cat, perch }
 
+    static let size = NSSize(width: 464, height: 440)
+
     private var tab = Tab.cat
     private var current = SkinChoice.builtin(.black)
+    private var choices = WardrobeChoices(all: [], current: 0)
     private let window: NSWindow
-    private let tabs = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
-    private let preview = SkinPreview()
-    private let status = NSTextField(wrappingLabelWithString: "")
-    private let chooseButton = NSButton(title: "", target: nil, action: nil)
-    private let pasteButton = NSButton(title: "", target: nil, action: nil)
-    private let guideButton = NSButton(title: "", target: nil, action: nil)
-    private let customs = NSPopUpButton()
-    private let deleteButton = NSButton(title: "", target: nil, action: nil)
-    private let siteButton = NSButton(title: "", target: nil, action: nil)
-    private lazy var customRow = NSStackView(views: [customs, deleteButton])
-    private lazy var zone = DropZone(buttons: [chooseButton, pasteButton])
+    private let content = DropView(frame: NSRect(origin: .zero, size: size))
+    private let scene = SkinScene()
+    private let strip = DropStrip()
+    private lazy var tabs = [PillButton(.tab, .cat, self, #selector(switchedTab(_:))),
+                             PillButton(.tab, .shelf, self, #selector(switchedTab(_:)))]
+    private lazy var previousButton = PillButton(.arrow, .back, self, #selector(previous))
+    private lazy var nextButton = PillButton(.arrow, .forward, self, #selector(next))
+    private lazy var nameButton = PillButton(.name, .down, self, #selector(showChoices))
+    private lazy var deleteButton = PillButton(.danger, .trash, self, #selector(deleteCustom))
+    private lazy var chooseButton = PillButton(.primary, .folder, self, #selector(chooseFile))
+    private lazy var pasteButton = PillButton(.plain, .clipboard, self, #selector(paste))
+    private lazy var guideButton = PillButton(.plain, .sparkles, self, #selector(copyGuide))
+    private lazy var siteButton = PillButton(.link, .external, self, #selector(openPage))
     private var text = Settings.language.skinText
 
     override init() {
-        let content = DropView(frame: NSRect(x: 0, y: 0, width: 420, height: 466))
         window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = content
         super.init()
 
-        status.alignment = .center
-        status.isSelectable = true
-        for (button, action) in [(chooseButton, #selector(chooseFile)), (pasteButton, #selector(paste)),
-                                 (guideButton, #selector(copyGuide)), (deleteButton, #selector(deleteCustom))] {
-            button.bezelStyle = .rounded
-            button.target = self
-            button.action = action
+        let track = TabTrack()
+        let places: [(NSView, NSRect)] = [
+            (track, NSRect(x: 123, y: 9, width: 218, height: 36)),
+            (tabs[0], NSRect(x: 126, y: 12, width: 106, height: 30)), (tabs[1], NSRect(x: 232, y: 12, width: 106, height: 30)),
+            (scene, SkinScene.box.offsetBy(dx: 16, dy: 54)),
+            (previousButton, NSRect(x: 28, y: 140, width: 36, height: 36)), (nextButton, NSRect(x: 400, y: 140, width: 36, height: 36)),
+            (nameButton, .zero), (deleteButton, NSRect(x: 354, y: 266, width: 94, height: 32)),
+            (strip, NSRect(x: 16, y: 303, width: 432, height: 49)),
+            (chooseButton, NSRect(x: 16, y: 361, width: 148, height: 36)), (pasteButton, NSRect(x: 172, y: 361, width: 100, height: 36)),
+            (guideButton, NSRect(x: 280, y: 361, width: 168, height: 36)), (siteButton, NSRect(x: 16, y: 403, width: 432, height: 28)),
+        ]
+        for (view, frame) in places {
+            view.frame = frame
+            content.addSubview(view)
         }
-        customs.target = self
-        customs.action = #selector(selectCustom)
-        siteButton.isBordered = false
-        siteButton.target = self
-        siteButton.action = #selector(openSkinsPage)
-
-        tabs.target = self
-        tabs.action = #selector(switchedTab)
-
-        let stack = NSStackView(views: [tabs, preview, zone, guideButton, siteButton, status, customRow])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 20, right: 20)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
-            zone.widthAnchor.constraint(equalToConstant: 360),
-            status.widthAnchor.constraint(equalToConstant: 360),
-        ])
+        for (index, button) in tabs.enumerated() { button.tag = index }
         content.onData = { [weak self] in self?.importData($0) }
         content.onPaste = { [weak self] in self?.paste() }
-        content.onHover = { [weak self] in self?.zone.lit = $0 }
+        content.onHover = { [weak self] in self?.strip.lit = $0 }
+        content.onStep = { [weak self] in self?.browse($0) }
+        window.initialFirstResponder = content
     }
 
     func show(current: SkinChoice, spec: SkinSpec, tab: Tab) {
         self.tab = tab
         prepare(current: current, spec: spec)
         if !window.isVisible {
-            status.stringValue = ""
+            strip.say("")
             window.center()
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -216,79 +143,97 @@ final class SkinWindowController: NSObject {
     func prepare(current: SkinChoice, spec: SkinSpec) {
         text = Settings.language.skinText
         let perch = Settings.language.shelfText
-        window.title = (tab == .cat ? text.changeSkin : perch.change).trimmingCharacters(in: CharacterSet(charactersIn: "…."))
-        tabs.setLabel(perch.cats, forSegment: 0)
-        tabs.setLabel(perch.title, forSegment: 1)
-        tabs.selectedSegment = tab.rawValue
-        zone.hint.stringValue = tab == .cat ? text.dropHint : perch.dropHint
-        // The site has no perches yet.
-        siteButton.isHidden = tab == .perch
-        chooseButton.title = text.chooseFile
+        let bare = { (title: String) in title.trimmingCharacters(in: CharacterSet(charactersIn: "….")) }
+        window.title = bare(tab == .cat ? text.changeSkin : perch.change)
+        for (button, title) in zip(tabs, [perch.cats, perch.title]) {
+            button.title = title
+            button.chosen = button.tag == tab.rawValue
+        }
+        strip.hint = tab == .cat ? text.dropHint : perch.dropHint
+        chooseButton.title = bare(text.chooseFile)
         pasteButton.title = text.paste
         guideButton.title = text.copyGuide
         deleteButton.title = text.delete
-        siteButton.attributedTitle = NSAttributedString(string: text.skinsPage, attributes: [
-            .foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])
+        siteButton.title = tab == .cat ? text.skinsPage : perch.perchesPage
         update(current: current, spec: spec)
     }
 
     func update(current: SkinChoice, spec: SkinSpec) {
         self.current = current
-        preview.spec = spec
-        preview.shelf = tab == .cat ? nil : Settings.shelf.spec ?? ShelfChoice.first.spec
-        if tab == .cat {
-            fillSkinPopup(customs, skins: CustomSkins.all(), current: current)
-        } else {
-            fillSkinPopup(customs, shelves: CustomShelves.all(), current: Settings.shelf)
-        }
-        deleteButton.isEnabled = customs.selectedItem != nil
-        customRow.isHidden = customs.numberOfItems == 0
+        scene.spec = spec
+        scene.shelf = tab == .cat ? nil : Settings.shelf.spec ?? ShelfChoice.first.spec
+        choices = tab == .cat ? .cats(Settings.language, CustomSkins.all(), worn: current)
+            : .perches(Settings.language, CustomShelves.all(), used: Settings.shelf)
+        nameButton.title = choices.now.title
+        scene.setAccessibilityLabel(choices.now.title)
+        previousButton.setAccessibilityLabel(choices.all[choices.stepped(-1)].title)
+        nextButton.setAccessibilityLabel(choices.all[choices.stepped(1)].title)
+        nameButton.frame = choices.now.imported ? NSRect(x: 112, y: 265, width: 240, height: 34) : NSRect(x: 82, y: 265, width: 300, height: 34)
+        deleteButton.isHidden = !choices.now.imported
+    }
+
+    // After a perch was chosen or removed elsewhere.
+    func refresh() {
+        scene.spec.map { update(current: current, spec: $0) }
     }
 
     private func turn(to tab: Tab) {
-        guard tab != self.tab, let spec = preview.spec else { return }
+        guard tab != self.tab, let spec = scene.spec else { return }
         self.tab = tab
-        status.stringValue = ""
+        strip.say("")
         prepare(current: current, spec: spec)
     }
 
-    @objc private func switchedTab() {
-        turn(to: Tab(rawValue: tabs.selectedSegment) ?? .cat)
+    @objc private func switchedTab(_ sender: NSButton) {
+        turn(to: Tab(rawValue: sender.tag) ?? .cat)
     }
 
-    private func refresh() {
-        preview.spec.map { update(current: current, spec: $0) }
+    private func select(_ index: Int) {
+        guard index != choices.current, choices.all.indices.contains(index) else { return }
+        strip.say("")
+        let setting = choices.all[index].setting
+        if tab == .cat { SkinChoice(setting: setting).map { onSelected?($0) } } else { ShelfChoice(setting: setting).map { onShelfChosen?($0) } }
+        refresh()
     }
+
+    private func browse(_ by: Int) { select(choices.stepped(by)) }
+
+    @objc private func previous() { browse(-1) }
+    @objc private func next() { browse(1) }
+
+    @objc private func showChoices() {
+        let menu = choices.menu(target: self, action: #selector(picked(_:)))
+        menu.minimumWidth = 160
+        menu.popUp(positioning: nil, at: NSPoint(x: (nameButton.bounds.width - menu.size.width) / 2, y: nameButton.bounds.maxY + 2),
+                   in: nameButton)
+    }
+
+    @objc private func picked(_ sender: NSMenuItem) { select(sender.tag) }
 
     // A cat or a perch, whichever side is showing.
     func importData(_ data: Data) {
         do {
             if ShelfSpec.isPerch(data) {
-                turn(to: .perch)
                 let shelf = try CustomShelves.save(data)
+                turn(to: .perch)
                 onShelfChosen?(.custom(shelf.id))
                 refresh()
-                status.textColor = .labelColor
-                status.stringValue = text.imported + Settings.language.colon + shelf.spec.name
+                strip.say(text.imported + Settings.language.colon + shelf.spec.name)
                 return
             }
             let skin = try CustomSkins.save(data)
             turn(to: .cat)
-            status.textColor = .labelColor
-            status.stringValue = text.imported + Settings.language.colon + skin.spec.name
+            strip.say(text.imported + Settings.language.colon + skin.spec.name)
             onImported?(skin)
         } catch where SkinSpec.isAccessoryItem(data) {
-            status.textColor = .labelColor
-            status.stringValue = text.accessoryFile
+            strip.say(text.accessoryFile)
         } catch {
-            status.textColor = .systemRed
-            status.stringValue = text.importFailed + Settings.language.colon + "\(error)"
+            strip.say(text.importFailed + Settings.language.colon + "\(error)", error: true)
         }
     }
 
-    @objc private func openSkinsPage() {
-        NSWorkspace.shared.open(Settings.language.skinsPageURL)
+    @objc private func openPage() {
+        NSWorkspace.shared.open(tab == .cat ? Settings.language.skinsPageURL : Settings.language.perchesPageURL)
     }
 
     @objc private func chooseFile() {
@@ -318,8 +263,7 @@ final class SkinWindowController: NSObject {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        status.textColor = .labelColor
-        status.stringValue = self.text.guideCopied
+        strip.say(self.text.guideCopied)
     }
 
     private func copyPerchGuide() {
@@ -332,23 +276,15 @@ final class SkinWindowController: NSObject {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(guide, forType: .string)
-        status.textColor = .labelColor
-        status.stringValue = Settings.language.shelfText.guideCopied
-    }
-
-    @objc private func selectCustom() {
-        guard let id = customs.selectedItem?.representedObject as? String else { return }
-        if tab == .cat { onSelected?(.custom(id)) } else { onShelfChosen?(.custom(id)) }
-        refresh()
+        strip.say(Settings.language.shelfText.guideCopied)
     }
 
     @objc private func deleteCustom() {
-        guard let id = customs.selectedItem?.representedObject as? String else { return }
-        status.stringValue = ""
-        if tab == .cat {
+        strip.say("")
+        if tab == .cat, case .custom(let id)? = SkinChoice(setting: choices.now.setting) {
             CustomSkins.delete(id)
             onDeleted?(id)
-        } else {
+        } else if case .custom(let id)? = ShelfChoice(setting: choices.now.setting) {
             CustomShelves.delete(id)
             onShelfDeleted?(id)
         }

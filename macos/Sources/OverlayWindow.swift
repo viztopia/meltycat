@@ -184,7 +184,7 @@ func queryWindow(_ id: CGWindowID) -> FrontWindow? {
 }
 
 // Without a window there is only a perch of the cat's own that is always there, on the screen with `near` on it.
-func findPerch(on window: FrontWindow?, near: CGPoint? = nil) -> Perch? {
+func findPerch(on window: FrontWindow?, near: CGPoint? = nil, shows: ShelfMode = Settings.shelfMode) -> Perch? {
     let height = primaryScreenHeight
     let screens = NSScreen.screens.map {
         (frame: flipToTopLeft($0.frame, primaryHeight: height), work: flipToTopLeft($0.visibleFrame, primaryHeight: height))
@@ -196,7 +196,7 @@ func findPerch(on window: FrontWindow?, near: CGPoint? = nil) -> Perch? {
             .max { area($0.frame.intersection(window.frame)) < area($1.frame.intersection(window.frame)) }
     }
     guard let screen = own ?? near.flatMap({ near in screens.first { $0.frame.contains(near) } }) ?? screens.first else { return nil }
-    if let room = Shelf.room(for: window?.frame, screen: screen.frame, work: screen.work, shows: Settings.shelfMode) {
+    if let room = Shelf.room(for: window?.frame, screen: screen.frame, work: screen.work, shows: shows) {
         let size = Settings.catSize
         guard let ledge = Shelf.ledge(in: room, spot: Settings.shelfSpot, size: size),
               let placement = findPlacement(frame: ledge, screen: room, work: room, size: size) else { return nil }

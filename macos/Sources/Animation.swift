@@ -150,6 +150,7 @@ final class Animation {
     private var tailMotion: CGFloat = 1
     private var animationTime: CGFloat = 0
     private var nextCurl: CGFloat = 0
+    private var curling = false
     private var nextBlink: CGFloat = 0
     private var nextTailPose: CGFloat = 0
     private var tailPoseStarted: CGFloat = -100
@@ -635,14 +636,20 @@ final class Animation {
         pawTuckRight = approach(pawTuckRight, tuckPaws && tuckRight ? 1 : 0, tuckStep)
         let smooth = { (v: CGFloat) in v * v * (3 - 2 * v) }
 
+        let before = animationTime
         if tailMotion > 0 && (awake || peek == 0) { animationTime += dt }
         let t = animationTime
-        if t > nextCurl + Self.curlDuration { nextCurl = t + uniform(10.5...21) }
+        // Settled as a curl begins: one under way goes on as the eyes close, and none begins in a nap.
+        if before < nextCurl && t >= nextCurl { curling = awake }
+        if t > nextCurl + Self.curlDuration {
+            curling = false
+            nextCurl = t + uniform(10.5...21)
+        }
         if t > nextBlink + Self.blinkDuration { nextBlink = t + uniform(3...7) }
 
         let curlPhase = clamp01((t - nextCurl) / Self.curlDuration)
         let blinkPhase = clamp01((t - nextBlink) / Self.blinkDuration)
-        let curl = sin(.pi * curlPhase)
+        let curl = curling ? sin(.pi * curlPhase) : 0
         // Now and then the tail ripples once or twice, instead of its usual swing and curl.
         if awake && t >= nextTailPose {
             waveCycles = integer(1...2)
@@ -673,7 +680,7 @@ final class Animation {
         var pose = Pose(cursor: gaze)
         // While the tail ripples, the ordinary swing eases down to half its reach.
         pose.swing = swing * (1 - 0.5 * poseAmount) * tailMotion
-        pose.curl = curl * curl * tailMotion * alert
+        pose.curl = curl * curl * tailMotion
         // A peek opens the eyes partway while the head and body stay asleep.
         pose.eyeOpen = max(eyelid, 0.6 * smoothPeek)
         pose.tailDirection = tailDirection
