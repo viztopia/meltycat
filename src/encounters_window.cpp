@@ -1,6 +1,7 @@
 #include "cardboard_renderer.h"
 #include "encounters_window.h"
 #include "clipboard.h"
+#include "file_drop.h"
 #include "skin_resources.h"
 
 #include <commctrl.h>
@@ -22,7 +23,8 @@ constexpr wchar_t windowClass[] = L"MeltyCat.Encounters";
 constexpr wchar_t listClass[] = L"MeltyCat.EncounterList";
 constexpr UINT_PTR statusTimer = 1, copyTimer = 2;
 constexpr UINT copiedDurationMs = 2000;
-constexpr UINT overDropMessage = WM_APP + 1, importDropMessage = WM_APP + 2;
+using file_drop::overDropMessage;
+using file_drop::importDropMessage;
 constexpr int chooseId = 301, pasteId = 302;
 constexpr int crabRowHeight = 138, scriptedRowHeight = 106;
 
@@ -72,73 +74,6 @@ std::wstring SignalText(const EncountersText& text, const encounters::VisitStatu
     const auto when = minutes == 0 ? text.justNow : Substitute(text.minutesAgo, L"{n}", std::to_wstring(minutes));
     return Substitute(Substitute(text.lastSignal, L"{tool}", ToolName(status.lastSignalSource)), L"{when}", when);
 }
-
-std::filesystem::path DroppedFile(HDROP drop) {
-    if (DragQueryFileW(drop, 0xffffffff, nullptr, 0) != 1) return {};
-    const auto length = DragQueryFileW(drop, 0, nullptr, 0);
-    if (!length || length >= 32768) return {};
-    std::wstring path(length + 1, L'\0');
-    if (DragQueryFileW(drop, 0, path.data(), length + 1) != length) return {};
-    path.resize(length);
-    return path;
-}
-
-class FileDrop final : public IDropTarget {
-public:
-    FileDrop(HWND window, std::function<void(std::filesystem::path)> import)
-        : window_(window), import_(std::move(import)) {}
-
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** result) override {
-        if (!result) return E_POINTER;
-        *result = nullptr;
-        if (iid != IID_IUnknown && iid != IID_IDropTarget) return E_NOINTERFACE;
-        *result = static_cast<IDropTarget*>(this);
-        AddRef();
-        return S_OK;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
-    ULONG STDMETHODCALLTYPE Release() override {
-        const auto refs = --refs_;
-        if (!refs) delete this;
-        return refs;
-    }
-    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* object, DWORD keys, POINTL point, DWORD* effect) override {
-        const auto drop = Read(object);
-        acceptable_ = encounters::IsEncounterFile(drop);
-        return DragOver(keys, point, effect);
-    }
-    HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override {
-        *effect = acceptable_ ? *effect & DROPEFFECT_COPY : DROPEFFECT_NONE;
-        SendMessageW(window_, overDropMessage, *effect != DROPEFFECT_NONE, 0);
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE DragLeave() override {
-        SendMessageW(window_, overDropMessage, FALSE, 0);
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE Drop(IDataObject* object, DWORD, POINTL, DWORD* effect) override {
-        DragLeave();
-        auto file = Read(object);
-        *effect = encounters::IsEncounterFile(file) ? *effect & DROPEFFECT_COPY : DROPEFFECT_NONE;
-        if (*effect) import_(std::move(file));
-        return S_OK;
-    }
-
-private:
-    static std::filesystem::path Read(IDataObject* object) {
-        FORMATETC format{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-        STGMEDIUM medium{};
-        if (!object || FAILED(object->GetData(&format, &medium))) return {};
-        const auto file = DroppedFile(static_cast<HDROP>(medium.hGlobal));
-        ReleaseStgMedium(&medium);
-        return file;
-    }
-
-    HWND window_;
-    std::function<void(std::filesystem::path)> import_;
-    ULONG refs_ = 1;
-    bool acceptable_ = false;
-};
 
 struct ChildPlacement {
     HWND window;
@@ -246,12 +181,10 @@ void EncountersWindow::Show(const std::filesystem::path& file) {
         if (!window_) return;
         ole_ = SUCCEEDED(OleInitialize(nullptr));
         if (ole_) {
-            const auto target = new FileDrop(window_, [this](std::filesystem::path path) {
+            dropRegistered_ = file_drop::Register(window_, encounters::IsEncounterFile, [this](std::filesystem::path path) {
                 pendingDrop_ = std::move(path);
                 PostMessageW(window_, importDropMessage, 0, 0);
             });
-            dropRegistered_ = SUCCEEDED(RegisterDragDrop(window_, target));
-            target->Release();
         }
         if (!dropRegistered_) DragAcceptFiles(window_, TRUE);
         Refresh();
@@ -801,7 +734,7 @@ LRESULT EncountersWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) 
     }
     case WM_DROPFILES: {
         const auto drop = reinterpret_cast<HDROP>(wParam);
-        const auto path = DroppedFile(drop);
+        const auto path = file_drop::DroppedFile(drop);
         DragFinish(drop);
         if (encounters::IsEncounterFile(path)) ImportFile(path);
         else Refused(L"choose one .meltyencounter file");

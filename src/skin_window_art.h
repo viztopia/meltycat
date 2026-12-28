@@ -7,17 +7,53 @@ namespace wardrobe {
 using namespace Gdiplus;
 constexpr ARGB paper = 0xfffffdfa, ink = 0xff252238, muted = 0xff696478;
 constexpr ARGB lilac = 0xffefedf7, yellow = 0xffffd45e, white = 0xffffffff;
-constexpr int width = 520, height = 478;
+constexpr int width = 520, height = 486;
 constexpr int sceneY = 64, sceneH = 222;
 
-inline void Round(Graphics& g, ARGB color, float x, float y, float w, float h, float r, ARGB border = 0) {
-    GraphicsPath path;
+inline const wchar_t* Typeface(std::wstring_view lang) {
+    if (lang == L"zh-CN") return L"Microsoft YaHei UI";
+    if (lang == L"zh-TW") return L"Microsoft JhengHei UI";
+    if (lang == L"ja") return L"Yu Gothic UI";
+    if (lang == L"ko") return L"Malgun Gothic";
+    if (lang == L"th") return L"Leelawadee UI";
+    return L"Segoe UI";
+}
+
+struct LabelFont {
+    HDC dc;
+    HFONT font;
+    HGDIOBJ old;
+    LabelFont(HDC dest, const wchar_t* face, int size, int weight) : dc(dest) {
+        font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                           DEFAULT_PITCH, face);
+        old = SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT);
+    }
+    LabelFont(const LabelFont&) = delete;
+    LabelFont& operator=(const LabelFont&) = delete;
+    ~LabelFont() {
+        SelectObject(dc, old);
+        DeleteObject(font);
+    }
+};
+
+inline COLORREF TextColor(Gdiplus::ARGB color) {
+    return RGB((color >> 16) & 255, (color >> 8) & 255, color & 255);
+}
+
+inline void RoundedPath(GraphicsPath& path, float x, float y, float w, float h, float r) {
     const float d = 2 * r;
     path.AddArc(x, y, d, d, 180, 90);
     path.AddArc(x + w - d, y, d, d, 270, 90);
     path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
     path.AddArc(x, y + h - d, d, d, 90, 90);
     path.CloseFigure();
+}
+
+inline void Round(Graphics& g, ARGB color, float x, float y, float w, float h, float r, ARGB border = 0) {
+    GraphicsPath path;
+    RoundedPath(path, x, y, w, h, r);
     SolidBrush fill(Color{color});
     g.FillPath(&fill, &path);
     if (border) {
@@ -114,7 +150,7 @@ inline void Scene(Graphics& g, const cat::SkinSpec& skin, const Perch& shelf) {
     g.Restore(state);
 }
 
-enum class Icon { Cat, Shelf, Folder, Clipboard, Sparkles, Back, Forward, Down, External, Trash };
+enum class Icon { Cat, Shelf, Folder, Clipboard, Sparkles, Back, Forward, Down, External, Trash, Drop, Check };
 
 inline void Symbol(Graphics& g, Icon icon, ARGB color, float x, float y) {
     const auto state = g.Save();
@@ -126,6 +162,7 @@ inline void Symbol(Graphics& g, Icon icon, ARGB color, float x, float y) {
         g.DrawLines(&pen, points.begin(), static_cast<int>(points.size()));
     };
     switch (icon) {
+    case Icon::Check: line({{6,10},{9,13},{14,7}}); break;
     case Icon::Cat: {
         GraphicsPath face;
         face.AddBezier(3,10, 2,7, 3,3, 4,3);
@@ -166,6 +203,11 @@ inline void Symbol(Graphics& g, Icon icon, ARGB color, float x, float y) {
     case Icon::External:
         line({{5,15},{15,5}});
         line({{6,5},{15,5},{15,14}});
+        break;
+    case Icon::Drop:
+        line({{10,2},{10,12}});
+        line({{6,8},{10,12},{14,8}});
+        line({{2,12},{2,17},{18,17},{18,12}});
         break;
     case Icon::Trash:
         line({{3,5},{17,5}});

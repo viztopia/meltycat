@@ -49,4 +49,6 @@ private:
     HWND skinsPage_ = nullptr, list_ = nullptr, remove_ = nullptr;
     std::wstring status_;
     bool error_ = false;
+    bool ole_ = false, dropRegistered_ = false, dragOver_ = false;
+    std::filesystem::path pendingDrop_;
 };

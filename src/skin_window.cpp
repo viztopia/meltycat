@@ -1,5 +1,6 @@
 #include "skin_window.h"
 #include "clipboard.h"
+#include "file_drop.h"
 
 #include "skin_window_art.h"
 #include "skin_resources.h"
@@ -20,15 +21,6 @@ constexpr int windowWidth = wardrobe::width;
 constexpr int windowHeight = wardrobe::height;
 constexpr UINT_PTR statusTimer = 1;
 enum Control { Choose = 101, Paste, Guide, SkinList, Remove, SkinsPage, CatTab, ShelfTab, Previous, Next };
-
-const wchar_t* Typeface(std::wstring_view lang) {
-    if (lang == L"zh-CN") return L"Microsoft YaHei UI";
-    if (lang == L"zh-TW") return L"Microsoft JhengHei UI";
-    if (lang == L"ja") return L"Yu Gothic UI";
-    if (lang == L"ko") return L"Malgun Gothic";
-    if (lang == L"th") return L"Leelawadee UI";
-    return L"Segoe UI";
-}
 
 LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (message == WM_SETCURSOR) {
@@ -68,38 +60,6 @@ struct Canvas {
     }
 };
 
-struct LabelFont {
-    HDC dc;
-    HFONT font;
-    HGDIOBJ old;
-    LabelFont(HDC dest, const wchar_t* face, int size, int weight) : dc(dest) {
-        font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                           DEFAULT_PITCH, face);
-        old = SelectObject(dc, font);
-        SetBkMode(dc, TRANSPARENT);
-    }
-    LabelFont(const LabelFont&) = delete;
-    LabelFont& operator=(const LabelFont&) = delete;
-    ~LabelFont() {
-        SelectObject(dc, old);
-        DeleteObject(font);
-    }
-};
-
-COLORREF TextColor(Gdiplus::ARGB color) {
-    return RGB((color >> 16) & 255, (color >> 8) & 255, color & 255);
-}
-
-std::filesystem::path DroppedPath(HDROP drop) {
-    if (DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0) != 1) return {};
-    const auto length = DragQueryFileW(drop, 0, nullptr, 0);
-    std::wstring path(length + 1, L'\0');
-    if (!length || DragQueryFileW(drop, 0, path.data(), length + 1) != length) return {};
-    path.resize(length);
-    return path;
-}
-
 } // namespace
 
 SkinWindow::SkinWindow(SkinLibrary& library, TrayMenu& menu, std::function<void()> changed)
@@ -132,6 +92,14 @@ void SkinWindow::Show(const std::filesystem::path& file, bool perchTab) {
                                   cursor.x, cursor.y, windowWidth, windowHeight,
                                   nullptr, nullptr, instance, this);
         if (!window_) return;
+        ole_ = SUCCEEDED(OleInitialize(nullptr));
+        if (ole_) {
+            dropRegistered_ = file_drop::Register(window_, IsSkinFile, [this](std::filesystem::path path) {
+                pendingDrop_ = std::move(path);
+                PostMessageW(window_, file_drop::importDropMessage, 0, 0);
+            });
+        }
+        if (!dropRegistered_) DragAcceptFiles(window_, TRUE);
         const UINT dpi = GetDpiForWindow(window_);
         RECT bounds{0, 0, MulDiv(windowWidth, dpi, 96), MulDiv(windowHeight, dpi, 96)};
         AdjustWindowRectExForDpi(&bounds, windowStyle, FALSE, WS_EX_CONTROLPARENT, dpi);
@@ -217,9 +185,8 @@ void SkinWindow::ShowChoices() {
     }
     RECT bounds{};
     GetWindowRect(list_, &bounds);
-    const auto pick = TrackPopupMenu(popup, TPM_CENTERALIGN | TPM_RETURNCMD | TPM_NONOTIFY,
-                                     (bounds.left + bounds.right) / 2, bounds.bottom, 0, window_, nullptr);
-    DestroyMenu(popup);
+    const auto pick = menu_.Track(window_, popup, {(bounds.left + bounds.right) / 2, bounds.bottom},
+                                  TrayMenu::Popup::Choices);
     if (pick) Select(static_cast<size_t>(pick - 1));
 }
 
@@ -253,11 +220,11 @@ void SkinWindow::Layout() {
     const bool custom = !choices_.empty() && choices_[current_].imported;
     place(list_, custom ? 126 : 98, 292, custom ? 268 : 324, 38);
     place(remove_, 396, 293, 104, 36);
-    const int y = perchTab_ ? 411 : 393;
+    const int y = perchTab_ ? 417 : 401;
     place(choose_, 20, y, 164, 40);
     place(paste_, 194, y, 112, 40);
     place(guide_, 316, y, 184, 40);
-    place(skinsPage_, 20, 439, 480, 30);
+    place(skinsPage_, 20, 447, 480, 30);
 }
 
 void SkinWindow::Paint(HDC dc) {
@@ -274,14 +241,24 @@ void SkinWindow::Paint(HDC dc) {
         g.ScaleTransform(dpi/96.f, dpi/96.f);
         Round(g, lilac, 134, 11, 252, 42, 21);
         Scene(g, *menu_.ActiveSkin(), perchTab_ ? menu_.ActivePerch() : nullptr);
-        Pen rule(Color(0xffe9e5e4), 1);
-        g.DrawLine(&rule, 22, 338, 498, 338);
+        const float bottom = perchTab_ ? 403.f : 389.f;
+        GraphicsPath zone;
+        RoundedPath(zone, 21, 337, 478, bottom - 337, 13);
+        SolidBrush fill(Color(dragOver_ ? 0xffeee8ff : 0xfffaf9ff));
+        g.FillPath(&fill, &zone);
+        Pen outline(Color(dragOver_ ? 0xff8164c7 : 0xffc7bfdb), dragOver_ ? 2.f : 1.f);
+        outline.SetDashStyle(DashStyleDash);
+        outline.SetDashCap(DashCapRound);
+        g.DrawPath(&outline, &zone);
+        if (status_.empty() || dragOver_)
+            Symbol(g, Icon::Drop, dragOver_ ? 0xff6747b1 : 0xff86799f, 45, (337 + bottom)/2);
     }
-    const auto text = status_.empty() ? (perchTab_ ? menu_.PerchLabels().drop : menu_.Text().dropHint) : status_.c_str();
-    RECT hint{px(22), px(341), px(498), px(perchTab_ ? 407 : 390)};
+    const bool hintVisible = status_.empty() || dragOver_;
+    const auto text = hintVisible ? (perchTab_ ? menu_.PerchLabels().drop : menu_.Text().dropHint) : status_.c_str();
+    RECT hint{px(hintVisible ? 60 : 30), px(338), px(hintVisible ? 470 : 490), px(perchTab_ ? 402 : 388)};
     const auto flags = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
     LabelFont font(canvas.dc, Typeface(menu_.Language()), px(13), FW_NORMAL);
-    SetTextColor(canvas.dc, TextColor(error_ ? 0xffb13141 : status_.empty() ? muted : ink));
+    SetTextColor(canvas.dc, TextColor(dragOver_ ? 0xff563997 : error_ ? 0xffb13141 : hintVisible ? muted : ink));
     auto measured = hint;
     DrawTextW(canvas.dc, text, -1, &measured, flags | DT_CALCRECT);
     hint.top += std::max(0L, (hint.bottom - measured.bottom) / 2);
@@ -426,7 +403,7 @@ void SkinWindow::Paste() {
     bool tooLarge = false;
     std::filesystem::path file;
     if (const auto data = GetClipboardData(CF_HDROP)) {
-        file = DroppedPath(static_cast<HDROP>(data));
+        file = file_drop::DroppedFile(static_cast<HDROP>(data));
     } else if (const auto unicode = GetClipboardData(CF_UNICODETEXT)) {
         if (const auto value = static_cast<const wchar_t*>(GlobalLock(unicode))) {
             const auto size = std::min(GlobalSize(unicode) / sizeof(wchar_t), cat::maxSkinBytes + 1);
@@ -507,7 +484,6 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         if (!catTab_ || !shelfTab_ || !previous_ || !next_ || !list_ || !choose_ || !paste_ ||
             !guide_ || !skinsPage_ || !remove_) return -1;
         Layout();
-        DragAcceptFiles(window_, TRUE);
         return 0;
     }
     case WM_DPICHANGED: {
@@ -530,9 +506,26 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_TIMER:
         if (wParam == statusTimer) Status(L"");
         return 0;
+    case file_drop::overDropMessage:
+        if (dragOver_ != (wParam != 0)) {
+            dragOver_ = wParam != 0;
+            RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+        }
+        return 0;
+    case file_drop::importDropMessage: {
+        const auto path = std::exchange(pendingDrop_, {});
+        if (!path.empty()) ImportFile(path);
+        return 0;
+    }
+    case WM_DESTROY:
+        if (dropRegistered_) RevokeDragDrop(window_);
+        if (ole_) OleUninitialize();
+        dropRegistered_ = ole_ = dragOver_ = false;
+        pendingDrop_.clear();
+        return 0;
     case WM_DROPFILES: {
         const auto drop = reinterpret_cast<HDROP>(wParam);
-        const auto path = DroppedPath(drop);
+        const auto path = file_drop::DroppedFile(drop);
         DragFinish(drop);
         ImportFile(path);
         return 0;

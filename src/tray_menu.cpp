@@ -1,4 +1,5 @@
 #include "tray_menu.h"
+#include "popup_menu.h"
 
 #include <algorithm>
 #include <charconv>
@@ -800,6 +801,11 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
     AppendMenuW(menu, MF_STRING, checkForUpdatesCommand, updateTitle.c_str());
     AppendMenuW(menu, MF_STRING, exitCommand, language.exitLabel);
     return menu;
+}
+
+UINT TrayMenu::Track(HWND owner, HMENU menu, POINT anchor, Popup kind) const {
+    wardrobe::PopupMenu popup(owner, menu, anchor, Language());
+    return popup.Track(kind == Popup::Tray ? TPM_RIGHTBUTTON : TPM_CENTERALIGN);
 }
 
 TrayMenu::Action TrayMenu::Select(UINT command) {

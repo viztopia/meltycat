@@ -131,6 +131,9 @@ public:
     void RecordUpdateCheck(std::chrono::seconds time);
     void RefreshStartupRegistration() const;
     bool SetSkin(std::string_view id);
+    enum class Popup { Tray, Choices };
+    // Takes ownership of the short-lived menu and all its submenus.
+    UINT Track(HWND owner, HMENU menu, POINT anchor, Popup kind = Popup::Tray) const;
     HMENU Create(std::wstring_view availableUpdate = {}, music::CaptureStatus musicStatus = music::CaptureStatus::Ready) const;
     Action Select(UINT command);
 

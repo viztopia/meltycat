@@ -1243,10 +1243,8 @@ struct App {
         // TrackPopupMenu pumps window messages but never waits on FrameTimer.
         // Keep painting on this same UI thread until the nested loop returns.
         SetTimer(menuOwner, menuFrameTimer, 16, nullptr);
-        const UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
-                                            menuPosition.x, menuPosition.y, 0, menuOwner, nullptr);
+        const UINT command = trayMenu.Track(menuOwner, menu, menuPosition);
         KillTimer(menuOwner, menuFrameTimer);
-        DestroyMenu(menu);
         PostMessageW(menuOwner, WM_NULL, 0, 0);
         const HWND foreground = GetForegroundWindow();
         if (!foreground || foreground == menuOwner) {
