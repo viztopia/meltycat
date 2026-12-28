@@ -99,8 +99,9 @@ Drag the perch by the board, a cord or a cup to hang it wherever you like. **Res
 
 <p align="center"><img src="assets/preview-perch.png" width="760" alt="A tuxedo cat on a maple board hung from two suction cups, a ragdoll asleep on a branch with flowering vines, and an orange tabby on a board wound with sisal rope"><br>Maple · Branch · Sisal</p>
 
-Want a different one? Open **Perch ▸ Change Perch…**, click **Copy AI Guide** and tell an AI what you would like. Then
-drop the `.meltyperch` file it gives you onto the window. Perches need MeltyCat 0.9 or later.
+Want a different one? Mix your own on the [Skins page](https://meltycat.app/skins/#perches), or open
+**Perch ▸ Change Perch…**, click **Copy AI Guide** and tell an AI what you would like. Either way you get a `.meltyperch`
+file: drop it onto the Change Perch window. Perches need MeltyCat 0.9 or later.
 
 ## Make your own cat
 
