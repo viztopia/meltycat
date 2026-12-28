@@ -18,7 +18,18 @@ private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT OnMessage(UINT message, WPARAM wParam, LPARAM lParam);
     void Layout();
-    void Paint();
+    void Paint(HDC dc);
+    void DrawControl(const DRAWITEMSTRUCT& item);
+    void Select(size_t index);
+    void Browse(int step);
+    void ShowChoices();
+    struct Choice {
+        std::string id;
+        std::wstring title;
+        bool imported;
+    };
+    std::vector<Choice> choices_;
+    size_t current_ = 0;
     void ChooseFile();
     void ImportFile(const std::filesystem::path& path);
     void ImportText(std::string_view text);
@@ -26,7 +37,6 @@ private:
     void CopyGuide();
     void DeleteSelected();
     void Status(std::wstring_view text, bool error = false);
-    std::string Selected() const;
     bool perchTab_ = false;
     HWND catTab_ = nullptr, shelfTab_ = nullptr;
 
@@ -34,8 +44,9 @@ private:
     TrayMenu& menu_;
     std::function<void()> changed_;
     HWND window_ = nullptr;
-    HWND hint_ = nullptr, choose_ = nullptr, paste_ = nullptr, guide_ = nullptr;
-    HWND skinsPage_ = nullptr, list_ = nullptr, remove_ = nullptr, status_ = nullptr;
-    HFONT font_ = nullptr;
+    HWND previous_ = nullptr, next_ = nullptr;
+    HWND choose_ = nullptr, paste_ = nullptr, guide_ = nullptr;
+    HWND skinsPage_ = nullptr, list_ = nullptr, remove_ = nullptr;
+    std::wstring status_;
     bool error_ = false;
 };

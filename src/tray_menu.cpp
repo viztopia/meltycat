@@ -699,6 +699,12 @@ bool TrayMenu::SetPerch(std::string_view id, bool enable) {
     return true;
 }
 
+const wchar_t* TrayMenu::SkinLabel(std::string_view id) const {
+    for (size_t i = 0; i < std::size(skinChoices); ++i)
+        if (skinChoices[i].setting == id) return languageChoices[languageIndex_].skinLabels[i];
+    return L"";
+}
+
 std::string_view TrayMenu::SkinChoice(UINT command) const {
     for (const auto& choice : skinChoices)
         if (choice.command == command) return choice.setting;

@@ -1,7 +1,7 @@
 #include "skin_window.h"
 #include "clipboard.h"
 
-#include "perch.h"
+#include "skin_window_art.h"
 #include "skin_resources.h"
 
 #include <commctrl.h>
@@ -16,9 +16,80 @@ namespace {
 
 constexpr wchar_t skinWindowClass[] = L"MeltyCat.SkinWindow";
 constexpr DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
-constexpr int windowWidth = 520;
-constexpr int windowHeight = 481;
-enum Control { Choose = 101, Paste, Guide, SkinList, Remove, SkinsPage, CatTab, ShelfTab };
+constexpr int windowWidth = wardrobe::width;
+constexpr int windowHeight = wardrobe::height;
+constexpr UINT_PTR statusTimer = 1;
+enum Control { Choose = 101, Paste, Guide, SkinList, Remove, SkinsPage, CatTab, ShelfTab, Previous, Next };
+
+const wchar_t* Typeface(std::wstring_view lang) {
+    if (lang == L"zh-CN") return L"Microsoft YaHei UI";
+    if (lang == L"zh-TW") return L"Microsoft JhengHei UI";
+    if (lang == L"ja") return L"Yu Gothic UI";
+    if (lang == L"ko") return L"Malgun Gothic";
+    if (lang == L"th") return L"Leelawadee UI";
+    return L"Segoe UI";
+}
+
+LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (message == WM_SETCURSOR) {
+        SetCursor(LoadCursorW(nullptr, IDC_HAND));
+        return TRUE;
+    }
+    if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE) {
+        TRACKMOUSEEVENT event{sizeof(event), TME_QUERY, button};
+        TrackMouseEvent(&event);
+        if (message == WM_MOUSELEAVE || !(event.dwFlags & TME_LEAVE)) {
+            if (message == WM_MOUSEMOVE) {
+                event = {sizeof(event), TME_LEAVE, button};
+                TrackMouseEvent(&event);
+            }
+            InvalidateRect(button, nullptr, FALSE);
+        }
+    }
+    return DefSubclassProc(button, message, w, l);
+}
+
+// Draw to a backing bitmap to avoid flashing on hover and tab changes.
+struct Canvas {
+    HDC target, dc;
+    HBITMAP image;
+    HGDIOBJ old;
+    int w, h;
+    Canvas(HDC dest, RECT bounds) : target(dest), dc(CreateCompatibleDC(dest)),
+        w(bounds.right - bounds.left), h(bounds.bottom - bounds.top) {
+        image = CreateCompatibleBitmap(target, w, h);
+        old = SelectObject(dc, image);
+    }
+    ~Canvas() {
+        BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, old);
+        DeleteObject(image);
+        DeleteDC(dc);
+    }
+};
+
+struct LabelFont {
+    HDC dc;
+    HFONT font;
+    HGDIOBJ old;
+    LabelFont(HDC dest, const wchar_t* face, int size, int weight) : dc(dest) {
+        font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                           DEFAULT_PITCH, face);
+        old = SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT);
+    }
+    LabelFont(const LabelFont&) = delete;
+    LabelFont& operator=(const LabelFont&) = delete;
+    ~LabelFont() {
+        SelectObject(dc, old);
+        DeleteObject(font);
+    }
+};
+
+COLORREF TextColor(Gdiplus::ARGB color) {
+    return RGB((color >> 16) & 255, (color >> 8) & 255, color & 255);
+}
 
 std::filesystem::path DroppedPath(HDROP drop) {
     if (DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0) != 1) return {};
@@ -36,14 +107,11 @@ SkinWindow::SkinWindow(SkinLibrary& library, TrayMenu& menu, std::function<void(
 
 SkinWindow::~SkinWindow() {
     if (window_) DestroyWindow(window_);
-    if (font_) DeleteObject(font_);
 }
 
 void SkinWindow::Show(const std::filesystem::path& file, bool perchTab) {
     perchTab_ = perchTab;
     if (!window_) {
-        const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LINK_CLASS};
-        if (!InitCommonControlsEx(&controls)) return;
         const HINSTANCE instance = GetModuleHandleW(nullptr);
         const auto loadIcon = [instance](int widthMetric, int heightMetric) {
             return static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(ID_APP_ICON), IMAGE_ICON,
@@ -86,35 +154,73 @@ void SkinWindow::Refresh() {
     const auto& shelf = menu_.PerchLabels();
     SetWindowTextW(catTab_, shelf.cat);
     SetWindowTextW(shelfTab_, shelf.title);
-    SendMessageW(catTab_, BM_SETCHECK, !perchTab_, 0);
-    SendMessageW(shelfTab_, BM_SETCHECK, perchTab_, 0);
     ShowWindow(skinsPage_, perchTab_ ? SW_HIDE : SW_SHOW);
-    SetWindowTextW(window_, perchTab_ ? shelf.change : text.title);
-    SetWindowTextW(hint_, perchTab_ ? shelf.drop : text.dropHint);
+    std::wstring title = perchTab_ ? shelf.change : text.title;
+    if (!title.empty() && title.back() == L'…') title.pop_back();
+    SetWindowTextW(window_, title.c_str());
     SetWindowTextW(choose_, text.chooseFile);
     SetWindowTextW(paste_, text.paste);
     SetWindowTextW(guide_, text.copyGuide);
-    const auto language = menu_.Language();
-    const auto* url = language == L"zh-CN" || language == L"zh-TW"
-        ? L"https://meltycat.app/zh/skins/" : L"https://meltycat.app/skins/";
-    const auto link = std::wstring(L"<a href=\"") + url + L"\">" + text.skinsPage + L"</a>";
-    SetWindowTextW(skinsPage_, link.c_str());
+    SetWindowTextW(skinsPage_, text.skinsPage);
     SetWindowTextW(remove_, text.remove);
-    SendMessageW(list_, CB_RESETCONTENT, 0, 0);
-    LRESULT selected = CB_ERR;
-    const auto populate = [&](const auto& skins, const auto& id) {
-        for (const auto& entry : skins) {
-            const auto index = SendMessageW(list_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(entry.skin->name.c_str()));
-            if (entry.id == id) selected = index;
+
+    choices_.clear();
+    const auto populate = [&](const auto& library) {
+        size_t index = 0;
+        for (const auto& item : library.Builtins()) {
+            const auto name = perchTab_ ? shelf.names[index] : menu_.SkinLabel(item.id);
+            choices_.push_back({item.id, name, false});
+            ++index;
         }
-        ShowWindow(list_, skins.empty() ? SW_HIDE : SW_SHOW);
-        ShowWindow(remove_, skins.empty() ? SW_HIDE : SW_SHOW);
+        for (const auto& item : library.CustomSkins()) choices_.push_back({item.id, item.skin->name, true});
     };
-    if (perchTab_) populate(menu_.perches.CustomSkins(), menu_.PerchId());
-    else populate(library_.CustomSkins(), menu_.SkinId());
-    if (selected != CB_ERR) SendMessageW(list_, CB_SETCURSEL, selected, 0);
-    EnableWindow(remove_, selected != CB_ERR);
-    InvalidateRect(window_, nullptr, TRUE);
+    if (perchTab_) populate(menu_.perches);
+    else populate(library_);
+    const auto& id = perchTab_ ? menu_.PerchId() : menu_.SkinId();
+    current_ = 0;
+    for (size_t i = 0; i < choices_.size(); ++i)
+        if (choices_[i].id == id) current_ = i;
+    SetWindowTextW(list_, choices_[current_].title.c_str());
+    SetWindowTextW(previous_, choices_[(current_ + choices_.size() - 1) % choices_.size()].title.c_str());
+    SetWindowTextW(next_, choices_[(current_ + 1) % choices_.size()].title.c_str());
+    ShowWindow(remove_, choices_[current_].imported ? SW_SHOW : SW_HIDE);
+    Layout();
+    RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+void SkinWindow::Select(size_t index) {
+    if (index == current_ || index >= choices_.size()) return;
+    const auto& id = choices_[index].id;
+    if (perchTab_ ? menu_.SetPerch(id) : menu_.SetSkin(id)) {
+        if (!perchTab_) changed_();
+        Status(L"");
+        Refresh();
+    }
+}
+
+void SkinWindow::Browse(int step) {
+    const auto count = choices_.size();
+    if (count) Select((current_ + (step > 0 ? 1 : count - 1)) % count);
+}
+
+void SkinWindow::ShowChoices() {
+    const auto popup = CreatePopupMenu();
+    if (!popup) return;
+    for (size_t i = 0; i < choices_.size(); ++i) {
+        if (i && choices_[i].imported && !choices_[i-1].imported) AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+        std::wstring label;
+        for (auto c : choices_[i].title) {
+            if (c == L'&') label += c;
+            label += c;
+        }
+        AppendMenuW(popup, current_ == i ? MF_CHECKED : MF_STRING, i + 1, label.c_str());
+    }
+    RECT bounds{};
+    GetWindowRect(list_, &bounds);
+    const auto pick = TrackPopupMenu(popup, TPM_CENTERALIGN | TPM_RETURNCMD | TPM_NONOTIFY,
+                                     (bounds.left + bounds.right) / 2, bounds.bottom, 0, window_, nullptr);
+    DestroyMenu(popup);
+    if (pick) Select(static_cast<size_t>(pick - 1));
 }
 
 bool SkinWindow::HandleKey(MSG& message) {
@@ -124,72 +230,153 @@ bool SkinWindow::HandleKey(MSG& message) {
         Paste();
         return true;
     }
+    if (message.message == WM_KEYDOWN) {
+        if (message.wParam == VK_ESCAPE) { ShowWindow(window_, SW_HIDE); return true; }
+        if (message.wParam == VK_LEFT || message.wParam == VK_RIGHT) {
+            Browse(message.wParam == VK_LEFT ? -1 : 1);
+            return true;
+        }
+    }
     return IsDialogMessageW(window_, &message) != FALSE;
 }
 
 void SkinWindow::Layout() {
-    const UINT dpi = GetDpiForWindow(window_);
-    const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    const auto dpi = GetDpiForWindow(window_);
+    const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
     const auto place = [&](HWND control, int x, int y, int w, int h) {
-        MoveWindow(control, px(x), px(y + 36), px(w), px(h), TRUE);
+        MoveWindow(control, px(x), px(y), px(x+w)-px(x), px(y+h)-px(y), FALSE);
     };
-    place(catTab_, 146, -26, 114, 30);
-    place(shelfTab_, 260, -26, 114, 30);
-    place(hint_, 20, 226, 480, 42);
-    place(choose_, 33, 272, 146, 30);
-    place(paste_, 187, 272, 146, 30);
-    place(guide_, 341, 272, 146, 30);
-    place(skinsPage_, 33, 313, 454, 25);
-    place(list_, 104, 348, 208, 180);
-    place(remove_, 320, 347, 96, 29);
-    place(status_, 20, 388, 480, 54);
-
-    const HFONT old = font_;
-    NONCLIENTMETRICSW metrics{sizeof(metrics)};
-    font_ = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi)
-        ? CreateFontIndirectW(&metrics.lfMessageFont) : nullptr;
-    const HFONT use = font_ ? font_ : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-    for (const HWND control : {catTab_, shelfTab_, hint_, choose_, paste_, guide_, skinsPage_, list_, remove_, status_}) {
-        SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(use), TRUE);
-    }
-    if (old) DeleteObject(old);
+    place(catTab_, 138, 15, 122, 34);
+    place(shelfTab_, 260, 15, 122, 34);
+    place(previous_, 38, 155, 40, 40);
+    place(next_, 442, 155, 40, 40);
+    const bool custom = !choices_.empty() && choices_[current_].imported;
+    place(list_, custom ? 126 : 98, 292, custom ? 268 : 324, 38);
+    place(remove_, 396, 293, 104, 36);
+    const int y = perchTab_ ? 411 : 393;
+    place(choose_, 20, y, 164, 40);
+    place(paste_, 194, y, 112, 40);
+    place(guide_, 316, y, 184, 40);
+    place(skinsPage_, 20, 439, 480, 30);
 }
 
-void SkinWindow::Paint() {
-    PAINTSTRUCT paint{};
-    const HDC dc = BeginPaint(window_, &paint);
+void SkinWindow::Paint(HDC dc) {
+    using namespace wardrobe;
+    RECT client{};
+    GetClientRect(window_, &client);
+    Canvas canvas(dc, client);
+    const auto dpi = GetDpiForWindow(window_);
+    const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
     {
-        Gdiplus::Graphics g(dc);
-        const float scale = GetDpiForWindow(window_) / 96.0f;
-        g.ScaleTransform(scale, scale);
-        g.TranslateTransform(0.f, 36.f);
-        const auto system = [](int role) {
-            const auto color = GetSysColor(role);
-            return Gdiplus::Color(255, GetRValue(color), GetGValue(color), GetBValue(color));
-        };
-        Gdiplus::SolidBrush backdrop(system(COLOR_BTNFACE)), panel(system(COLOR_WINDOW));
-        Gdiplus::Pen edge(system(COLOR_3DSHADOW), 1.0f);
-        g.FillRectangle(&backdrop, 20, 16, 480, 198);
-        if (perchTab_) {
-            g.TranslateTransform(180.f, 70.f);
-            perch::Draw(g, *menu_.ActivePerch());
-        } else {
-            g.FillRectangle(&panel, 116, 94, 288, 120);
-            g.DrawLine(&edge, 116, 94, 404, 94);
-            g.DrawLine(&edge, 116, 94, 116, 214);
-            g.DrawLine(&edge, 404, 94, 404, 214);
-            // The body rests on the top-right of the preview ledge.
-            g.TranslateTransform(404.0f - cat::cornerX, 94.0f - cat::cornerY);
-        }
-        const cat::Pose pose{{52, 40}, 0, 0, 1, -1, 1, 1, 0, 0};
-        cat::Draw(g, pose, *menu_.ActiveSkin(), 6);
+        Graphics g(canvas.dc);
+        g.Clear(Color(paper));
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.ScaleTransform(dpi/96.f, dpi/96.f);
+        Round(g, lilac, 134, 11, 252, 42, 21);
+        Scene(g, *menu_.ActiveSkin(), perchTab_ ? menu_.ActivePerch() : nullptr);
+        Pen rule(Color(0xffe9e5e4), 1);
+        g.DrawLine(&rule, 22, 338, 498, 338);
     }
-    EndPaint(window_, &paint);
+    const auto text = status_.empty() ? (perchTab_ ? menu_.PerchLabels().drop : menu_.Text().dropHint) : status_.c_str();
+    RECT hint{px(22), px(341), px(498), px(perchTab_ ? 407 : 390)};
+    const auto flags = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
+    LabelFont font(canvas.dc, Typeface(menu_.Language()), px(13), FW_NORMAL);
+    SetTextColor(canvas.dc, TextColor(error_ ? 0xffb13141 : status_.empty() ? muted : ink));
+    auto measured = hint;
+    DrawTextW(canvas.dc, text, -1, &measured, flags | DT_CALCRECT);
+    hint.top += std::max(0L, (hint.bottom - measured.bottom) / 2);
+    DrawTextW(canvas.dc, text, -1, &hint, flags | DT_END_ELLIPSIS);
+}
+
+void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
+    using namespace wardrobe;
+    Canvas canvas(item.hDC, item.rcItem);
+    const auto dpi = GetDpiForWindow(window_);
+    const float scale = dpi / 96.f;
+    const float w = canvas.w / scale, h = canvas.h / scale;
+    const auto id = item.CtlID;
+    const bool tab = id == CatTab || id == ShelfTab;
+    const bool arrow = id == Previous || id == Next;
+    const bool selected = tab && (perchTab_ == (id == ShelfTab));
+    const bool pressed = (item.itemState & ODS_SELECTED) != 0;
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    ScreenToClient(item.hwndItem, &cursor);
+    const bool hot = PtInRect(&item.rcItem, cursor) != FALSE;
+    const auto icon = id == CatTab ? Icon::Cat : id == ShelfTab ? Icon::Shelf :
+                      id == Choose ? Icon::Folder : id == Control::Paste ? Icon::Clipboard :
+                      id == Guide ? Icon::Sparkles : id == Previous ? Icon::Back :
+                      id == Next ? Icon::Forward : id == SkinList ? Icon::Down :
+                      id == Remove ? Icon::Trash : Icon::External;
+    const bool trailing = id == SkinList || id == SkinsPage;
+    const ARGB color = id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
+                                      : tab && !selected && !hot ? muted : ink;
+    const int size = id == SkinList ? 17 : id == SkinsPage || id == Remove ? 13 : 14;
+    const auto face = Typeface(menu_.Language());
+    const std::wstring label = [&] {
+        std::wstring text(GetWindowTextLengthW(item.hwndItem)+1, L'\0');
+        text.resize(GetWindowTextW(item.hwndItem, text.data(), static_cast<int>(text.size())));
+        if (id == Choose && !text.empty() && text.back() == L'…') text.pop_back();
+        return text;
+    }();
+    // Keep the whole translated action readable. Long labels get the
+    // icon's space first, then a smaller type size if necessary.
+    SIZE extent{};
+    const int weight = selected || id == Choose || id == SkinList ? FW_SEMIBOLD : FW_NORMAL;
+    std::optional<LabelFont> font;
+    bool showIcon = true;
+    for (int points = size; points >= 11; --points) {
+        font.emplace(canvas.dc, face, MulDiv(points, dpi, 96), weight);
+        GetTextExtentPoint32W(canvas.dc, label.c_str(), static_cast<int>(label.size()), &extent);
+        if (arrow || id == SkinList || extent.cx <= (w - 44) * scale) break;
+        showIcon = false;
+        if (extent.cx <= (w - 18) * scale) break;
+    }
+    const float padding = showIcon ? 26.f : 0.f;
+    const float textWidth = std::min(extent.cx / scale, w - padding - 18);
+    const float start = (w - textWidth - padding) / 2;
+    const float center = h / 2 + (pressed ? 1.f : 0.f);
+    {
+        Graphics g(canvas.dc);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.Clear(Color(paper));
+        g.ScaleTransform(scale, scale);
+        if (arrow) {
+            const auto saved = g.Save();
+            g.TranslateTransform(id == Previous ? -38.f : -442.f, -155.f);
+            Sky(g);
+            g.Restore(saved);
+            Dot(g, pressed ? lilac : hot ? white : 0xcaffffff, w / 2, h / 2, 18);
+        } else if (tab) {
+            Round(g, lilac, id == CatTab ? -4.f : -126.f, -4, 252, 42, 21);
+            if (selected) Round(g, ink, 0, 0, w, h, 17);
+            else if (hot) Round(g, 0x80ffffff, 1, 1, w-2, h-2, 16);
+        } else if (id == Choose) {
+            Round(g, pressed ? 0xffedb72d : hot ? 0xffffdf83 : yellow, 0, 0, w, h, h / 2);
+        } else if (id == Guide || id == Control::Paste) {
+            Round(g, pressed ? lilac : hot ? 0xfff7f5ff : white, 1, 1, w-2, h-2, h/2-1, 0xffdad6e2);
+        } else if (hot && id != SkinsPage) {
+            Round(g, id == Remove ? 0xffffeff1 : lilac, 0, 0, w, h, h/2);
+        }
+        if (showIcon) Symbol(g, icon, selected ? white : color,
+                             arrow ? w/2 : trailing ? start + textWidth + 16 : start + 10, center);
+        if ((item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT)) == ODS_FOCUS &&
+            !(SendMessageW(window_, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+            Round(g, 0, 2, 2, w-4, h-4, h/2-2, selected ? yellow : 0xff8b78cc);
+    }
+    if (arrow) return;
+    const LONG left = std::lround((trailing ? start : start + padding)*scale);
+    RECT rect{left, pressed ? 1L : 0L, left + std::lround(textWidth*scale) + 1, canvas.h};
+    SetTextColor(canvas.dc, TextColor(selected ? white : color));
+    DrawTextW(canvas.dc, label.c_str(), -1, &rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
 void SkinWindow::Status(std::wstring_view text, bool error) {
     error_ = error;
-    SetWindowTextW(status_, std::wstring(text).c_str());
+    status_ = text;
+    KillTimer(window_, statusTimer);
+    if (!text.empty()) SetTimer(window_, statusTimer, error ? 12000 : 7000, nullptr);
+    InvalidateRect(window_, nullptr, FALSE);
 }
 
 void SkinWindow::ChooseFile() {
@@ -267,15 +454,9 @@ void SkinWindow::CopyGuide() {
         Status(perchTab_ ? menu_.PerchLabels().copied : menu_.Text().guideCopied);
 }
 
-std::string SkinWindow::Selected() const {
-    const auto index = static_cast<size_t>(SendMessageW(list_, CB_GETCURSEL, 0, 0));
-    const auto id = [index](const auto& items) { return index < items.size() ? items[index].id : std::string{}; };
-    return perchTab_ ? id(menu_.perches.CustomSkins()) : id(library_.CustomSkins());
-}
-
 void SkinWindow::DeleteSelected() {
-    const auto selected = Selected();
-    if (selected.empty()) return;
+    if (current_ >= choices_.size() || !choices_[current_].imported) return;
+    const auto& selected = choices_[current_].id;
     if (perchTab_) {
         if (!menu_.perches.Delete(selected)) return;
         if (selected == menu_.PerchId()) menu_.SetPerch("maple", false);
@@ -283,6 +464,7 @@ void SkinWindow::DeleteSelected() {
         if (!library_.Delete(selected)) return;
         if (selected == menu_.SkinId() && menu_.SetSkin("black")) changed_();
     }
+    SetFocus(list_);
     Refresh();
     Status(L"");
 }
@@ -306,22 +488,24 @@ LRESULT CALLBACK SkinWindow::WindowProc(HWND window, UINT message, WPARAM wParam
 LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_CREATE: {
-        const auto control = [&](const wchar_t* type, DWORD style, int id = 0) {
-            return CreateWindowExW(0, type, L"", WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0,
-                                   window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                   GetModuleHandleW(nullptr), nullptr);
+        const auto button = [&](int id) {
+            const auto child = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+            if (child) SetWindowSubclass(child, ButtonProc, 1, 0);
+            return child;
         };
-        catTab_ = control(L"BUTTON", WS_GROUP | WS_TABSTOP | BS_PUSHLIKE | BS_RADIOBUTTON, CatTab);
-        shelfTab_ = control(L"BUTTON", WS_TABSTOP | BS_PUSHLIKE | BS_RADIOBUTTON, ShelfTab);
-        hint_ = control(L"STATIC", SS_CENTER);
-        choose_ = control(L"BUTTON", WS_TABSTOP, Choose);
-        paste_ = control(L"BUTTON", WS_TABSTOP, Control::Paste);
-        guide_ = control(L"BUTTON", WS_TABSTOP, Guide);
-        skinsPage_ = control(WC_LINK, WS_TABSTOP, SkinsPage);
-        list_ = control(L"COMBOBOX", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, SkinList);
-        remove_ = control(L"BUTTON", WS_TABSTOP, Remove);
-        status_ = control(L"STATIC", SS_CENTER | SS_NOPREFIX);
-        if (!catTab_ || !shelfTab_ || !hint_ || !choose_ || !paste_ || !guide_ || !skinsPage_ || !list_ || !remove_ || !status_) return -1;
+        catTab_ = button(CatTab);
+        shelfTab_ = button(ShelfTab);
+        previous_ = button(Previous);
+        list_ = button(SkinList);
+        next_ = button(Next);
+        remove_ = button(Remove);
+        choose_ = button(Choose);
+        paste_ = button(Control::Paste);
+        guide_ = button(Guide);
+        skinsPage_ = button(SkinsPage);
+        if (!catTab_ || !shelfTab_ || !previous_ || !next_ || !list_ || !choose_ || !paste_ ||
+            !guide_ || !skinsPage_ || !remove_) return -1;
         Layout();
         DragAcceptFiles(window_, TRUE);
         return 0;
@@ -331,34 +515,27 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         SetWindowPos(window_, nullptr, rect->left, rect->top, rect->right - rect->left,
                      rect->bottom - rect->top, SWP_NOZORDER | SWP_NOACTIVATE);
         Layout();
+        RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
         return 0;
     }
-    case WM_PAINT:
-        Paint();
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        Paint(BeginPaint(window_, &ps));
+        EndPaint(window_, &ps);
         return 0;
-    case WM_CTLCOLORSTATIC: {
-        const auto dc = reinterpret_cast<HDC>(wParam);
-        SetTextColor(dc, error_ && reinterpret_cast<HWND>(lParam) == status_ ? RGB(158, 32, 32)
-                                                                           : GetSysColor(COLOR_WINDOWTEXT));
-        SetBkColor(dc, GetSysColor(COLOR_WINDOW));
-        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
     }
+    case WM_PRINTCLIENT: Paint(reinterpret_cast<HDC>(wParam)); return 0;
+    case WM_DRAWITEM: DrawControl(*reinterpret_cast<DRAWITEMSTRUCT*>(lParam)); return TRUE;
+    case WM_TIMER:
+        if (wParam == statusTimer) Status(L"");
+        return 0;
     case WM_DROPFILES: {
         const auto drop = reinterpret_cast<HDROP>(wParam);
         const auto path = DroppedPath(drop);
         DragFinish(drop);
         ImportFile(path);
         return 0;
-    }
-    case WM_NOTIFY: {
-        const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
-        if (notification->hwndFrom == skinsPage_ &&
-            (notification->code == NM_CLICK || notification->code == NM_RETURN)) {
-            const auto* link = reinterpret_cast<const NMLINK*>(lParam);
-            ShellExecuteW(window_, L"open", link->item.szUrl, nullptr, nullptr, SW_SHOWNORMAL);
-            return 0;
-        }
-        break;
     }
     case WM_COMMAND:
         switch (LOWORD(wParam)) {
@@ -372,16 +549,16 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case Control::Paste: Paste(); return 0;
         case Guide: CopyGuide(); return 0;
         case Remove: DeleteSelected(); return 0;
-        case SkinList:
-            if (HIWORD(wParam) == CBN_SELCHANGE) {
-                const auto selected = Selected();
-                EnableWindow(remove_, !selected.empty());
-                if (!selected.empty() && (perchTab_ ? menu_.SetPerch(selected) : menu_.SetSkin(selected))) {
-                    changed_();
-                    InvalidateRect(window_, nullptr, TRUE);
-                }
-            }
+        case Previous: Browse(-1); return 0;
+        case Next: Browse(1); return 0;
+        case SkinList: ShowChoices(); return 0;
+        case SkinsPage: {
+            const auto language = menu_.Language();
+            const auto url = language == L"zh-CN" || language == L"zh-TW"
+                ? L"https://meltycat.app/zh/skins/" : L"https://meltycat.app/skins/";
+            ShellExecuteW(window_, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
+        }
         }
         break;
     case WM_CLOSE:
