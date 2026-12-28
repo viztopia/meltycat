@@ -31,6 +31,11 @@ After a change to the renderer, the animation or a built-in skin:
    shows reference, port and difference for the four worst cells.
 3. Raise the `?v=` of every changed script in all four pages, or returning visitors keep the old one.
 
+`public/snow.js` is the same kind of port, of `Snow.swift`, `ShakeOff.swift` and the flakes in `SnowWindow.swift`; only
+its pace is quicker. `public/perches/` holds copies of `perches/*.meltyperch`, which the page draws as they are: copy
+them again after a change. `node tests/website-snow.mjs` checks both, and that every act has its pane, its sky and its
+scrollbar colours, which are matched by position.
+
 One thing differs on purpose: the page's cat has no deep sleep, as anything a visitor does should wake it. Half a
 minute asleep counts as one, so it yawns when it wakes from that.
 

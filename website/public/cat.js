@@ -160,8 +160,9 @@ function pawTucks(pose, spec) {
     near: spec.missingFrontPaws.has('left') ? 1 : pose.pawTuckRight};
 }
 
-// Expects a y-down context in cat-local units, already offset by the top padding.
-function draw(g, pose, spec, headroom) {
+// Expects a y-down context in cat-local units, already offset by the top padding. `over` lays something, snow say, on
+// the body (under the head) and on the head.
+function draw(g, pose, spec, headroom, over) {
   const tucks = pawTucks(pose, spec);
   const brace = upperBodyBrace(pose, headroom);
   const body = bodyOutline(brace, spec);
@@ -173,7 +174,9 @@ function draw(g, pose, spec, headroom) {
   drawAccessories(g, spec, 'body', true, bodyFrame(brace));
   drawNearFrontPaw(g, body, spec, brace, pose.brace, tucks.near);
   if (spec.isLonghair) drawLonghairRuff(g, brace, spec);
+  over?.body?.(g);
   drawHead(g, pose, spec, brace * fullHeadLift);
+  over?.head?.(g);
   drawDreams(g, pose, spec);
   drawPetSymbols(g, pose, spec);
 }
@@ -418,6 +421,9 @@ function positionHead(pose, lift, longhair) {
       center.y + gaze.y * 1.25 + droop * (5.8 + (longhair ? longhairSleepDrop : 0)) + pose.grooveNod * 2.4 + nudge.y),
     angle: -4 * gaze.x - 17 * droop + 5 * pose.grooveTilt + nudge.angle, settle};
 }
+
+// Where the head sits without the nudges a guest gives it.
+const stockHead = (pose, lift, longhair) => positionHead({...pose, headNudge: {x: 0, y: 0, angle: 0}}, lift, longhair);
 
 // `twitch` flicks one ear; a yawn lays both out to the sides.
 function earPoint(side, x, y, twitch, yawn) {
@@ -1840,5 +1846,5 @@ function parseSkin(text) {
   return spec;
 }
 
-return {GEO, newPose, draw, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
+return {GEO, newPose, draw, stockHead, drawTrayIcon, hitsPettingArea, tailSpine, Animation, Groove, parseSkin, parsePath, timing: A};
 })();
