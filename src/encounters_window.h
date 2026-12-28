@@ -21,8 +21,8 @@ public:
 private:
     struct Row {
         encounters::InstalledEncounter entry;
-        HWND icon, title, toggle, by, description, trigger, attempt, update, remove, status, signal, guide;
-        int top;
+        HWND icon, title, toggle, by, note, description, attempt, update, remove, status, guide;
+        int top, height, statusY;
     };
 
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
@@ -30,13 +30,12 @@ private:
                                      UINT_PTR, DWORD_PTR context);
     LRESULT OnMessage(UINT message, WPARAM wParam, LPARAM lParam);
     void BuildRows();
-    void RefreshFont();
-    void Layout();
-    void LayoutRows();
+    void Layout(bool fit = false);
+    int LayoutRows(int width, bool place);
     void Scroll(int position);
-    void Paint();
+    void DrawControl(const DRAWITEMSTRUCT& item) const;
     void PaintList(HDC dc) const;
-    void RefreshStatus();
+    void RefreshStatus(bool resize = true);
     void RefreshCopyLabel();
     void CopyGuide();
     void ChooseFile(std::wstring_view updateId = {});
@@ -45,7 +44,7 @@ private:
     void Paste();
     void Toggle(const Row& row);
     void Remove(const Row& row);
-    void Status(std::wstring_view message);
+    void Status(std::wstring_view message, bool error = false);
     void Refused(std::wstring_view reason);
 
     TrayMenu& menu_;
@@ -55,11 +54,10 @@ private:
     std::function<void(std::wstring_view)> cancel_;
     std::function<void(encounters::InstalledEncounter)> tryPlay_;
     HWND window_ = nullptr, returnTo_ = nullptr;
-    HWND list_ = nullptr, intro_ = nullptr, hint_ = nullptr, choose_ = nullptr, paste_ = nullptr, status_ = nullptr;
-    HFONT font_ = nullptr, titleFont_ = nullptr;
+    HWND list_ = nullptr, intro_ = nullptr, hint_ = nullptr, choose_ = nullptr, paste_ = nullptr;
+    bool error_ = false, fitting_ = false;
     std::vector<Row> rows_;
     std::filesystem::path pendingDrop_;
-    RECT dropBox_{};
     int scroll_ = 0;
     bool dragOver_ = false, ole_ = false, dropRegistered_ = false, tryAvailable_ = false, boxFits_ = true, confirming_ = false;
     ULONGLONG copiedUntil_ = 0;

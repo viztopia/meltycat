@@ -644,6 +644,7 @@ void Blend(cat::Pose& p, const Scene& scene, double weight) {
     p.tailBrace = m(p.brace, to.tailBrace);
     p.headNudge = {m(p.headNudge.x, c.dx), m(p.headNudge.y, c.dy), m(p.headNudge.angle, c.angle)};
     p.yawn = m(p.yawn, 0);
+    p.stretch = m(p.stretch, 0);
     p.purr = m(p.purr, 0);
     p.nuzzle = m(p.nuzzle, 0);
     p.cursor = {m(p.cursor.X, to.cursor.x), m(p.cursor.Y, to.cursor.y)};

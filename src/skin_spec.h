@@ -74,6 +74,14 @@ struct TailBand {
 
 inline Gdiplus::Color MouthRed(BYTE alpha = 255) { return Gdiplus::Color(alpha, 112, 42, 54); }
 
+struct PerchSpec {
+    std::wstring name, author;
+    std::vector<Mark> shapes;
+};
+
+bool IsPerch(std::string_view bytes);
+std::optional<PerchSpec> ParsePerch(std::string_view bytes, std::wstring& error);
+
 struct SkinSpec {
     std::wstring name;
     std::wstring author;

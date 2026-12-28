@@ -69,15 +69,38 @@ struct SettingsText {
     std::array<const wchar_t*, 3> poofModes;
     const wchar_t* startup;
     const wchar_t* automatically;
-    const wchar_t* colon;
+};
+
+enum class PerchMode { Off, FullScreen, Always };
+
+struct PerchSpot {
+    float x = .99f, y = .25f;
+    bool Default() const { return x == PerchSpot{}.x && y == PerchSpot{}.y; }
+};
+
+struct PerchText {
+    const wchar_t *cat, *title, *change, *reset, *drop, *copied, *perchesPage;
+    const wchar_t* modes[3];
+    const wchar_t* names[6];
 };
 
 class TrayMenu {
 public:
-    enum class Action { None, SkinChanged, ChangeSkin, OpenEncounters, OpenMusicPrivacy, OpenSettings, CheckForUpdates, Exit };
+    enum class Action { None, SkinChanged, ChangeSkin, ChangePerch, OpenEncounters, OpenMusicPrivacy, OpenSettings, CheckForUpdates, Exit };
 
     TrayMenu(const SkinLibrary& library, Preferences& settings);
 
+    PerchLibrary perches;
+    const PerchText& PerchLabels() const;
+    const std::string& PerchId() const { return perchId_; }
+    Perch ActivePerch() const { return perches.Find(perchId_); }
+    PerchMode Mode() const { return mode_; }
+    PerchSpot Spot() const { return spot_; }
+    void SetSpot(PerchSpot spot, bool save);
+    bool SetPerch(std::string_view id, bool enable = true);
+    const wchar_t* SkinLabel(std::string_view id) const;
+    std::string_view SkinChoice(UINT command) const;
+    const PerchLibrary::Entry* PerchChoice(UINT command) const;
     const Skin& ActiveSkin() const { return skin_; }
     const std::string& SkinId() const { return skinId_; }
     PoofMode PoofCloudMode() const { return poofMode_; }
@@ -107,10 +130,17 @@ public:
     void RecordUpdateCheck(std::chrono::seconds time);
     void RefreshStartupRegistration() const;
     bool SetSkin(std::string_view id);
+    enum class Popup { Tray, Choices };
+    // Takes ownership of the short-lived menu and all its submenus.
+    UINT Track(HWND owner, HMENU menu, POINT anchor, Popup kind = Popup::Tray) const;
     HMENU Create(std::wstring_view availableUpdate = {}, music::CaptureStatus musicStatus = music::CaptureStatus::Ready) const;
     Action Select(UINT command);
 
 private:
+    void SetMode(PerchMode mode);
+    PerchSpot spot_;
+    PerchMode mode_ = PerchMode::Off;
+    std::string perchId_;
     Preferences& settings_;
     const SkinLibrary& library_;
     std::string skinId_;

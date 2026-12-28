@@ -158,7 +158,7 @@ void CheckPettingAndSleep(int& failures) {
     Check(pose.alert == 1.0f, "an attend request keeps the cat visibly awake without input", failures);
     idle.animation.ReleaseGuest();
     pose = idle.Hold(100, 60);
-    Check(pose.alert == 0.0f && pose.tailMotion == 0.5f,
+    Check(pose.alert == 0.0f && pose.tailMotion == 1.0f,
           "release restores the cat's real light sleep", failures);
 }
 
@@ -168,8 +168,8 @@ void CheckCatLife(int& failures) {
     cat.Frame(100);
     const auto light = cat.Hold(100, 60);
     Check(awake.alert == 1 && cat.animation.AsleepFromInput() && !cat.animation.DeepAsleep() &&
-          light.eyeOpen == 0 && light.tailMotion == 0.5f && light.dreamCount == 0 && light.earTwitch == 0,
-          "life: six seconds idle enters light sleep with a half-amplitude tail and no Zs", failures);
+          light.eyeOpen == 0 && light.tailMotion == 1.0f && light.dreamCount == 0 && light.earTwitch == 0,
+          "life: six seconds idle enters light sleep with a still-swinging tail and no Zs", failures);
     cat.Frame(123);
     cat.Hold(123, 30);
     Check(!cat.animation.AsleepFromInput(), "life: the existing mouse burst wakes light sleep", failures);
@@ -187,7 +187,10 @@ void CheckCatLife(int& failures) {
 
     cat.Hold(123, 3569);
     Check(!cat.animation.DeepAsleep(), "life: the first light phase lasts the full 30 seconds", failures);
-    const auto deep = cat.Hold(123, 30);
+    const auto settling = cat.Hold(123, 30);
+    Check(cat.animation.DeepAsleep() && settling.tailMotion > 0 && settling.tailMotion < .5f,
+          "life: tail settles gradually into deep sleep", failures);
+    const auto deep = cat.Hold(123, 205);
     Check(cat.animation.DeepAsleep() && deep.eyeOpen == 0 && deep.tailMotion == 0 && deep.dreamCount > 0,
           "life: deep sleep rests the tail and draws Zs", failures);
     cat.Frame(148);
@@ -229,8 +232,10 @@ void CheckCatLife(int& failures) {
     }
     pose = cycle.Hold(100, 15);
     Check(frames >= 12000 && frames <= 18001 && cycle.animation.AsleepFromInput() &&
-          !cycle.animation.DeepAsleep() && pose.tailMotion == 0.5f && pose.tailWave > 0 && pose.earTwitch != 0,
+          !cycle.animation.DeepAsleep() && pose.tailMotion > 0 && pose.tailMotion < .5f && pose.tailWave > 0 && pose.earTwitch != 0,
           "life: deep sleep surfaces to light with a tail ripple and ear flick", failures);
+
+    Check(cycle.Hold(100, 40).tailMotion == .5f, "life: tail returns to half swing after surfacing", failures);
 
     Driver covered;
     covered.Hold(100, 3601);
