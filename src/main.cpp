@@ -676,6 +676,9 @@ struct App {
     Clock::time_point trayFocusHandoffUntil{};
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     bool menuOpen = false;
+    POINT menuPosition{};
+    Surface previewSurface;
+    UINT previewCommand = 0;
     std::optional<DisplayedFrame> displayed;
     struct Arrival { Clock::time_point start; bool reduceMotion; };
     std::optional<Arrival> arrival;
@@ -754,21 +757,17 @@ struct App {
     }
 
     HWND PerchForeground(HWND foreground) {
-        // Windows can briefly report no foreground while dismissing the tray menu.
-        if (!foreground) {
-            return trayPerch && Clock::now() < trayFocusHandoffUntil ? trayPerch : nullptr;
-        }
-        if (!trayPerch && !displayed) return foreground;
-        const HWND target = trayPerch ? trayPerch : displayed->placement.target;
+        // Explorer can take focus before the tray icon callback. Remember
+        // the application even if a maximized window currently has no ledge.
+        if (!foreground) return Clock::now() < trayFocusHandoffUntil ? trayPerch : nullptr;
         const HWND root = GetAncestor(foreground, GA_ROOT);
-        if (root == menuOwner && menuOwner) return target;
-        if (root != target) {
-            wchar_t name[128]{};
-            GetClassNameW(root, name, static_cast<int>(std::size(name)));
-            // The overflow can take focus before Explorer sends an icon callback.
-            if (trayPerch ? IsTrayClass(name) : IsTrayOverflowClass(name)) return target;
-        }
-        trayPerch = nullptr;
+        trayFocusHandoffUntil = Clock::now() + trayFocusHandoff;
+        if (root == menuOwner && menuOwner) return trayPerch;
+        if (foreground == trayPerch) return foreground;
+        wchar_t name[128]{};
+        GetClassNameW(root, name, static_cast<int>(std::size(name)));
+        if (IsTrayClass(name)) return IsWindow(trayPerch) ? trayPerch : nullptr;
+        trayPerch = foreground;
         return foreground;
     }
 
@@ -813,7 +812,6 @@ struct App {
         const auto style = PoofStyleFor(puff, puff && ReduceMotion());
         const bool fade = style == PoofStyle::Fade;
         if (event == PerchEvent::Disappear) {
-            trayPerch = nullptr;
             if (displayed && style != PoofStyle::None) {
                 poofs.emplace_back(displayed->placement, now, fade, &*displayed);
             }
@@ -1108,18 +1106,67 @@ struct App {
     }
 
     void RememberTrayPerch() {
-        // Explorer may already have taken focus by the time the tray callback runs.
-        trayPerch = displayed ? displayed->placement.target : nullptr;
-        trayFocusHandoffUntil = {};
+        if (displayed && displayed->placement.target) trayPerch = displayed->placement.target;
+        trayFocusHandoffUntil = Clock::now() + trayFocusHandoff;
+    }
+
+    // TrackPopupMenu runs its own message loop. Keep the last real frame
+    // and its pixels intact so cancelling a preview never changes preferences,
+    // wakes the cat, restarts an encounter or triggers a poof.
+    void RestorePreview() {
+        if (!previewCommand) return;
+        previewCommand = 0;
+        if (displayed) {
+            const auto& frame = *displayed;
+            Present(overlay, surface, frame.OverlayOrigin(), frame.opacity, false);
+            shelf.Show(overlay, frame.placement, frame.shelfArt, frame.opacity, false);
+        } else {
+            ShowWindow(overlay, SW_HIDE);
+            shelf.Hide();
+        }
+    }
+
+    void PreviewChoice(UINT command) {
+        if (command == previewCommand || Paused()) return;
+        const auto board = trayMenu.PerchChoice(command);
+        const auto skinId = trayMenu.SkinChoice(command);
+        if (!board && skinId.empty()) return RestorePreview();
+
+        DisplayedFrame frame{};
+        if (displayed) frame = *displayed;
+        if (!displayed || (board && !frame.placement.shelf)) {
+            // When there is no ledge, or the perch is switched off, borrow
+            // the tray monitor's work area just for this menu highlight.
+            const auto monitor = MonitorFromPoint(menuPosition, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO info{sizeof(info)};
+            DEVICE_SCALE_FACTOR factor = SCALE_100_PERCENT;
+            GetScaleFactorForMonitor(monitor, &factor);
+            const float scale = factor * trayMenu.CatSize() / 10000.f;
+            Placement placement{};
+            if (!GetMonitorInfoW(monitor, &info) ||
+                !PlaceOnShelf(nullptr, monitor, info.rcWork, scale, trayMenu.Spot(), placement))
+                return RestorePreview();
+            frame = {};
+            frame.placement = placement;
+            frame.pose = displayed ? displayed->pose : cat::Pose{{52, 40}, 0, 0, 1, 1, 1, 1, 0, 0};
+            frame.pose.tailDirection = 1;
+            frame.shelfArt = trayMenu.ActivePerch();
+        }
+        frame.opacity = 255;
+        frame.skin = skinId.empty() ? trayMenu.ActiveSkin() : skins.Find(skinId);
+        if (board) frame.shelfArt = board->skin;
+        if (displayed && frame.skin != displayed->skin) frame.snowScene.reset();
+        if (!frame.skin || !RenderCat(previewSurface, frame) ||
+            !Present(overlay, previewSurface, frame.OverlayOrigin(), frame.opacity, !displayed))
+            return RestorePreview();
+        shelf.Show(overlay, frame.placement, frame.shelfArt, frame.opacity, false);
+        previewCommand = command;
     }
 
     static LRESULT CALLBACK MenuProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR context) {
         auto& app = *reinterpret_cast<App*>(context);
-        if (message == WM_MENUSELECT && app.displayed && app.displayed->shelfArt && HIWORD(w) != 0xffff) {
-            const auto& frame = *app.displayed;
-            const auto entry = (HIWORD(w) & MF_POPUP) ? nullptr : app.trayMenu.PerchChoice(LOWORD(w));
-            app.shelf.Show(app.overlay, frame.placement, entry ? entry->skin : frame.shelfArt, frame.opacity, false);
-        }
+        if (message == WM_MENUSELECT && HIWORD(w) != 0xffff)
+            app.PreviewChoice((HIWORD(w) & MF_POPUP) ? 0 : LOWORD(w));
         return DefSubclassProc(window, message, w, l);
     }
 
@@ -1163,7 +1210,6 @@ struct App {
         if (!menu) return;
         RememberTrayPerch();
         menuOpen = true;
-        POINT menuPosition{};
         GetCursorPos(&menuPosition);
         const HWND previousForeground = GetForegroundWindow();
         ShowWindow(menuOwner, SW_SHOWNOACTIVATE);
@@ -1180,9 +1226,13 @@ struct App {
         ShowWindow(menuOwner, SW_HIDE);
         trayFocusHandoffUntil = Clock::now() + trayFocusHandoff;
         menuOpen = false;
+        // Keep a confirmed preview visible until the normal renderer takes over.
+        const bool confirmed = displayed && command && command == previewCommand &&
+                               (displayed->shelfArt || !trayMenu.SkinChoice(command).empty());
+        if (confirmed) previewCommand = 0;
+        else RestorePreview();
         HandleTrayCommand(command);
-        if (displayed && displayed->shelfArt)
-            shelf.Show(overlay, displayed->placement, trayMenu.ActivePerch(), displayed->opacity, false);
+        if (trayMenu.PerchChoice(command)) Frame(GetForegroundWindow());
     }
 };
 

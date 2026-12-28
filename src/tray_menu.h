@@ -99,6 +99,7 @@ public:
     PerchSpot Spot() const { return spot_; }
     void SetSpot(PerchSpot spot, bool save);
     bool SetPerch(std::string_view id, bool enable = true);
+    std::string_view SkinChoice(UINT command) const;
     const PerchLibrary::Entry* PerchChoice(UINT command) const;
     const Skin& ActiveSkin() const { return skin_; }
     const std::string& SkinId() const { return skinId_; }

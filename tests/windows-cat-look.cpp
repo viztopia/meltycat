@@ -57,6 +57,22 @@ void CheckTurn() {
           "frame gap is capped at 0.08 seconds");
 }
 
+void CheckSleepTail() {
+    Driver d(19);
+    d.Still(359);
+    auto last = cat::TailSpine(d.Step(), true, false).back();
+    float jump = 0;
+    cat::Pose pose{};
+    for (int i = 0; i <= 13 * 60; ++i) {
+        pose = d.Step();
+        const auto tip = cat::TailSpine(pose, true, false).back();
+        jump = std::max(jump, std::hypot(tip.X - last.X, tip.Y - last.Y));
+        last = tip;
+        if (i == 4 * 60) Check(pose.tailMotion == 1, "tail keeps swinging at the start of light sleep");
+    }
+    Check(jump < 2 && pose.tailMotion == .5f, "longhair tail eases into a half swing without a jump");
+}
+
 void CheckWakeBlink() {
     bool once = false, never = false, more = false;
     for (unsigned seed = 1; seed <= 40; ++seed) {
@@ -225,6 +241,7 @@ void CheckDrawing() {
 
 int main() {
     CheckTurn();
+    CheckSleepTail();
     CheckWakeBlink();
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CheckWake(seed, true);

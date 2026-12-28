@@ -145,11 +145,36 @@ void CheckPerches(const SkinLibrary& skins) {
     const auto root = fs::path("build") / ("perch-test-" + std::to_string(GetCurrentProcessId()));
     assert(fs::create_directory(root));
     Preferences settings(root, {});
-    TrayMenu tray(skins, settings);
+    SkinLibrary cats(root / "skins");
+    std::wstring error;
+    auto catFile = ReadSkinFile("skins/black.meltycat", error);
+    assert(catFile);
+    const auto imported = cats.Import(*catFile, error);
+    assert(imported);
+    TrayMenu tray(cats, settings);
     tray.perches = PerchLibrary(root / "perches");
     assert(tray.Mode() == PerchMode::Off && tray.Spot().Default());
     assert(tray.perches.Builtins().size() == 6 && !PerchLibrary::Guide().empty());
     const auto menu = tray.Create();
+    const auto catMenu = GetSubMenu(menu, 0);
+    const auto original = tray.ActiveSkin();
+    size_t count = 0;
+    UINT custom = 0;
+    for (int i = 0; i < GetMenuItemCount(catMenu); ++i) {
+        const UINT command = GetMenuItemID(catMenu, i);
+        const auto id = tray.SkinChoice(command);
+        if (id.empty()) continue;
+        assert(cats.Find(id) && !tray.PerchChoice(command));
+        if (id == imported->id) custom = command;
+        ++count;
+    }
+    assert(count == cats.Builtins().size() + 1 && custom);
+    assert(tray.ActiveSkin() == original && settings.Read("skin").empty());
+    assert(tray.Select(custom) == TrayMenu::Action::SkinChanged && tray.ActiveSkin() == imported->skin);
+    assert(settings.Read("skin") == imported->id);
+    assert(cats.Delete(imported->id));
+    fs::remove(root / "skins");
+    puts("PASS built-in and imported preview choices are read-only until selected");
     const auto shelf = GetSubMenu(menu, 1);
     assert(GetSubMenu(menu, 0) && shelf && GetSubMenu(menu, 2));
     assert(GetMenuState(shelf, 12, MF_BYPOSITION) & MF_GRAYED);
@@ -175,7 +200,6 @@ void CheckPerches(const SkinLibrary& skins) {
     assert(tray.Spot().Default());
     DestroyMenu(menu);
 
-    std::wstring error;
     auto text = ReadSkinFile("perches/maple.meltyperch", error);
     assert(text && cat::IsPerch(*text) && !cat::ParseSkin(*text, error));
     auto entry = tray.perches.Import(*text, error);

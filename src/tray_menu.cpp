@@ -699,6 +699,15 @@ bool TrayMenu::SetPerch(std::string_view id, bool enable) {
     return true;
 }
 
+std::string_view TrayMenu::SkinChoice(UINT command) const {
+    for (const auto& choice : skinChoices)
+        if (choice.command == command) return choice.setting;
+    const auto& custom = library_.CustomSkins();
+    if (command >= firstCustomCommand && command < customPerch && command - firstCustomCommand < custom.size())
+        return custom[command - firstCustomCommand].id;
+    return {};
+}
+
 const PerchLibrary::Entry* TrayMenu::PerchChoice(UINT command) const {
     const auto& entries = command >= customPerch ? perches.CustomSkins() : perches.Builtins();
     const auto index = command - (command >= customPerch ? customPerch : firstPerch);
@@ -810,11 +819,7 @@ TrayMenu::Action TrayMenu::Select(UINT command) {
         return Action::None;
     }
 
-    for (const auto& choice : skinChoices) {
-        if (choice.command == command && SetSkin(choice.setting)) return Action::SkinChanged;
-    }
-    const auto& custom = library_.CustomSkins();
-    if (command >= firstCustomCommand && command - firstCustomCommand < custom.size() &&
-        SetSkin(custom[command - firstCustomCommand].id)) return Action::SkinChanged;
+    const auto id = SkinChoice(command);
+    if (!id.empty() && SetSkin(id)) return Action::SkinChanged;
     return Action::None;
 }

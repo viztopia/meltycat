@@ -364,6 +364,9 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
         nextEarTwitch_ = earTwitchInterval_(random_);
     } else if (dozing && !presentedDozing_) {
         BeginSleep(now);
+    } else if (!awake && presentedAwake_ && !naturalDeep && !dozing) {
+        // Start the visible light nap without rolling new dreams or paw positions.
+        sleepStarted_ = now;
     }
     // Whenever a guest puts the cat to sleep, or stops keeping it up, the nap starts afresh.
     if (presentedAwake_ && !awake && (dozing || guestKeptAwake_)) sleptDeeply_ = false;
@@ -460,10 +463,17 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     bool tuckPaws = false;
     if (awake) {
         tailMotion_ = Approach(tailMotion_, 1.0f, dt / 0.35f);
-    } else if (!stillDuringPeek && (dozing || naturalDeep)) {
+    } else if (!stillDuringPeek) {
+        // This also controls the longhair tail's curvature. Ease through sleep
+        // boundaries instead of snapping the whole plume to a new angle.
+        const float age = std::chrono::duration<float>(now - sleepStarted_).count();
+        const float settle = Smooth01((age - tailFadeStarts) / (tailStops - tailFadeStarts));
+        const float rest = dozing ? 0.f : .5f;
+        const float targetMotion = naturalDeep ? 0.f : 1 - (1 - rest) * settle;
+        tailMotion_ = Approach(tailMotion_, targetMotion, dt / (targetMotion > tailMotion_ ? 1.f : 4.f));
+    }
+    if (!stillDuringPeek && (dozing || naturalDeep)) {
         const float sleepAge = std::chrono::duration<float>(now - sleepStarted_).count();
-        const float settle = std::clamp((sleepAge - tailFadeStarts) / (tailStops - tailFadeStarts), 0.0f, 1.0f);
-        tailMotion_ = naturalDeep ? 0.0f : 1.0f - settle * settle * (3.0f - 2.0f * settle);
         tuckPaws = sleepAge >= pawTuckAt_;
         if (sleepAge >= nextDream_) {
             dreamStarted_ = nextDream_;
@@ -489,8 +499,6 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
             const float phase = std::chrono::duration<float>(now - *inputTwitchAt_).count() / earTwitchDuration;
             if (phase < 1.0f) earTwitch = inputTwitchSide_ * std::sin(pi * phase);
         }
-    } else if (!dozing) {
-        tailMotion_ = 0.5f;
     }
 
     const float tuckStep = poseDt / (tuckPaws ? pawTuckDuration : pawUntuckDuration);
