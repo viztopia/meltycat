@@ -29,16 +29,16 @@ const T = {
     noRoom: 'No room for that on this cat: it already wears too many shapes.',
     itemName: 'Name of this accessory', catName: 'Name', catBy: 'By', catLine: 'One line', catTags: 'Tags',
     anon: 'Cat staff', tagsHint: 'Up to 5, with commas',
-    remix: 'Remix', tryOn: n => `Try on ${n}`, exit: 'Exit', add: 'Add',
+    remix: 'Remix', tryOn: ['Try on', n => ` ${n}`], exit: 'Exit', add: 'Add',
     askExit: "You haven't taken it home yet. Exit and lose it?", exitAnyway: 'Exit anyway', takeHome: 'Take it home',
     myItem: 'My accessory', copyItem: 'Copy text', saveItem: 'Download this accessory', copyBare: 'Copy the bare cat', saveBare: 'Download the bare cat (no accessories)',
     pickCount: (n, room) => n ? `${n} chosen, room for ${room - n} more` : `Room for ${room} more`,
-    itemCopied: 'Copied. Send it to a friend, or paste it into the form to share it.', notFile: "This file isn't a MeltyCat cat or accessory: ",
+    itemCopied: 'Copied. Send it to a friend, or paste it into the form to share it.', notFile: "This file isn't a MeltyCat cat, accessory or perch: ",
     noItemInReply: "That doesn't look like an accessory yet: paste the AI's whole reply.",
     badItem: msg => `That accessory can't be worn yet: ${msg}`, itemOn: n => `${n} is on the cat.`,
     submitPrompt: ({what, name, line, tags, data}) => {
-      const cat = what === 'cat', thing = cat ? 'cat' : 'accessory', file = cat ? 'cats/<folder>/cat.meltycat' : 'accessories/<folder>/item.json';
-      return `Please submit ${data ? `my MeltyCat ${thing} "${name}"` : `the MeltyCat ${thing} in the file I give you`} to the ${cat ? 'gallery' : 'wardrobe'} of the open-source repository meltycat-cattery (https://github.com/viztopia/meltycat-cattery).
+      const [thing, list, file] = {cat: ['cat', 'gallery', 'cats/<folder>/cat.meltycat'], item: ['accessory', 'wardrobe', 'accessories/<folder>/item.json'], perch: ['perch', 'perches', 'perches/<folder>/perch.meltyperch']}[what];
+      return `Please submit ${data ? `my MeltyCat ${thing} "${name}"` : `the MeltyCat ${thing} in the file I give you`} to the ${list} of the open-source repository meltycat-cattery (https://github.com/viztopia/meltycat-cattery).
 
 Before you start, ask me ${data ? '' : "for the file if I haven't given it, "}for anything still blank below (if any). Also ask whether I'd like to star the repository ⭐ It makes the maker's day and helps more people find these cats.
 
@@ -66,8 +66,8 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     nodLater: 'Nods in preview',
     saved: file => `Saved ${file}`, copied: "Copied. Paste it into MeltyCat's Change Skin… window.",
     noCopy: "This browser won't copy here. Use Take it home to download the file instead.",
-    picked: {cat: 'Your cat is copied. Paste it into the form.', item: 'The accessory is copied. Paste it into the form.'},
-    wrongKind: {cat: "That's an accessory. Share it under Your accessory.", item: "That's a cat. Share it under Your cat."},
+    picked: {cat: 'Your cat is copied. Paste it into the form.', item: 'The accessory is copied. Paste it into the form.', perch: 'Your perch is copied. Paste it into the form.'},
+    wrongKind: {cat: "That's a cat. Share it under Your cat.", item: "That's an accessory. Share it under Your accessory.", perch: "That's a perch. Share it under Your perch."},
     copyNow: n => `Copy “${n}”`,
     steps: ['Press <b>Take it home</b> to save the .meltycat file, or <b>Copy text</b>.', 'In the MeltyCat menu, choose <b>Change Skin…</b>.',
       'Drop the file on that window or press <b>Choose File…</b>; you can also paste the text.', 'To change it later, drop the file on this page.'],
@@ -79,7 +79,8 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     poses: [['live', 'Awake'], ['asleep', 'Asleep'], ['hunt', 'Hunting'], ['nod', 'Nodding']],
     copiedWhat: {guide: 'AI guide copied. Paste it into your AI with a photo of your cat.', cat: 'Your cat is copied. Paste it into the form.', prompt: 'Prompt copied. Give it to your coding agent.',
       itemGuide: 'Accessory guide copied. Paste it into your AI and say what you would like.', item: 'The accessory is copied. Paste it into the form.', itemPrompt: 'Prompt copied. Give it to your coding agent.',
-      fileCatPrompt: 'Prompt copied. Give it to your coding agent with the file.', fileItemPrompt: 'Prompt copied. Give it to your coding agent with the file.'},
+      fileCatPrompt: 'Prompt copied. Give it to your coding agent with the file.', fileItemPrompt: 'Prompt copied. Give it to your coding agent with the file.',
+      perch: 'Your perch is copied. Paste it into the form.', perchPrompt: 'Prompt copied. Give it to your coding agent.', filePerchPrompt: 'Prompt copied. Give it to your coding agent with the file.'},
     noSkinInReply: "That doesn't look like a cat yet: paste the AI's whole reply.",
     replyOn: 'Your new cat is on the window.',
     looks: [['left', 'Look left'], ['front', 'Face front'], ['right', 'Look right']],
@@ -106,16 +107,16 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     noRoom: '这只猫身上放不下这件了：形状太多。',
     itemName: '这件配饰的名字', catName: '名字', catBy: '作者', catLine: '一句话简介', catTags: '标签',
     anon: '无名铲屎官', tagsHint: '最多 5 个，用逗号分开',
-    remix: '二创', tryOn: n => `试戴到「${n}」`, exit: '退出', add: '加一件',
+    remix: '二创', tryOn: ['试戴', n => `到「${n}」`], exit: '退出', add: '加一件',
     askExit: '还没带走，退出就没了。', exitAnyway: '直接退出', takeHome: '带它回家',
     myItem: '我的配饰', copyItem: '复制文本', saveItem: '下载这件配饰', copyBare: '复制猫本体', saveBare: '下载猫本体（不含配饰）',
     pickCount: (n, room) => n ? `已选 ${n} 件，还能选 ${room - n} 件` : `还能加 ${room} 件`,
-    itemCopied: '复制好了，可以发给朋友，或者贴进投稿表单。', notFile: '这个文件不是 MeltyCat 的猫或配饰：',
+    itemCopied: '复制好了，可以发给朋友，或者贴进投稿表单。', notFile: '这个文件不是 MeltyCat 的猫、配饰或猫架：',
     noItemInReply: '这里还没有配饰：把 AI 的整段回答都贴进来。',
     badItem: msg => `这件还穿不上：${msg}`, itemOn: n => `${n}穿上了。`,
     submitPrompt: ({what, name, line, tags, data}) => {
-      const cat = what === 'cat', thing = cat ? '猫' : '配饰', file = cat ? 'cats/<文件夹>/cat.meltycat' : 'accessories/<文件夹>/item.json';
-      return `请帮我把${data ? `我的 MeltyCat ${thing}「${name}」` : `我给你的文件里的 MeltyCat ${thing}`}投稿到开源项目 meltycat-cattery（https://github.com/viztopia/meltycat-cattery）的${cat ? '猫列表' : '衣柜'}。
+      const [thing, list, file] = {cat: ['猫', '猫列表', 'cats/<文件夹>/cat.meltycat'], item: ['配饰', '衣柜', 'accessories/<文件夹>/item.json'], perch: ['猫架', '猫架列表', 'perches/<文件夹>/perch.meltyperch']}[what];
+      return `请帮我把${data ? `我的 MeltyCat ${thing}「${name}」` : `我给你的文件里的 MeltyCat ${thing}`}投稿到开源项目 meltycat-cattery（https://github.com/viztopia/meltycat-cattery）的${list}。
 
 开始之前，先问我：${data ? '' : '如果我还没给你文件，先要文件；'}下面没填的信息（如果有）。也顺便问问我要不要给这个仓库点个 Star ⭐ 作者会很开心，也能让更多人看到这些猫。
 
@@ -143,8 +144,8 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     nodLater: '预览时才点头',
     saved: file => `已保存 ${file}`, copied: '复制好了，去 MeltyCat 的「换皮肤…」里粘贴。',
     noCopy: '这个浏览器不让复制，用「带它回家」下载文件吧。',
-    picked: {cat: '你的猫复制好了，去表单里粘贴。', item: '配饰复制好了，去表单里粘贴。'},
-    wrongKind: {cat: '这是一件配饰，请到「你的配饰」里投稿。', item: '这是一只猫，请到「你的猫」里投稿。'},
+    picked: {cat: '你的猫复制好了，去表单里粘贴。', item: '配饰复制好了，去表单里粘贴。', perch: '你的猫架复制好了，去表单里粘贴。'},
+    wrongKind: {cat: '这是一只猫，请到「你的猫」里投稿。', item: '这是一件配饰，请到「你的配饰」里投稿。', perch: '这是一块猫架，请到「你的猫架」里投稿。'},
     copyNow: n => `复制「${n}」`,
     steps: ['点<b>带它回家</b>保存 .meltycat 文件，或者点<b>复制文本</b>。', '在 MeltyCat 的菜单里选<b>换皮肤…</b>。',
       '把文件拖进那个窗口，或者点<b>选择文件…</b>，也可以直接粘贴文本。', '以后想改，把文件拖进这个页面。'],
@@ -156,7 +157,8 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     poses: [['live', '平常'], ['asleep', '睡着'], ['hunt', '捕猎'], ['nod', '点头']],
     copiedWhat: {guide: 'AI 指南复制好了，连同猫的照片一起发给 AI。', cat: '你的猫复制好了，去表单里粘贴。', prompt: '提示词复制好了，交给你的 AI。',
       itemGuide: '配饰指南复制好了，发给 AI，再说你想要什么。', item: '配饰复制好了，去表单里粘贴。', itemPrompt: '提示词复制好了，交给你的 AI。',
-      fileCatPrompt: '提示词复制好了，连同文件交给你的 AI。', fileItemPrompt: '提示词复制好了，连同文件交给你的 AI。'},
+      fileCatPrompt: '提示词复制好了，连同文件交给你的 AI。', fileItemPrompt: '提示词复制好了，连同文件交给你的 AI。',
+      perch: '你的猫架复制好了，去表单里粘贴。', perchPrompt: '提示词复制好了，交给你的 AI。', filePerchPrompt: '提示词复制好了，连同文件交给你的 AI。'},
     noSkinInReply: '这里还没有猫：把 AI 的整段回答都贴进来。',
     replyOn: '你的新猫已经在窗口上了。',
     looks: [['left', '向左看'], ['front', '正脸'], ['right', '向右看']],
@@ -283,57 +285,9 @@ const HEAD_TO_TAIL = ['head', 'ear', 'ruff', 'body', 'farPaw', 'nearPaw', 'paws'
 let state = {cat: null, raw: null, hidden: [], outfit: [], desc: ''};
 let editing = false, previewing = false, tab = 'cats', pick = null, chosen = null, kept = null;
 // While editing the cat holds still so what you place stays put; previewing lets it move as it does at home.
-const holding = () => editing && !previewing;
-
-// The page's halftone: dots on a 45° grid, largest at the top left and shrinking to nothing across the page. The dots
-// stay put; the paper and the dots breathe together, slowly, through soft pairs of colours, ten seconds from one pair to
-// the next. With reduced motion the page stays on the first pair.
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-const PAIRS = [ // [paper, dots]
-  [[251, 245, 238], [244, 166, 150]], // warm paper, peach
-  [[251, 242, 243], [238, 152, 176]], // blush, pink
-  [[246, 243, 251], [182, 164, 232]], // lavender mist, lavender
-  [[234, 243, 252], [110, 168, 232]], // sky mist, sky
-  [[235, 247, 238], [104, 190, 140]], // mint, leaf
-  [[251, 247, 232], [236, 192, 112]], // butter, honey
-], PAIR_SECONDS = 10;
-function tint(t) {
-  const p = (t / PAIR_SECONDS) % PAIRS.length, i = Math.floor(p), k = (1 - Math.cos((p - i) * Math.PI)) / 2;
-  const a = PAIRS[i], b = PAIRS[(i + 1) % PAIRS.length];
-  return [0, 1].map(m => a[m].map((v, n) => Math.round(v + (b[m][n] - v) * k)));
-}
-let dotsAt = 0;
-function halftone(ms = 0) {
-  const c = $('halftone'), d = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
-  if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
-  const g = c.getContext('2d');
-  g.setTransform(d, 0, 0, d, 0, 0);
-  const [paper, dots] = tint(ms / 1000);
-  g.fillStyle = `rgb(${paper.join(',')})`;
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = `rgba(${dots.join(',')},.42)`;
-  const step = 16, max = step * .4, reach = (W + H) * .62;
-  g.beginPath();
-  // Rows half a step apart, every other one shifted half a step: a square grid turned 45°.
-  for (let j = 0, y = 0; y <= H + step; j++, y += step / 2) {
-    for (let x = (j % 2) * step / 2; x <= W + step; x += step) {
-      const f = 1 - (x + y) / reach;
-      if (f <= 0) break;
-      const r = max * Math.pow(f, 1.35);
-      if (r < .35) continue;
-      g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
-    }
-  }
-  g.fill();
-}
-// The colour moves so slowly that a few redraws a second look continuous.
-function breathe(ms) {
-  if (still.matches) { halftone(0); return; }
-  if (ms - dotsAt > 200) { dotsAt = ms; halftone(ms); }
-  requestAnimationFrame(breathe);
-}
-requestAnimationFrame(breathe);
-addEventListener('resize', () => { if (still.matches) halftone(0); });
+const holding = () => editing && !previewing && !perching();
+// On the perches' tab the cat of the moment, being edited or not, lies on the perch (perches.js) instead of the window.
+const perching = () => tab === 'perches';
 let spec = null, specError = null, focus = 'cat';
 const fits = m => state.raw.body === 'longhair' || !LONG_ONLY.includes(m.part);
 const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
@@ -365,7 +319,7 @@ function checkpoint() {
   syncUndo();
 }
 const canUndo = () => undoStack.length > 0 || (lastSnap !== null && snap() !== lastSnap);
-function syncUndo() { for (const b of document.querySelectorAll('.undo')) b.disabled = previewing || !canUndo(); }
+function syncUndo() { for (const b of document.querySelectorAll('.undo')) b.disabled = perching() ? !PerchBench.canUndo() : previewing || !canUndo(); }
 function undo() {
   clearTimeout(snapTimer);
   const target = lastSnap !== null && snap() !== lastSnap ? lastSnap : undoStack.pop();
@@ -378,17 +332,19 @@ function undo() {
   refresh();
   syncUndo();
 }
-for (const b of document.querySelectorAll('.undo')) b.addEventListener('click', undo);
+const undoHere = () => perching() ? PerchBench.undo() : undo();
+for (const b of document.querySelectorAll('.undo')) b.addEventListener('click', undoHere);
 addEventListener('keydown', e => {
-  if (holding() && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !e.target.closest?.('input:not([type=range]):not([type=color]), textarea')) {
-    e.preventDefault(); undo();
+  if ((holding() || editing && perching()) && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !e.target.closest?.('input:not([type=range]):not([type=color]), textarea')) {
+    e.preventDefault(); undoHere();
   }
 });
 // Leaving an edit asks first only if there's something not yet taken home: changed since it started, or since it was
 // last downloaded, copied or shared. `kept` is that last state; null when nothing of it exists anywhere else yet.
 const unsaved = () => editing && snap() !== kept;
 const markKept = () => { kept = snap(); };
-addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+const anyUnsaved = () => unsaved() || PerchBench.unsaved();
+addEventListener('beforeunload', e => { if (anyUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 function rebuild() {
   clearTimeout(snapTimer);
   if (editing) snapTimer = setTimeout(checkpoint, 400);
@@ -397,25 +353,40 @@ function rebuild() {
   const fancy = spec && (spec.eyeLayers.length || [...spec.marks, ...spec.accessories.map(a => a.mark)].some(m => m.fadeTo || m.stroke));
   const note = specError ? T.cantSave + specError : [spec?.ears === 'folded' && T.foldedNeeds, fancy && T.styleNeeds].filter(Boolean).join(' ');
   // Under the take-home buttons while browsing, and in the bar at the bottom while editing.
-  $('takeNote').textContent = standIn() ? '' : note;
-  $('editNote').textContent = note;
-  for (const id of ['takeNote', 'editNote']) $(id).classList.toggle('bad', !!specError);
-  $('download').disabled = $('copy').disabled = !!specError;
+  $('takeNote').textContent = standIn() ? '' : perching() ? PerchBench.T.version : note;
+  $('editNote').textContent = perching() ? PerchBench.T.version : note;
+  for (const id of ['takeNote', 'editNote']) $(id).classList.toggle('bad', !!specError && !perching());
+  $('download').disabled = $('copy').disabled = !!specError && !perching();
 }
 // The stage's window shows what's chosen: the cat's name, line, maker and tags, or, on the accessories, the accessory's.
 function renderDesc() {
   const cat = CATS.find(c => c.id === state.cat), item = standIn() && find(pick);
-  const about = item ? {name: name(item.name), desc: item.line ? name(item.line) : '', by: item.author, date: item.date, tags: (item.tags || []).map(name), licence: item.licence}
+  const about = perching() ? PerchBench.told() : item ? {name: name(item.name), desc: item.line ? name(item.line) : '', by: item.author, date: item.date, tags: (item.tags || []).map(name), licence: item.licence}
     : {name: state.raw?.name || '', desc: state.desc, by: editing ? state.raw?.author || T.anon : cat?.author, date: editing ? '' : cat?.date, tags: splitTags(state.tags), licence: editing ? '' : cat?.licence};
   $('name').readOnly = !editing;
+  $('name').setAttribute('aria-label', perching() ? PerchBench.T.name : NAME_LABEL);
   if (document.activeElement !== $('name')) $('name').value = about.name;
   $('page').classList.toggle('told', !!about.desc);
   $('desc').textContent = about.desc || '';
   $('by').textContent = [about.by && `by ${about.by}`, about.date, about.licence && licenceName(about.licence)].filter(Boolean).join(' · ');
-  $('tags').innerHTML = about.tags.map(t => `<span>#${esc(t)}</span>`).join('');
+  $('tags').innerHTML = (typeof about.tags === 'string' ? splitTags(about.tags) : about.tags).map(t => `<span>#${esc(t)}</span>`).join('');
 }
+const NAME_LABEL = $('name').getAttribute('aria-label');
 const licenceName = l => l.replace(/-/g, ' ').replace(' 1.0', '');
 function refresh() { rebuild(); renderWorn(); renderTune(); markCats(); renderDesc(); syncButtons(); }
+
+// Perches people shared, each file read once; without the gallery, only the app's own are on the shelf.
+async function loadPerches() {
+  try {
+    const list = (await fetch(`${DATA}/index.json`).then(r => r.json())).perches || [];
+    PerchBench.stock((await Promise.all(list.map(async p => {
+      try {
+        const {design} = Perches.open(await fetch(`${DATA}/${p.file}`).then(r => r.text()));
+        return {id: p.id, name: name(p.name), author: p.author, line: name(p.line), tags: (p.tags || []).map(name).join(', '), date: p.date, licence: p.licence, design};
+      } catch (e) { return null; }
+    }))).filter(Boolean));
+  } catch (e) {}
+}
 
 // Raw skins, fetched once.
 const raws = {};
@@ -443,8 +414,11 @@ async function chooseCat(cat) {
 }
 
 // Editing starts from the chosen cat, wearing the chosen accessory if it came from Try on, or from a cat brought in.
+// The perch comes along, to be changed on its own tab.
 function startEdit(then = 'cat', fresh = false) {
+  if (!editing) PerchBench.begin();
   editing = true;
+  if (tab === 'items') tab = 'cats';
   previewing = false;
   // A remix of a gallery cat is yours: the maker starts empty, and a file left so reads "Cat staff".
   if (state.cat) delete state.raw.author;
@@ -466,13 +440,14 @@ function leave() {
   editing = false;
   previewing = false;
   kept = null;
-  tab = 'cats';
+  PerchBench.end();
   showMode();
   chooseCat(CATS.find(c => c.id === chosen) || CATS[0]).then(() => document.querySelector('#catGrid .card[aria-pressed=true]')?.scrollIntoView({block: 'nearest'}));
 }
 // Leaving with something not taken home offers to take it home on the way out.
-const takeHomeThen = then => [T.takeHome, () => { $('download').click(); then(); }];
-const exitEdit = () => unsaved() ? ask(T.askExit, T.exitAnyway, leave, takeHomeThen(leave)) : leave();
+const takeHomeThen = then => [T.takeHome, () => { takeCat(); then(); }];
+const takeAll = () => { if (unsaved()) takeCat(); if (PerchBench.unsaved()) takePerch(); };
+const exitEdit = () => anyUnsaved() ? ask(T.askExit, T.exitAnyway, leave, [T.takeHome, () => { takeAll(); leave(); }]) : leave();
 
 // A cat from a file or an AI's reply goes straight into editing.
 function openText(text, fresh = false) {
@@ -481,8 +456,8 @@ function openText(text, fresh = false) {
   const outfit = Wardrobe.cleanOutfit(undress(raw), find);
   bareOf(raw);
   state = {cat: null, raw, hidden: [], outfit, desc: '', tags: ''};
+  turnTo('cats');
   startEdit('cat', fresh);
-  refresh();
   return true;
 }
 
@@ -723,11 +698,13 @@ const EDIT_BUTTONS = [$('tuneBtn'), $('tuneTop')];
 const PENCIL = 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4', CROSS = 'M6 6l12 12M18 6 6 18';
 const HANGER = 'M10 6.5a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.7m0 0 8.4 6c.9.6.5 2-.6 2H4.2c-1.1 0-1.5-1.4-.6-2L12 10';
 function syncButtons() {
-  const label = editing ? T.exit : tab === 'items' ? T.tryOn(state.raw?.name || T.myCat) : T.remix;
+  // Whom it is tried on is left out by the tabs when there's little room (skins.css).
+  const [label, whom] = editing ? [T.exit] : tab === 'items' ? [T.tryOn[0], T.tryOn[1](state.raw?.name || T.myCat)] : [T.remix];
   for (const b of EDIT_BUTTONS) {
     b.hidden = !editing && tab === 'items' && !pick;
     b.setAttribute('aria-pressed', editing);
-    b.querySelector('span').textContent = label;
+    b.querySelector('span').innerHTML = esc(label) + (whom ? `<i>${esc(whom)}</i>` : '');
+    b.title = whom ? label + whom : '';
     b.querySelector('.ico').innerHTML = `<path d="${editing ? CROSS : tab === 'items' ? HANGER : PENCIL}"/>`;
   }
 }
@@ -965,12 +942,13 @@ $('tunebox').addEventListener('input', e => {
 // Renaming on the stage's window renames the cat being edited.
 $('name').addEventListener('input', e => {
   if (!editing) return;
+  if (perching()) { PerchBench.tell('name', e.target.value); return; }
   state.raw.name = e.target.value.trim() || T.myCat;
   const field = document.querySelector('#tunebox [data-cat="name"]'); if (field) field.value = e.target.value;
   rebuild(); renderWorn(); syncButtons();
 });
 
-// Browsing has two tabs; editing hides them and shows the controls instead.
+// Browsing has three tabs: cats, accessories, perches. Editing has two, the cat and its perch, each with its controls.
 function startUndo() { clearTimeout(snapTimer); undoStack.length = 0; lastSnap = snap(); syncUndo(); }
 // On the accessories, the stage shows the chosen one on a see-through stand-in cat.
 const standIn = () => !editing && tab === 'items' && !!pick;
@@ -998,38 +976,55 @@ function showMode() {
   nod.disabled = holding();
   nod.title = holding() ? T.nodLater : '';
   if (holding() && poseMode === 'nod') document.querySelector('#poses [data-p="live"]').click();
-  $('previewBtn').hidden = !editing;
+  $('previewBtn').hidden = !editing || perching();
   $('previewBtn').setAttribute('aria-pressed', previewing);
   $('previewBar').hidden = !previewing;
   for (const id of ['worn', 'tunebox']) { $(id).inert = previewing; $(id).classList.toggle('dim', previewing); }
   $('importBtn').disabled = previewing;
   syncUndo();
-  $('tabs').hidden = editing;
-  $('editHint').hidden = !editing;
+  $('tab-cats').setAttribute('aria-controls', editing ? 'tune' : 'cats');
+  $('tab-items').hidden = editing;
   for (const t of document.querySelectorAll('.tab')) {
-    const on = t.getAttribute('aria-controls') === tab;
+    const on = tabOf(t) === tab;
     t.setAttribute('aria-selected', on);
     t.tabIndex = on ? 0 : -1;
   }
   $('cats').hidden = editing || tab !== 'cats';
   $('items').hidden = editing || tab !== 'items';
-  $('tune').hidden = !editing;
+  $('perchPanel').hidden = !perching();
+  $('work').classList.toggle('hang', perching());
+  $('work').classList.toggle('editing', editing);
+  // The stage is drawn a little larger on a perch.
+  size();
+  if (perching()) PerchBench.draw();
+  canvas.setAttribute('aria-label', perching() ? PerchBench.T.stage : CAT_LABEL);
+  $('tune').hidden = !editing || perching();
   for (const b of document.querySelectorAll('.undo')) b.hidden = !editing;
-  $('makeBtn').hidden = $('shareFile').hidden = editing;
+  $('makeBtn').hidden = editing;
+  $('makeBtn').textContent = perching() ? PerchBench.T.make : MAKE;
+  $('shareFile').hidden = editing;
   $('shareBtn').hidden = !editing;
   $('take').hidden = editing;
-  $('download').querySelector('span').textContent = standIn() ? T.saveItem : T.takeHome;
+  $('download').querySelector('span').textContent = perching() ? PerchBench.T.take : standIn() ? T.saveItem : T.takeHome;
   $('finish').hidden = !editing;
+  document.querySelector('[data-takehome]').textContent = perching() ? PerchBench.T.take : T.takeHome;
   if (!editing && tab === 'cats') renderCats();
   renderItems();
   refresh();
 }
-for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => { tab = t.getAttribute('aria-controls'); showMode(); });
+const tabOf = t => t.id.slice('tab-'.length), MAKE = $('makeBtn').textContent;
+function turnTo(to) {
+  tab = to;
+  previewing = false;
+  history.replaceState(null, '', perching() ? '#perches' : location.pathname + location.search);
+}
+const openTab = to => { turnTo(to); showMode(); };
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => openTab(tabOf(t)));
 const setPreview = on => { previewing = on; showMode(); };
 $('previewBtn').addEventListener('click', () => setPreview(!previewing));
 $('endPreview').addEventListener('click', () => setPreview(false));
 // Editing ends in the bench's own footer, where the eye already is.
-document.querySelector('[data-takehome]').addEventListener('click', () => $('download').click());
+document.querySelector('[data-takehome]').addEventListener('click', () => perching() ? takePerch() : takeCat());
 document.querySelector('[data-copyhome]').addEventListener('click', () => $('copy').click());
 
 // Take it home. Each cat or accessory taken, downloaded or copied, adds one to its count (/api/hit): a remix counts for
@@ -1045,17 +1040,31 @@ function download(text, file) {
   a.download = file;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  markKept();
   toast(T.saved(file));
 }
 // Browsing the accessories, the same buttons give the chosen accessory as it is, the way a worn one is given while editing.
 const pickedText = () => { const i = find(pick); return JSON.stringify(Wardrobe.bake(i, {}, i.imported ? i.from : i.id), null, 1); };
+function takeCat() {
+  download(JSON.stringify(output(), null, 1), `${slug(state.raw.name)}.meltycat`);
+  markKept();
+  count('cat', state.cat, 'download');
+}
+function takePerch() {
+  download(PerchBench.text(), `${slug(PerchBench.name(), 'perch')}.meltyperch`);
+  PerchBench.markKept();
+  count('perch', PerchBench.origin(), 'download');
+}
 $('download').addEventListener('click', () => {
-  if (standIn()) { download(pickedText(), `${slug(name(find(pick).name), 'accessory')}.json`); count('item', originOf(find(pick)), 'download'); }
-  else { download(JSON.stringify(output(), null, 1), `${slug(state.raw.name)}.meltycat`); count('cat', state.cat, 'download'); }
+  if (perching()) takePerch();
+  else if (standIn()) { download(pickedText(), `${slug(name(find(pick).name), 'accessory')}.json`); count('item', originOf(find(pick)), 'download'); }
+  else takeCat();
 });
 $('copy').addEventListener('click', async () => {
   const item = standIn();
+  if (perching()) {
+    try { await navigator.clipboard.writeText(PerchBench.text()); PerchBench.markKept(); toast(PerchBench.T.copied); count('perch', PerchBench.origin(), 'copy'); } catch (e) { toast(T.noCopy); }
+    return;
+  }
   try {
     await navigator.clipboard.writeText(item ? pickedText() : JSON.stringify(output(), null, 1));
     if (!item) markKept();
@@ -1066,8 +1075,9 @@ $('copy').addEventListener('click', async () => {
 $('needs').textContent = T.needs;
 const HOW_TITLE = $('howTitle').textContent;
 $('how').addEventListener('click', () => {
-  $('howTitle').textContent = standIn() ? T.itemHow : HOW_TITLE;
-  $('steps').innerHTML = (standIn() ? T.itemSteps : T.steps).map(s => `<li>${s}</li>`).join('');
+  $('howTitle').textContent = perching() ? PerchBench.T.how : standIn() ? T.itemHow : HOW_TITLE;
+  $('needs').textContent = perching() ? PerchBench.T.needs : T.needs;
+  $('steps').innerHTML = (perching() ? PerchBench.T.steps : standIn() ? T.itemSteps : T.steps).map(s => `<li>${s}</li>`).join('');
   $('howto').showModal();
 });
 $('close').addEventListener('click', () => $('howto').close());
@@ -1110,9 +1120,11 @@ const COPY = {guide: guideText, cat: async () => catText(),
   prompt: async () => T.submitPrompt({what: 'cat', name: state.raw.name || T.myCat, line: state.desc, tags: splitTags(state.tags).join(', '), data: catText()}),
   itemGuide: itemGuideText, item: async () => bakedText(shared()),
   itemPrompt: async () => T.submitPrompt({what: 'item', ...itemAbout(), data: bakedText(shared())}),
-  fileCatPrompt: async () => T.submitPrompt({what: 'cat'}), fileItemPrompt: async () => T.submitPrompt({what: 'item'})};
+  fileCatPrompt: async () => T.submitPrompt({what: 'cat'}), fileItemPrompt: async () => T.submitPrompt({what: 'item'}),
+  perch: async () => PerchBench.text(), perchPrompt: async () => { const {desc, tags} = PerchBench.told(); return T.submitPrompt({what: 'perch', name: PerchBench.name(), line: desc, tags: splitTags(tags).join(', '), data: PerchBench.text()}); },
+  filePerchPrompt: async () => T.submitPrompt({what: 'perch'})};
 // Copying the cat or one of its accessories to share counts as taking it home.
-const KEEPS = ['cat', 'prompt', 'item', 'itemPrompt'];
+const KEEPS = {cat: markKept, prompt: markKept, item: markKept, itemPrompt: markKept, perch: PerchBench.markKept, perchPrompt: PerchBench.markKept};
 // A new or removed item changes its slot's card frame, so that slot's pictures are drawn again.
 function forgetFrames(slot) { delete slotFrames[slot]; for (const i of LIB) if (i.slot === slot) delete pics[i.id]; }
 // The make dialog has two ways (with AI, by hand) and each does a cat or an accessory; the share dialog only the latter.
@@ -1147,7 +1159,7 @@ function syncItemForm() {
 }
 $('wornSel').addEventListener('change', syncItemForm);
 for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(await COPY[b.dataset.copy]()); if (KEEPS.includes(b.dataset.copy)) markKept(); toast(T.copiedWhat[b.dataset.copy]); } catch (e) { toast(T.noCopy); }
+  try { await navigator.clipboard.writeText(await COPY[b.dataset.copy]()); KEEPS[b.dataset.copy]?.(); toast(T.copiedWhat[b.dataset.copy]); } catch (e) { toast(T.noCopy); }
 });
 function openGuide(id, tab, mode) {
   if (tab || mode || id === 'share') dialogTab($(id), tab, mode);
@@ -1155,14 +1167,18 @@ function openGuide(id, tab, mode) {
     const n = state.raw?.name || '';
     const line = state.desc || '';
     $('formLink').href = `https://github.com/viztopia/meltycat-cattery/issues/new?template=submit-cat.yml&title=${encodeURIComponent('Cat: ' + n)}&name=${encodeURIComponent(n)}${line ? `&line=${encodeURIComponent(line)}` : ''}${splitTags(state.tags).length ? `&tags=${encodeURIComponent(splitTags(state.tags).join(', '))}` : ''}`;
+    const perch = PerchBench.told(), q = encodeURIComponent, tags = splitTags(perch.tags).join(', ');
+    $('perchFormLink').href = `https://github.com/viztopia/meltycat-cattery/issues/new?template=submit-perch.yml&title=${q('Perch: ' + PerchBench.name())}&name=${q(PerchBench.name())}${perch.desc ? `&line=${q(perch.desc)}` : ''}${tags ? `&tags=${q(tags)}` : ''}`;
   }
   if (!$(id).open) $(id).showModal();
   // Opening puts focus on the first tab; it goes to the chosen one instead, without a ring until the keyboard is used.
   $(id).querySelector('[data-dt][aria-selected=true]').focus({focusVisible: false});
 }
-$('makeBtn').addEventListener('click', () => openGuide('make'));
-$('shareBtn').addEventListener('click', () => openGuide('share'));
-$('shareFile').addEventListener('click', () => openGuide('share'));
+$('makeBtn').addEventListener('click', () => perching() ? $('makePerch').showModal() : openGuide('make'));
+// On the perches, sharing starts at Your perch; leaving them, at the cat again.
+const share = () => openGuide('share', perching() ? 'perch' : $('share').dataset.sub === 'perch' ? 'cat' : undefined);
+$('shareBtn').addEventListener('click', share);
+$('shareFile').addEventListener('click', share);
 for (const b of document.querySelectorAll('[data-openfile]')) b.addEventListener('click', () => { $('share').close(); $('file').click(); });
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
 // An AI's reply usually wraps the skin in words or a code block: take from its first { to its last }.
@@ -1185,11 +1201,13 @@ function addItem(raw, fresh = false) {
   const no = wear(added);
   if (no) { LIB.shift(); toast(no); return false; }
   forgetFrames(added.slot);
+  turnTo('cats');
   if (!editing) startEdit(state.outfit.length - 1, fresh);
-  else { if (fresh) kept = null; refresh(); }
+  else { if (fresh) kept = null; showMode(); }
   toast(T.itemOn(name(added.name)));
   return true;
 }
+const isPerch = o => o?.format === 'meltycat-perch';
 const isItem = o => o && typeof o === 'object' && !Array.isArray(o) && 'slot' in o && 'shapes' in o && !('palette' in o);
 $('useItem').addEventListener('click', () => {
   const t = $('itemReply').value, a = t.indexOf('{'), z = t.lastIndexOf('}');
@@ -1212,20 +1230,24 @@ $('pickFile').addEventListener('change', async e => {
   const text = await f.text();
   let raw;
   try { raw = JSON.parse(text); } catch (e) { toast(T.notFile + e.message); return; }
-  if (isItem(raw) !== (pickKind === 'item')) { toast(T.wrongKind[pickKind]); return; }
-  try { if (pickKind === 'item') Wardrobe.checkItem(raw); else MeltyCat.parseSkin(text); }
-  catch (e) { toast((pickKind === 'item' ? T.badItem : m => T.notSkin + m)(e.message)); return; }
+  const kind = isPerch(raw) ? 'perch' : isItem(raw) ? 'item' : 'cat';
+  if (kind !== pickKind) { toast(T.wrongKind[kind]); return; }
+  try { ({cat: () => MeltyCat.parseSkin(text), item: () => Wardrobe.checkItem(raw), perch: () => Perches.open(text)})[kind](); }
+  catch (e) { toast({cat: m => T.notSkin + m, item: T.badItem, perch: m => PerchBench.T.notPerch + m}[kind](e.message)); return; }
   pickText = text;
   b.textContent = T.copyNow(raw.name ? name(raw.name) : f.name);
   b.hidden = false;
 });
 
-// Import, or a file dropped anywhere: a cat or an accessory, told apart by what's in it.
+// Import, or a file dropped anywhere: a cat, an accessory or a perch, told apart by what's in it.
 async function openFile(f) {
   const text = await f.text();
   let raw;
   try { raw = JSON.parse(text); } catch (e) { toast(T.notFile + e.message); return; }
-  if (isItem(raw)) { if (addItem(raw)) $('make').close(); }
+  if (isPerch(raw)) {
+    try { PerchBench.open(text); } catch (e) { toast(PerchBench.T.notPerch + e.message); return; }
+    for (const id of ['make', 'makePerch']) $(id).close();
+  } else if (isItem(raw)) { if (addItem(raw)) $('make').close(); }
   else guard(() => { if (openText(text)) $('make').close(); });
 }
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
@@ -1234,7 +1256,7 @@ addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.fil
 
 // The stage.
 const HEADROOM = 24, PAD = 30, FW = 224;
-const canvas = $('cat'), ctx = canvas.getContext('2d');
+const canvas = $('cat'), ctx = canvas.getContext('2d'), CAT_LABEL = canvas.getAttribute('aria-label');
 const anim = new MeltyCat.Animation(), groove = new MeltyCat.Groove();
 let k = 1, drawn = '', mouse = null, lastInput = null, poseMode = 'live', look = null, nextBeat = 0, lastPose = null, first = true;
 const POSES = T.poses;
@@ -1459,11 +1481,17 @@ function tick(ms) {
   requestAnimationFrame(tick);
 }
 
-const openFromHash = () => { if (state.raw && ['#make', '#share'].includes(location.hash)) openGuide(location.hash.slice(1)); };
+const openFromHash = () => {
+  if (!state.raw) return;
+  if (['#make', '#share'].includes(location.hash)) openGuide(location.hash.slice(1));
+  else if (location.hash === '#perches' && !perching()) openTab('perches');
+};
 addEventListener('hashchange', openFromHash);
+PerchBench.start({toast, noCopy: T.noCopy, changed: () => { syncUndo(); if (perching() && state.raw) renderDesc(); }, edit: () => { turnTo('perches'); if (editing) showMode(); else startEdit(); }});
 (async () => {
+  if (location.hash === '#perches') tab = 'perches';
   renderItemFilters(); renderCatFilters();
-  [CATS] = await Promise.all([loadCats(), loadItems()]);
+  [CATS] = await Promise.all([loadCats(), loadItems(), loadPerches()]);
   await Promise.all(CATS.map(c => rawOf(c).then(raw => { c.body = raw.body; if (!c.name) c.name = raw.name; }).catch(() => {})));
   await chooseCat(CATS[0]);
   showMode();
@@ -1476,5 +1504,6 @@ addEventListener('hashchange', openFromHash);
 // A language picked from the menu is remembered, so the site stops choosing one by country or browser.
 document.addEventListener('click', e => {
   const a = e.target.closest('a[hreflang]');
+  if (a && location.hash === '#perches') a.hash = location.hash;
   if (a) document.cookie = `lang=${a.hreflang.startsWith('zh') ? 'zh' : 'en'}; path=/; max-age=31536000; samesite=lax; secure`;
 });

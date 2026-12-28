@@ -260,8 +260,8 @@ dialog.guide select{font:inherit;font-weight:700;padding:5px 10px;border-radius:
 .tunebox .about{display:grid;gap:4px;margin:2px 0 4px;font-size:14px}
 .tunebox .about p{margin:0}
 .tunebox .about .by{font-size:12px;font-weight:700;opacity:.6}
-.tunebox .itemname{margin:4px 0 0;padding:2px 6px;border:0;border-radius:8px;background:none;color:inherit;font:850 20px Fraunces,"PingFang SC","Microsoft YaHei",sans-serif;font-variation-settings:"SOFT" 100;outline:1.5px dashed rgba(29,27,46,.35);outline-offset:-1.5px;width:100%;max-width:340px}
-.tunebox .itemname:focus{outline:2px solid var(--ink)}
+:is(.tunebox,#perchParts) .itemname{margin:4px 0 0;padding:2px 6px;border:0;border-radius:8px;background:none;color:inherit;font:850 20px Fraunces,"PingFang SC","Microsoft YaHei",sans-serif;font-variation-settings:"SOFT" 100;outline:1.5px dashed rgba(29,27,46,.35);outline-offset:-1.5px;width:100%;max-width:340px}
+:is(.tunebox,#perchParts) .itemname:focus{outline:2px solid var(--ink)}
 .worn .chip.add{width:34px;padding:0;justify-content:center}
 .worn .chip.add svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 /* The picker that adds an accessory while editing: the accessories' cards, scrolling inside the dialog. */
@@ -287,11 +287,66 @@ dialog.ask{max-width:min(400px,92vw)}
 dialog.ask p{margin:0 0 16px;font-weight:700}
 dialog.ask .acts{display:flex;gap:8px}
 /* A dashed cat's name, maker and line, edited where they're shown. */
-.tunebox .fields{display:grid;gap:6px}
-.tunebox .field{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800}
-.tunebox .field span{flex:none;width:5.5em;opacity:.6}
-.tunebox .field input{flex:1;min-width:0;padding:5px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:700;outline:1.5px dashed rgba(29,27,46,.35);outline-offset:-1.5px}
-.tunebox .field input:focus{outline:2px solid var(--ink)}
+:is(.tunebox,#perchParts) .fields{display:grid;gap:6px}
+:is(.tunebox,#perchParts) .field{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800}
+:is(.tunebox,#perchParts) .field span{flex:none;width:5.5em;opacity:.6}
+:is(.tunebox,#perchParts) .field input{flex:1;min-width:0;padding:5px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:700;outline:1.5px dashed rgba(29,27,46,.35);outline-offset:-1.5px}
+:is(.tunebox,#perchParts) .field input:focus{outline:2px solid var(--ink)}
 .tailrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .tailrow>span{font-size:13px;font-weight:800;opacity:.6}
 .tailrow .hint2{flex-basis:100%}
+/* On the perches' tab the window fills up, as it does when the cat needs a perch: no ledge left outside, so the cat lies
+   on its board inside. --right and --top move the cat and its perch in from the window's corner. */
+/* Behind a perch, drawing paper in the colour of the page's dots and with their step. A heavy line meets the top of the board. */
+#wall{position:absolute;inset:0;border-radius:inherit;overflow:hidden;visibility:hidden}
+#wall::before,#wall::after{--cell:16px;content:"";position:absolute;inset:0;opacity:.13;background:linear-gradient(currentColor 1px,transparent 1px) 50% var(--top)/var(--cell) var(--cell),linear-gradient(90deg,currentColor 1px,transparent 1px) 50% var(--top)/var(--cell) var(--cell)}
+#wall::after{--cell:96px;opacity:.22;background-position:calc(50% + 8px) var(--top)}
+.hang #wall{visibility:visible}
+.hang .bar{position:relative;z-index:1}
+#perch{position:absolute;right:calc(var(--right) - 10px*var(--k));top:calc(var(--top) - 116px*var(--k));width:calc(226px*var(--k));height:calc(176px*var(--k));z-index:2;visibility:hidden;pointer-events:none}
+.hang .win{--k:1.7;--right:calc(50% - 98px*var(--k));--top:calc(116px*var(--k) + 46px);margin:0;height:calc(232px*var(--k) + 54px)}
+@media(max-width:1160px),(max-height:780px){.hang .win{--k:1.42}}
+.hang #cat{right:calc(var(--right) - 72px*var(--k));top:calc(var(--top) - 102px*var(--k))}
+.hang .page{position:absolute;left:0;bottom:0;z-index:1;width:68%;padding:0 0 18px 22px}
+.hang .page.told{padding-top:0}
+.hang .page.told .desc{max-width:none;font-size:15px;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+.hang :is(.page>b,#wearing),.filters[hidden],.chip[hidden]{display:none}
+.hang #perch{visibility:visible}
+.tool{flex:none}
+.tunebtn i{font-style:normal;white-space:pre}
+/* Three tabs and the buttons in one row: on a middling window import and preview keep only their icons, on a narrow one
+   the tabs have a row to themselves. */
+@media(min-width:901px) and (max-width:1400px){.topbar .importbtn{padding:0 12px}.topbar .importbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@media(max-width:1400px){.topbar .tunebtn i{display:none}}
+@media(min-width:901px) and (max-width:1160px){.tab{font-size:19px}.tabs{gap:14px}.topbar{gap:10px}}
+@media(min-width:901px) and (max-width:1010px){.tabs{flex-basis:100%}}
+@media(max-width:620px){.editing .tabs,html:lang(en) .tabs{flex-basis:100%}}
+#perchParts{display:grid;gap:18px}
+#perchParts .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#perchParts :is(.parts-cup,.parts-cord){grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px}
+#perchParts :is(.parts-shelf,.parts-board) .pic{aspect-ratio:10/7}
+#perchParts :is(.grid,.tint,.linkish)[hidden]{display:none}
+#perchParts :is(.parts-cup,.parts-cord) .txt{padding-top:9px;text-align:center}
+#perchParts :is(.parts-cup,.parts-cord) b{font-size:13.5px}
+.pic.no{display:grid;place-items:center;color:rgba(29,27,46,.3)}
+.pic.no svg{width:38%;height:38%}
+.tint{display:grid;gap:10px}
+.tint .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:26px}
+.tint h4{margin:0;font-size:15px;font-weight:900}
+.tint .linkish{font-size:14px}
+#perchNote{color:#9B1C31;font-weight:700}
+.tunepanel .edithint{display:block}
+@media(max-width:900px){
+  /* On a phone what is said of a perch goes under it. While its parts and colours are chosen below, only the perch stays
+     in sight. */
+  .work.hang{display:block}
+  .hang :is(.left,.stage){display:contents}
+  .hang .win{--k:.85;margin:0 -6px;height:auto;padding-top:calc(228px*var(--k) + 6px)}
+  .hang .bar{position:absolute;left:0;top:0;width:100%}
+  .hang .page{position:relative;width:auto;padding:0 18px 16px}
+  .hang .page.told .desc{max-width:62%}
+  .hang.editing .win{position:sticky;top:6px;z-index:5;padding-top:0;height:calc(228px*var(--k) + 50px);background:var(--sheet);box-shadow:inset 0 0 0 1px var(--line),0 18px 30px -26px rgba(30,15,70,.45)}
+  .hang.editing .page{display:none}
+  .hang .links{margin-bottom:22px}
+}
+@media(max-width:620px){.tunepanel .edithint{display:none}}

@@ -68,3 +68,10 @@ and in `llms.txt` if the facts there changed.
 The few words the script writes itself (hints, terminal lines, cat names) are in the `TEXT` table at the top of
 `site.js`, keyed by the page's `lang`. A change to the page's wording goes into both files; a new language is a
 new folder, a `TEXT` entry, a menu item in every page, and a `sitemap.xml` entry with its `hreflang` links.
+
+## The Skins page's perches
+
+`public/perches/parts.js` holds the boards, cups and cords the six built-in perches are drawn from, and bakes any mix of
+them into the plain shapes of a `.meltyperch` file; it also writes which parts and colours were used (`parts`), which
+only the page reads. `public/skins/perches.js` is the tab: browsing, the six ready-made ones; under Remix, beside the cat, their parts and colours, name, maker, line and tags. Perches people shared come from the cattery's index (`perches`) and stand first. `public/perches/guide.md` is a copy of `perches/GUIDE.md`. `node tests/website-perches.mjs` checks
+that the ready-made sets come out exactly as the app's files, and every mix as a file the app takes.
