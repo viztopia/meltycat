@@ -16,6 +16,77 @@ constexpr UINT encountersCommand = 31;
 constexpr UINT musicCommand = 32;
 constexpr UINT musicPrivacyCommand = 33;
 constexpr UINT settingsCommand = 34;
+constexpr UINT firstMode = 81, changePerch = 84, resetPosition = 85, firstPerch = 90, customPerch = 30000;
+constexpr PerchText perchTexts[]{
+    {L"猫", L"猫架", L"换猫架…", L"回到默认位置", L"把猫架文件拖到这里，或按 Ctrl+V 粘贴猫架内容",
+     L"已复制。把指南发给 AI，说说你想要什么样的猫架，再把它生成的内容导入这里。",
+     {L"关闭", L"全屏时出现", L"一直出现"}, {L"浅枫木", L"原木", L"蘸色", L"树枝", L"麻绳", L"树皮"}},
+    {L"貓", L"貓架", L"換貓架…", L"回到預設位置", L"把貓架檔案拖到這裡，或按 Ctrl+V 貼上貓架內容",
+     L"已複製。把指南傳給 AI，說說你想要什麼樣的貓架，再把它產生的內容匯入這裡。",
+     {L"關閉", L"全螢幕時出現", L"一直出現"}, {L"淺楓木", L"原木", L"蘸色", L"樹枝", L"麻繩", L"樹皮"}},
+    {L"Cat", L"Perch", L"Change Perch…", L"Reset Position", L"Drop a perch file here, or press Ctrl+V to paste one",
+     L"Copied. Send the guide to an AI, say what perch you would like, then import what it writes here.",
+     {L"Off", L"In Full Screen", L"Always"}, {L"Maple", L"Honey Wood", L"Dipped", L"Branch", L"Sisal", L"Live Edge"}},
+    {L"猫", L"キャットステップ", L"キャットステップを変更…", L"初期位置に戻す",
+     L"キャットステップのファイルをここにドロップするか、Ctrl+V で内容を貼り付けてください",
+     L"コピーしました。ガイドを AI に送り、どんなキャットステップが欲しいか伝えて、生成された内容をここに読み込んでください。",
+     {L"オフ", L"フルスクリーン時", L"常に表示"}, {L"メープル", L"ハニーウッド", L"ツートン", L"小枝", L"麻縄", L"耳付き板"}},
+    {L"고양이", L"캣선반", L"캣선반 바꾸기…", L"기본 위치로",
+     L"캣선반 파일을 여기에 끌어 놓거나 Ctrl+V로 내용을 붙여 넣으세요",
+     L"복사했습니다. 가이드를 AI에 보내고 어떤 캣선반을 원하는지 말한 뒤, 만들어 준 내용을 여기로 가져오세요.",
+     {L"끄기", L"전체 화면일 때", L"항상"}, {L"단풍나무", L"꿀빛 원목", L"투톤", L"나뭇가지", L"삼줄", L"우드슬랩"}},
+    {L"Gato", L"Repisa", L"Cambiar repisa…", L"Restablecer posición",
+     L"Suelta aquí un archivo de repisa o pulsa Ctrl+V para pegar su contenido",
+     L"Copiado. Envía la guía a una IA, dile qué repisa te gustaría e importa aquí lo que te devuelva.",
+     {L"Desactivada", L"En pantalla completa", L"Siempre"}, {L"Arce", L"Madera miel", L"Bicolor", L"Rama", L"Sisal", L"Borde natural"}},
+    {L"Chat", L"Perchoir", L"Changer de perchoir…", L"Réinitialiser la position",
+     L"Déposez un fichier de perchoir ici, ou appuyez sur Ctrl+V pour coller son contenu",
+     L"Copié. Envoyez le guide à une IA, dites-lui quel perchoir vous aimeriez, puis importez ici ce qu’elle vous renvoie.",
+     {L"Désactivé", L"En plein écran", L"Toujours"}, {L"Érable", L"Bois miel", L"Bicolore", L"Branche", L"Sisal", L"Bord brut"}},
+    {L"Кошка", L"Полочка", L"Сменить полочку…", L"Вернуть на место",
+     L"Перетащите сюда файл полочки или нажмите Ctrl+V, чтобы вставить его содержимое",
+     L"Скопировано. Отправьте гайд ИИ, расскажите, какую полочку хотите, а затем импортируйте сюда полученный результат.",
+     {L"Выключено", L"В полноэкранном режиме", L"Всегда"}, {L"Клён", L"Медовое дерево", L"Двухцветная", L"Ветка", L"Сизаль", L"Живой край"}},
+    {L"แมว", L"ชั้นแมว", L"เปลี่ยนชั้นแมว…", L"กลับตำแหน่งเริ่มต้น",
+     L"ลากไฟล์ชั้นแมวมาวางที่นี่ หรือกด Ctrl+V เพื่อวางเนื้อหา",
+     L"คัดลอกแล้ว ส่งคู่มือให้ AI บอกว่าอยากได้ชั้นแมวแบบไหน แล้วนำสิ่งที่ได้มานำเข้าที่นี่",
+     {L"ปิด", L"เมื่อเต็มหน้าจอ", L"ตลอดเวลา"}, {L"ไม้เมเปิล", L"ไม้สีน้ำผึ้ง", L"ทูโทน", L"กิ่งไม้", L"เชือกป่าน", L"ขอบไม้ธรรมชาติ"}},
+    {L"Mèo", L"Kệ mèo", L"Đổi kệ mèo…", L"Về vị trí mặc định",
+     L"Kéo tệp kệ mèo vào đây hoặc nhấn Ctrl+V để dán nội dung",
+     L"Đã sao chép. Gửi hướng dẫn cho AI, nói bạn muốn kệ mèo như thế nào, rồi nhập kết quả vào đây.",
+     {L"Tắt", L"Khi toàn màn hình", L"Luôn hiện"}, {L"Gỗ phong", L"Gỗ màu mật ong", L"Hai màu", L"Cành cây", L"Dây sisal", L"Cạnh gỗ tự nhiên"}},
+    {L"Katze", L"Liegebrett", L"Liegebrett ändern…", L"Position zurücksetzen",
+     L"Ziehe eine Liegebrett-Datei hierher oder drücke Ctrl+V, um den Inhalt einzufügen",
+     L"Kopiert. Schicke die Anleitung an eine KI, beschreibe dein Wunschbrett und importiere das Ergebnis hier.",
+     {L"Aus", L"Im Vollbild", L"Immer"}, {L"Ahorn", L"Honigholz", L"Zweifarbig", L"Zweig", L"Sisal", L"Baumkante"}},
+    {L"Kucing", L"Rak kucing", L"Ganti rak kucing…", L"Kembalikan posisi",
+     L"Seret file rak kucing ke sini, atau tekan Ctrl+V untuk menempelkan isinya",
+     L"Tersalin. Kirim panduan ke AI, ceritakan rak kucing yang kamu mau, lalu impor hasilnya di sini.",
+     {L"Mati", L"Saat layar penuh", L"Selalu"}, {L"Kayu maple", L"Kayu madu", L"Dua warna", L"Ranting", L"Tali sisal", L"Tepi alami"}},
+    {L"Gato", L"Prateleira", L"Trocar prateleira…", L"Restaurar posição",
+     L"Arraste um arquivo de prateleira para cá ou pressione Ctrl+V para colar o conteúdo",
+     L"Copiado. Envie o guia para uma IA, diga que prateleira você quer e importe aqui o que ela gerar.",
+     {L"Desligada", L"Em tela cheia", L"Sempre"}, {L"Bordo", L"Madeira mel", L"Bicolor", L"Galho", L"Sisal", L"Borda natural"}},
+    {L"Kedi", L"Kedi rafı", L"Kedi rafını değiştir…", L"Konumu sıfırla",
+     L"Bir kedi rafı dosyasını buraya sürükleyin veya içeriğini yapıştırmak için Ctrl+V’ye basın",
+     L"Kopyalandı. Rehberi bir yapay zekâya gönderin, nasıl bir kedi rafı istediğinizi anlatın, sonra verdiği sonucu buraya aktarın.",
+     {L"Kapalı", L"Tam ekranda", L"Her zaman"}, {L"Akçaağaç", L"Bal rengi ahşap", L"İki renkli", L"Dal", L"Sisal", L"Doğal kenar"}},
+    {L"Gatto", L"Mensola", L"Cambia mensola…", L"Ripristina posizione",
+     L"Trascina qui un file mensola oppure premi Ctrl+V per incollarne il contenuto",
+     L"Copiato. Invia la guida a un’IA, dille che mensola vorresti, poi importa qui ciò che ti restituisce.",
+     {L"Disattivata", L"A schermo intero", L"Sempre"}, {L"Acero", L"Legno miele", L"Bicolore", L"Ramo", L"Sisal", L"Bordo naturale"}},
+};
+
+const wchar_t* SkinTitle(std::string_view code) {
+    if (code == "zh-CN") return L"皮肤";
+    if (code == "zh-TW") return L"皮膚";
+    if (code == "ja") return L"スキン";
+    if (code == "ko") return L"스킨";
+    if (code == "ru") return L"Скин";
+    if (code == "th") return L"สกิน";
+    return L"Skin";
+}
+
 constexpr UINT snowCommand = 80;
 constexpr UINT firstCustomCommand = 1000;
 
@@ -100,6 +171,7 @@ constexpr struct {
     {L"Atmosfer", L"Kar"},
     {L"Atmosfera", L"Neve"},
 };
+static_assert(std::size(perchTexts) == std::size(languageChoices));
 static_assert(std::size(ambienceTexts) == std::size(languageChoices));
 
 constexpr struct {
@@ -469,6 +541,20 @@ std::wstring UpdateText::Newer(std::wstring_view version, std::wstring_view curr
 
 TrayMenu::TrayMenu(const SkinLibrary& library, Preferences& settings)
     : settings_(settings), library_(library) {
+    perchId_ = settings_.Read("perch");
+    if (!ActivePerch()) perchId_ = "maple";
+    const auto mode = settings_.Read("perch-mode");
+    if (mode == "always") mode_ = PerchMode::Always;
+    if (mode == "fullscreen") mode_ = PerchMode::FullScreen;
+    const auto spot = settings_.Read("perch-spot");
+    const auto end = spot.data() + spot.size();
+    PerchSpot saved;
+    auto x = std::from_chars(spot.data(), end, saved.x);
+    if (x.ec == std::errc{} && x.ptr != end && *x.ptr == ',') {
+        auto y = std::from_chars(x.ptr + 1, end, saved.y);
+        if (y.ec == std::errc{} && y.ptr == end && saved.x >= 0 && saved.x <= 1 && saved.y >= 0 && saved.y <= 1)
+            spot_ = saved;
+    }
     skinId_ = settings_.Read("skin");
     skin_ = library_.Find(skinId_);
     if (!skin_) {
@@ -591,21 +677,54 @@ bool TrayMenu::SetSkin(std::string_view id) {
     return true;
 }
 
+const PerchText& TrayMenu::PerchLabels() const {
+    return perchTexts[languageIndex_];
+}
+
+void TrayMenu::SetSpot(PerchSpot spot, bool save) {
+    spot_ = spot;
+    if (save) settings_.Save("perch-spot", std::to_string(spot.x) + "," + std::to_string(spot.y));
+}
+
+void TrayMenu::SetMode(PerchMode mode) {
+    mode_ = mode;
+    settings_.Save("perch-mode", mode == PerchMode::Always ? "always" : mode == PerchMode::FullScreen ? "fullscreen" : "off");
+}
+
+bool TrayMenu::SetPerch(std::string_view id, bool enable) {
+    if (!perches.Find(id)) return false;
+    perchId_ = id;
+    settings_.Save("perch", perchId_);
+    if (enable && mode_ == PerchMode::Off) SetMode(PerchMode::FullScreen);
+    return true;
+}
+
+const PerchLibrary::Entry* TrayMenu::PerchChoice(UINT command) const {
+    const auto& entries = command >= customPerch ? perches.CustomSkins() : perches.Builtins();
+    const auto index = command - (command >= customPerch ? customPerch : firstPerch);
+    return index < entries.size() ? &entries[index] : nullptr;
+}
+
 HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus musicStatus) const {
     const HMENU menu = CreatePopupMenu();
     if (!menu) return nullptr;
     const auto& language = languageChoices[languageIndex_];
+    const auto skins = CreatePopupMenu();
+    const auto shelf = CreatePopupMenu();
+    const auto& labels = PerchLabels();
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(skins), SkinTitle(language.setting));
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(shelf), labels.title);
     bool wasLonghair = true;
     for (std::size_t i = 0; i < std::size(skinChoices); ++i) {
         const auto& choice = skinChoices[i];
         const bool longhair = library_.Find(choice.setting)->longhair;
-        if (i > 0 && wasLonghair != longhair) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        if (i > 0 && wasLonghair != longhair) AppendMenuW(skins, MF_SEPARATOR, 0, nullptr);
         wasLonghair = longhair;
         const UINT flags = MF_STRING | (skinId_ == choice.setting ? MF_CHECKED : MF_UNCHECKED);
-        AppendMenuW(menu, flags, choice.command, language.skinLabels[i]);
+        AppendMenuW(skins, flags, choice.command, language.skinLabels[i]);
     }
     const auto& custom = library_.CustomSkins();
-    if (!custom.empty()) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    if (!custom.empty()) AppendMenuW(skins, MF_SEPARATOR, 0, nullptr);
     for (std::size_t i = 0; i < custom.size(); ++i) {
         const auto& choice = custom[i];
         const UINT flags = MF_STRING | (skinId_ == choice.id ? MF_CHECKED : MF_UNCHECKED);
@@ -613,11 +732,34 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
         for (std::size_t pos = label.find(L'&'); pos != std::wstring::npos; pos = label.find(L'&', pos + 2)) {
             label.insert(pos, 1, L'&');
         }
-        AppendMenuW(menu, flags, firstCustomCommand + static_cast<UINT>(i), label.c_str());
+        AppendMenuW(skins, flags, firstCustomCommand + static_cast<UINT>(i), label.c_str());
     }
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, changeSkinCommand, Text().title);
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(skins, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(skins, MF_STRING, changeSkinCommand, Text().title);
+    for (UINT i = 0; i < 3; ++i) AppendMenuW(shelf, MF_STRING, firstMode + i, labels.modes[i]);
+    CheckMenuRadioItem(shelf, firstMode, firstMode + 2, firstMode + static_cast<UINT>(mode_), MF_BYCOMMAND);
+    AppendMenuW(shelf, MF_SEPARATOR, 0, nullptr);
+    for (UINT i = 0; i < perches.Builtins().size(); ++i)
+        AppendMenuW(shelf, perchId_ == perches.Builtins()[i].id ? MF_CHECKED : MF_STRING, firstPerch + i, labels.names[i]);
+    if (!perches.CustomSkins().empty()) AppendMenuW(shelf, MF_SEPARATOR, 0, nullptr);
+    UINT id = customPerch;
+    for (const auto& entry : perches.CustomSkins()) {
+        std::wstring label;
+        for (auto c : entry.skin->name) {
+            if (c == L'&') label += c;
+            label += c;
+        }
+        AppendMenuW(shelf, perchId_ == entry.id ? MF_CHECKED : MF_STRING, id++, label.c_str());
+    }
+    AppendMenuW(shelf, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(shelf, MF_STRING, changePerch, labels.change);
+    AppendMenuW(shelf, spot_.Default() ? MF_GRAYED : MF_STRING, resetPosition, labels.reset);
+    if (auto ambience = CreatePopupMenu()) {
+        const auto& ambienceLabels = ambienceTexts[languageIndex_];
+        AppendMenuW(ambience, snowEnabled_ ? MF_CHECKED : MF_STRING, snowCommand, ambienceLabels.snow);
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience), ambienceLabels.title);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
     const std::wstring encountersTitle = std::wstring(EncountersLabels().title) + L"…";
     AppendMenuW(menu, MF_STRING, encountersCommand, encountersTitle.c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -637,12 +779,6 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, text.unavailable);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    if (auto ambience = CreatePopupMenu()) {
-        const auto& labels = ambienceTexts[languageIndex_];
-        AppendMenuW(ambience, snowEnabled_ ? MF_CHECKED : MF_STRING, snowCommand, labels.snow);
-        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience), labels.title);
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    }
     AppendMenuW(menu, MF_STRING, settingsCommand, settingsTexts[languageIndex_].menuTitle);
     const auto& update = UpdateLabels();
     const std::wstring updateTitle = availableUpdate.empty() ? update.checkNow : update.Available(availableUpdate);
@@ -652,6 +788,13 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
 }
 
 TrayMenu::Action TrayMenu::Select(UINT command) {
+    if (command == changePerch) return Action::ChangePerch;
+    if (command == resetPosition) SetSpot({}, true);
+    if (command >= firstMode && command < firstMode + 3) SetMode(static_cast<PerchMode>(command - firstMode));
+    if (const auto* choice = PerchChoice(command)) {
+        SetPerch(choice->id);
+        return Action::None;
+    }
     if (command == exitCommand) return Action::Exit;
     if (command == changeSkinCommand) return Action::ChangeSkin;
     if (command == checkForUpdatesCommand) return Action::CheckForUpdates;

@@ -9,6 +9,7 @@
 #include "settings_window.h"
 #include "updates.h"
 #include "snow.h"
+#include "perch.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -222,9 +223,13 @@ struct Placement {
     LONG topPadding = 0;
     LONG leftEdge = 0;
     RECT work{};
+    HMONITOR shelf = nullptr;
+
+    // Presence only compares this token. Keep the actual HWND for focus handoff.
+    HWND Identity() const { return shelf ? reinterpret_cast<HWND>(shelf) : target; }
 
     bool operator==(const Placement& other) const {
-        return target == other.target && origin.x == other.origin.x && origin.y == other.origin.y &&
+        return Identity() == other.Identity() && origin.x == other.origin.x && origin.y == other.origin.y &&
                scale == other.scale && tailDirection == other.tailDirection && topPadding == other.topPadding &&
                leftEdge == other.leftEdge && EqualRect(&work, &other.work);
     }
@@ -233,7 +238,7 @@ struct Placement {
         return {(cursor.x - origin.x) / scale, (cursor.y - origin.y - topPadding) / scale};
     }
 
-    float BoxRoom() const { return (origin.x - leftEdge) / scale; }
+    float BoxRoom() const { return shelf ? 54.f : (origin.x - leftEdge) / scale; }
 
     float GuestRoom() const {
         return BoxRoom() - encounters::crabWidth;
@@ -269,10 +274,35 @@ bool PlaceOnFrame(HWND target, const RECT& frame, const RECT& work, float dpiFac
     return true;
 }
 
-bool FindPlacement(HWND foreground, HWND overlay, int catSize, Placement& placement) {
+bool PlaceOnShelf(HWND target, HMONITOR monitor, RECT room, float scale, PerchSpot spot, Placement& placement) {
+    const perch::Bounds bounds(room, scale);
+    if (!bounds.Fits()) return false;
+    const auto corner = bounds.Corner(spot);
+    const LONG padding = std::lround(cat::topPadding * scale);
+    const POINT origin{corner.x - std::lround(cat::cornerX * scale),
+                       corner.y - std::lround(cat::cornerY * scale) - padding};
+    placement = {target, origin, scale, 1.f, padding, corner.x - std::lround(206 * scale), room, monitor};
+    return true;
+}
+
+bool FindPlacement(HWND foreground, HWND overlay, const TrayMenu& menu, HMONITOR& pinned, Placement& placement) {
+    const int catSize = menu.CatSize();
+    if (menu.Mode() == PerchMode::Always) {
+        MONITORINFO info{sizeof(info)};
+        if (!pinned || !GetMonitorInfoW(pinned, &info)) {
+            POINT cursor{};
+            GetCursorPos(&cursor);
+            pinned = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
+            if (!GetMonitorInfoW(pinned, &info)) return false;
+        }
+        DEVICE_SCALE_FACTOR factor = SCALE_100_PERCENT;
+        GetScaleFactorForMonitor(pinned, &factor);
+        return PlaceOnShelf(foreground, pinned, info.rcWork, factor * catSize / 10000.f, menu.Spot(), placement);
+    }
+    pinned = nullptr;
     const HWND target = GetAncestor(foreground, GA_ROOTOWNER);
     if (!target || target == overlay || !IsWindowVisible(target) || IsIconic(target) ||
-        IsZoomed(target) || IsShellSurface(target)) {
+        IsShellSurface(target)) {
         return false;
     }
 
@@ -296,15 +326,62 @@ bool FindPlacement(HWND foreground, HWND overlay, int catSize, Placement& placem
 
     const RECT& work = info.rcWork;
     const RECT& screen = info.rcMonitor;
-    if (frame.left <= screen.left && frame.top <= screen.top &&
-        frame.right >= screen.right && frame.bottom >= screen.bottom) {
-        return false;
-    }
-
     DEVICE_SCALE_FACTOR factor = SCALE_100_PERCENT;
     GetScaleFactorForMonitor(monitor, &factor);
+    const auto covers = [&](RECT rect) {
+        return frame.left <= rect.left && frame.top <= rect.top &&
+               frame.right >= rect.right && frame.bottom >= rect.bottom;
+    };
+    if (IsZoomed(target) || covers(screen) || covers(work)) {
+        RECT room{};
+        return menu.Mode() == PerchMode::FullScreen && IntersectRect(&room, &screen, &frame) &&
+               PlaceOnShelf(target, monitor, room, factor * catSize / 10000.f, menu.Spot(), placement);
+    }
     return PlaceOnFrame(target, frame, work, factor / 100.0f, catSize, placement);
 }
+
+bool RenderShelf(Surface& surface, const cat::PerchSpec& spec, float scale, bool input) {
+    const auto width = std::lround(226 * scale), height = std::lround(176 * scale);
+    if (!surface.Resize(width, height)) return false;
+    Gdiplus::Bitmap bitmap(width, height, width * 4, PixelFormat32bppPARGB, surface.Pixels());
+    Gdiplus::Graphics g(&bitmap);
+    g.Clear(Gdiplus::Color(0, 0, 0, 0));
+    g.ScaleTransform(scale, scale);
+    g.TranslateTransform(64, 44);
+    perch::Draw(g, spec, input);
+    return true;
+}
+
+class ShelfWindow {
+    Surface surface_;
+    Perch art_;
+    float scale_ = 0;
+    POINT position_{};
+    BYTE opacity_ = 0;
+public:
+    HWND window = nullptr;
+    ~ShelfWindow() { if (window) DestroyWindow(window); }
+    void Hide() {
+        if (window && art_) ShowWindow(window, SW_HIDE);
+        art_.reset();
+    }
+    void Show(HWND overlay, const Placement& p, const Perch& art, BYTE opacity, bool raise) {
+        if (!p.shelf || !art || !window) return Hide();
+        const POINT pos{p.origin.x - std::lround(64 * p.scale),
+                        p.origin.y + p.topPadding - std::lround(44 * p.scale)};
+        const bool redraw = art != art_ || scale_ != p.scale;
+        if (redraw && !RenderShelf(surface_, *art, p.scale, true)) return;
+        if (redraw || opacity != opacity_ || position_.x != pos.x || position_.y != pos.y) {
+            if (!Present(window, surface_, pos, opacity, false)) return;
+        }
+        if (raise || !art_) SetWindowPos(window, overlay, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        art_ = art;
+        scale_ = p.scale;
+        position_ = pos;
+        opacity_ = opacity;
+    }
+};
 
 class SnowWindow {
     HWND window_ = nullptr;
@@ -388,6 +465,7 @@ struct DisplayedFrame {
 
     std::optional<cardboard::Scene> box = std::nullopt;
     snow::Snapshot snowScene{};
+    Perch shelfArt{};
 
     bool SameDrawing(const DisplayedFrame& other) const {
         if (box || other.box || snowScene != other.snowScene || TopOutset()!=other.TopOutset()) return false;
@@ -523,6 +601,7 @@ public:
           window_(CreateOverlay(L"MeltyCat poof")) {
         if (leaving) {
             opacity_ = leaving->opacity;
+            if (leaving->shelfArt) RenderShelf(board_, *leaving->shelfArt, placement.scale, false);
             auto catOnly = *leaving;
             catOnly.guest = {};
             catOnly.scripted.reset();
@@ -544,27 +623,35 @@ public:
         if (!window_ || progress >= 1) return false;
         const float scale = placement_.scale;
         const LONG margin = std::lround(poofMargin * scale);
-        const LONG width = std::lround(cat::width * scale) + 2 * margin;
+        const LONG left = board_.Handle() ? std::lround(64 * scale) : margin;
+        const LONG width = std::lround(cat::width * scale) + left + margin;
         const LONG height = std::lround(cat::height * scale) + placement_.topPadding + 2 * margin;
         if (!surface_.Resize(width, height)) return false;
         {
             Gdiplus::Bitmap frame(width, height, width * 4, PixelFormat32bppPARGB, surface_.Pixels());
             Gdiplus::Graphics g(&frame);
             g.Clear(Gdiplus::Color(0, 0, 0, 0));
+            if (board_.Handle()) {
+                const auto size = board_.Size();
+                Gdiplus::Bitmap board(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB, board_.Pixels());
+                DrawWithOpacity(g, board, {0.f, margin + placement_.topPadding - 44 * scale,
+                                static_cast<float>(size.cx), static_cast<float>(size.cy)},
+                                PoofCatOpacity(false, reduceMotion_, progress) * (opacity_ / 255.0f));
+            }
             if (snapshot_.Handle()) {
                 const auto size = snapshot_.Size();
                 Gdiplus::Bitmap cat(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB, snapshot_.Pixels());
                 const auto offset = static_cast<float>(margin);
-                DrawWithOpacity(g, cat, {offset, offset - snapshotTop_, static_cast<float>(size.cx), static_cast<float>(size.cy)},
+                DrawWithOpacity(g, cat, {static_cast<float>(left), offset - snapshotTop_, static_cast<float>(size.cx), static_cast<float>(size.cy)},
                                 PoofCatOpacity(false, reduceMotion_, progress) * (opacity_ / 255.0f));
             }
             if (!reduceMotion_) {
-                g.TranslateTransform(static_cast<float>(margin), static_cast<float>(margin + placement_.topPadding));
+                g.TranslateTransform(static_cast<float>(left), static_cast<float>(margin + placement_.topPadding));
                 g.ScaleTransform(scale, scale);
                 DrawPoof(g, progress, scale);
             }
         }
-        const POINT position{placement_.origin.x - margin, placement_.origin.y - margin};
+        const POINT position{placement_.origin.x - left, placement_.origin.y - margin};
         if (!Present(window_, surface_, position, 255, !visible_)) return false;
         visible_ = true;
         return true;
@@ -579,7 +666,7 @@ private:
     bool visible_ = false;
     Surface surface_;
     LONG snapshotTop_ = 0;
-    Surface snapshot_;
+    Surface snapshot_, board_;
 };
 
 struct App {
@@ -601,6 +688,9 @@ struct App {
     snow::Weather weather;
     snow::Opening opening;
     SnowWindow sky;
+    ShelfWindow shelf;
+    HMONITOR pinned = nullptr;
+    std::optional<POINT> grab;
     std::optional<snow::Stroke::Position> brushCursor;
     cat::Animation animation;
     music::Capture musicCapture;
@@ -711,12 +801,14 @@ struct App {
         foreground = PerchForeground(foreground);
         Placement placement{};
         const bool encountersFocused = foreground && foreground == encountersWindow.Handle();
-        const bool observed = foreground != skinWindow.Handle() &&
-                              FindPlacement(foreground, overlay, trayMenu.CatSize(), placement);
+        const bool observed = (trayMenu.Mode() == PerchMode::Always || foreground != skinWindow.Handle()) &&
+                              FindPlacement(foreground, overlay, trayMenu, pinned, placement);
+        if (grab && (!observed || !placement.shelf || Paused()) && GetCapture() == shelf.window)
+            ReleaseCapture();
         const auto now = Clock::now();
         const int primaryButton = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
         const bool holding = observed && !presence.Shown() && (GetAsyncKeyState(primaryButton) & 0x8000) != 0;
-        const auto event = presence.Update(now, observed ? placement.target : nullptr, holding);
+        const auto event = presence.Update(now, observed ? placement.Identity() : nullptr, holding);
         const bool puff = poofGate.AllowsEffect(event, now, trayMenu.PoofCloudMode());
         const auto style = PoofStyleFor(puff, puff && ReduceMotion());
         const bool fade = style == PoofStyle::Fade;
@@ -738,7 +830,7 @@ struct App {
         POINT position{};
         const bool hasCursor = GetCursorPos(&position) != FALSE;
         if (hasCursor) cursor = position;
-        const bool newPerch = !displayed || displayed->placement.target != placement.target;
+        const bool newPerch = !displayed || displayed->placement.Identity() != placement.Identity();
         const bool samePlacement = hasPerch && displayed && displayed->placement == placement;
         const float headroom = placement.topPadding / placement.scale;
         const auto localCursor = placement.LocalCursor(cursor);
@@ -752,7 +844,7 @@ struct App {
         groove.Add(heardBeats);
         const auto musicMode = musicMood.Update(now, sound);
         const bool musicPresent = sound.Present(now);
-        const bool switchedWindow = observed && displayed && displayed->placement.target != placement.target;
+        const bool switchedWindow = observed && displayed && displayed->placement.Identity() != placement.Identity();
         if (switchedWindow && box.Held()) box.CancelDrag();
         box.CheckButton();
         auto occupied = [&] { return scriptedStage.Active() || box.Active() || encounters.HoldsStage(); };
@@ -815,6 +907,7 @@ struct App {
         if (!hasPerch) {
             brushCursor.reset();
             sky.Hide();
+            shelf.Hide();
             weather.Leave();
             if (opening.holding) weather.Stop();
             if (displayed) ShowWindow(overlay, SW_HIDE);
@@ -825,7 +918,7 @@ struct App {
 
         const auto& skin = trayMenu.ActiveSkin();
         auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail,
-                                     reduceMotion || (displayed && displayed->snowScene));
+                                     reduceMotion || !weather.Ready());
         if (reduceMotion) pose.purr = pose.nuzzle = 0;
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
         if (newPerch) weather.Leave();
@@ -844,7 +937,7 @@ struct App {
             }
             const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
             weather.Advance(seconds, animation.AsleepFromInput(), pose, opening, skin, placement.BoxRoom(),
-                            std::max(-98.f, top), stroke);
+                            std::max(-98.f, top), stroke, placement.shelf != nullptr);
         }
         auto scene = opening.holding ? std::nullopt :
             box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);
@@ -869,15 +962,18 @@ struct App {
         const bool resting = pose.alert == 0 && pose.eyeOpen == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 &&
                              pose.earTwitch == 0 && pose.squint == 0 && pose.petSymbolCount == 0 &&
                              pose.grooveNod == 0 && pose.grooveTilt == 0;
-        if (!arriving && resting && samePlacement && displayed->resting && displayed->skin == skin &&
+        const auto art = placement.shelf ? trayMenu.ActivePerch() : nullptr;
+        if (!placement.shelf) shelf.Hide();
+        if (!arriving && resting && samePlacement && displayed->resting && displayed->skin == skin && displayed->shelfArt == art &&
             !guestChanged && weather.shown == displayed->snowScene &&
             pose.pawTuckLeft == displayed->pose.pawTuckLeft && pose.pawTuckRight == displayed->pose.pawTuckRight) {
             return nextFrame;
         }
 
         const DisplayedFrame frame{placement, pose, skin, resting, opacity, guest,
-            opening.holding ? nullptr : scriptedStage.Active(), scripted.asset, std::move(scene), weather.shown};
+            opening.holding ? nullptr : scriptedStage.Active(), scripted.asset, std::move(scene), weather.shown, art};
         if (!PresentCat(overlay, surface, dreams, frame, displayed, newPerch)) return nextFrame;
+        if (art) shelf.Show(overlay, placement, art, opacity, newPerch);
         if (newPerch) sky.Draw(weather, placement, seconds, true);
         if (event == PerchEvent::Appear && style == PoofStyle::Cloud) {
             // The arrival cloud is above the main overlay.
@@ -987,8 +1083,8 @@ struct App {
             ShellExecuteW(nullptr, L"open", L"ms-settings:privacy", nullptr, nullptr, SW_SHOWNORMAL);
             return;
         }
-        if (action == TrayMenu::Action::ChangeSkin) {
-            skinWindow.Show();
+        if (action == TrayMenu::Action::ChangeSkin || action == TrayMenu::Action::ChangePerch) {
+            skinWindow.Show({}, action == TrayMenu::Action::ChangePerch);
         } else {
             if (action == TrayMenu::Action::SkinChanged) {
                 RefreshTrayIcon();
@@ -1017,6 +1113,50 @@ struct App {
         trayFocusHandoffUntil = {};
     }
 
+    static LRESULT CALLBACK MenuProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR context) {
+        auto& app = *reinterpret_cast<App*>(context);
+        if (message == WM_MENUSELECT && app.displayed && app.displayed->shelfArt && HIWORD(w) != 0xffff) {
+            const auto& frame = *app.displayed;
+            const auto entry = (HIWORD(w) & MF_POPUP) ? nullptr : app.trayMenu.PerchChoice(LOWORD(w));
+            app.shelf.Show(app.overlay, frame.placement, entry ? entry->skin : frame.shelfArt, frame.opacity, false);
+        }
+        return DefSubclassProc(window, message, w, l);
+    }
+
+    static LRESULT CALLBACK ShelfProc(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR context) {
+        auto& app = *reinterpret_cast<App*>(context);
+        if (message == WM_NCHITTEST) return HTCLIENT;
+        if (message == WM_SETCURSOR) {
+            SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+            return TRUE;
+        }
+        if (message == WM_CANCELMODE && GetCapture() == window) ReleaseCapture();
+        if (message == WM_CAPTURECHANGED && app.grab) {
+            app.grab.reset();
+            app.trayMenu.SetSpot(app.trayMenu.Spot(), true);
+        }
+        if (app.displayed && app.displayed->placement.shelf &&
+            (message == WM_LBUTTONDOWN || message == WM_MOUSEMOVE || message == WM_LBUTTONUP)) {
+            const auto& p = app.displayed->placement;
+            POINT cursor{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+            ClientToScreen(window, &cursor);
+            if (message == WM_LBUTTONDOWN) {
+                const auto corner = perch::Bounds(p.work, p.scale).Corner(app.trayMenu.Spot());
+                app.grab = POINT{cursor.x - corner.x, cursor.y - corner.y};
+                SetCapture(window);
+                if (GetCapture() != window) app.grab.reset();
+                return 0;
+            }
+            if (app.grab && (message == WM_MOUSEMOVE || message == WM_LBUTTONUP)) {
+                const POINT corner{cursor.x - app.grab->x, cursor.y - app.grab->y};
+                app.trayMenu.SetSpot(perch::Bounds(p.work, p.scale).Spot(corner, app.trayMenu.Spot()), false);
+                if (message == WM_LBUTTONUP) ReleaseCapture();
+                return 0;
+            }
+        }
+        return DefSubclassProc(window, message, w, l);
+    }
+
     void ShowTrayMenu() {
         if (menuOpen) return;
         const HMENU menu = trayMenu.Create(availableUpdate, musicCapture.Read().status);
@@ -1041,6 +1181,8 @@ struct App {
         trayFocusHandoffUntil = Clock::now() + trayFocusHandoff;
         menuOpen = false;
         HandleTrayCommand(command);
+        if (displayed && displayed->shelfArt)
+            shelf.Show(overlay, displayed->placement, trayMenu.ActivePerch(), displayed->opacity, false);
     }
 };
 
@@ -1142,6 +1284,12 @@ int Run(HINSTANCE instance, const std::filesystem::path& file) {
 
     app.overlay = CreateOverlay(L"meltycat", &app);
     if (!app.overlay) return 1;
+    app.shelf.window = CreateOverlay(L"MeltyCat perch");
+    if (!app.shelf.window ||
+        !SetWindowSubclass(app.shelf.window, App::ShelfProc, 1, reinterpret_cast<DWORD_PTR>(&app)) ||
+        !SetWindowSubclass(app.menuOwner, App::MenuProc, 1, reinterpret_cast<DWORD_PTR>(&app))) return 1;
+    SetWindowLongPtrW(app.shelf.window, GWL_EXSTYLE,
+                      GetWindowLongPtrW(app.shelf.window, GWL_EXSTYLE) & ~WS_EX_TRANSPARENT);
     app.displayNotification = RegisterPowerSettingNotification(app.overlay, &GUID_SESSION_DISPLAY_STATUS,
                                                                DEVICE_NOTIFY_WINDOW_HANDLE);
     app.sessionNotification = WTSRegisterSessionNotification(app.overlay, NOTIFY_FOR_THIS_SESSION) != FALSE;
@@ -1163,6 +1311,7 @@ int Run(HINSTANCE instance, const std::filesystem::path& file) {
     app.StartUpdateCheck(false);
     app.trayMenu.RefreshStartupRegistration();
     RegisterSkinAssociation();
+    RegisterDocumentAssociation(L".meltyperch", L"meltycat.perch", L"meltycat perch");
     RegisterDocumentAssociation(encounters::encounterExtension, L"meltycat.encounter", L"meltycat encounter");
     if (encounters::IsEncounterFile(file)) app.encountersWindow.Show(file);
     else if (!file.empty()) app.skinWindow.Show(file);

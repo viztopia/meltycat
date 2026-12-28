@@ -106,11 +106,15 @@ void CheckSnowMenu(const SkinLibrary& skins) {
         for (bool enabled : {false,true}) {
             HMENU menu=tray.Create();
             assert(menu);
+            wchar_t title[64]{};
+            GetMenuStringW(menu, 1, title, 64, MF_BYPOSITION);
+            assert(std::wstring_view(title) == tray.PerchLabels().title);
+            assert(en || std::wstring_view(title) != L"Perch");
             int matches=0;
             for (int j=0;j<GetMenuItemCount(menu);++j) {
                 wchar_t text[64]{};
                 GetMenuStringW(menu,j,text,64,MF_BYPOSITION);
-                if (!GetSubMenu(menu,j)) continue;
+                if (!GetSubMenu(menu,j) || j < 2) continue;
                 assert(*text);
                 if (zh || en) assert(std::wstring_view(text)==(tw ? L"氛圍" : zh ? L"氛围" : L"Ambience"));
                 ++matches;
@@ -136,10 +140,80 @@ void CheckSnowMenu(const SkinLibrary& skins) {
     puts("PASS default off, unknown value, persistent single snow toggle in every tray language");
 }
 
+void CheckPerches(const SkinLibrary& skins) {
+    namespace fs = std::filesystem;
+    const auto root = fs::path("build") / ("perch-test-" + std::to_string(GetCurrentProcessId()));
+    assert(fs::create_directory(root));
+    Preferences settings(root, {});
+    TrayMenu tray(skins, settings);
+    tray.perches = PerchLibrary(root / "perches");
+    assert(tray.Mode() == PerchMode::Off && tray.Spot().Default());
+    assert(tray.perches.Builtins().size() == 6 && !PerchLibrary::Guide().empty());
+    const auto menu = tray.Create();
+    const auto shelf = GetSubMenu(menu, 1);
+    assert(GetSubMenu(menu, 0) && shelf && GetSubMenu(menu, 2));
+    assert(GetMenuState(shelf, 12, MF_BYPOSITION) & MF_GRAYED);
+    Surface surface;
+    for (UINT i = 0; i < 6; ++i) {
+        const UINT command = GetMenuItemID(shelf, 4 + i);
+        const auto& entry = tray.perches.Builtins()[i];
+        assert(tray.PerchChoice(command) == &entry);
+        tray.Select(command);
+        assert(tray.Mode() == PerchMode::FullScreen && tray.ActivePerch() == entry.skin);
+        assert(RenderShelf(surface, *entry.skin, 1, true));
+        auto alpha = [&](int x, int y) { return surface.Pixels()[4*((y+44)*226+x+64)+3]; };
+        assert(alpha(36, 79) > 0 && !alpha(-62, -43));
+        if (i == 0) assert(alpha(-44,-24) && alpha(-40,-4));
+    }
+    tray.Select(GetMenuItemID(shelf, 2));
+    tray.SetSpot({.3f,.7f}, true);
+    Preferences reopened(root, {});
+    TrayMenu saved(skins, reopened);
+    assert(saved.Spot().x == .3f && saved.Spot().y == .7f && saved.Mode() == PerchMode::Always);
+    assert(saved.PerchId() == "bark");
+    tray.Select(GetMenuItemID(shelf, 12));
+    assert(tray.Spot().Default());
+    DestroyMenu(menu);
+
+    std::wstring error;
+    auto text = ReadSkinFile("perches/maple.meltyperch", error);
+    assert(text && cat::IsPerch(*text) && !cat::ParseSkin(*text, error));
+    auto entry = tray.perches.Import(*text, error);
+    assert(entry && PerchLibrary(root / "perches").Find(entry->id));
+    assert(tray.perches.Delete(entry->id));
+    const std::string header = R"({"format":"meltycat-perch","formatVersion":1,"name":"test","shapes":[)";
+    assert(!cat::ParsePerch(header + "]}", error));
+    std::string many = header;
+    for (int i=0; i<201; ++i) many += R"({"path":"M0 0L1 1Z","color":"#abcdef"},)";
+    many.pop_back();
+    assert(!cat::ParsePerch(many + "]}", error) && error.find(L"200") != std::wstring::npos);
+    assert(IsSkinFile("test.MELTYPERCH") && IsSkinFile("test.json") && IsSkinFile("test.meltycat"));
+
+    const RECT room{-1920,0,0,1080};
+    const auto monitor = MonitorFromPoint({}, MONITOR_DEFAULTTOPRIMARY);
+    Placement p;
+    assert(PlaceOnShelf(nullptr, monitor, room, 1.5f, {.3f,.7f}, p));
+    assert(!cardboard::Cells(p.BoxRoom()) && p.GuestRoom() == 54 - encounters::crabWidth);
+    const perch::Bounds bounds(room, 1.5f);
+    auto back = bounds.Spot(bounds.Corner({.3f,.7f}), {});
+    assert(std::abs(back.x-.3f)<.001f && std::abs(back.y-.7f)<.001f);
+    assert(!PlaceOnShelf(nullptr, monitor, {0,0,287,234}, 1, {}, p));
+    assert(!PlaceOnShelf(nullptr, monitor, {0,0,288,233}, 1, {}, p));
+    assert(PlaceOnShelf(nullptr, monitor, {0,0,288,234}, 1, {}, p));
+    assert(p.origin.x == 64 && p.origin.y + p.topPadding == 44);
+    assert(snow::Density(-94,true)==0 && snow::Density(-54,true)==1);
+    fs::remove(root/"perches");
+    fs::remove(root/"meltycat"/"settings.txt");
+    fs::remove(root/"meltycat");
+    fs::remove(root);
+    puts("PASS perch artwork, imports, menu, settings, placement and snow");
+}
+
 void CheckSnow() {
     CheckSweep();
     SkinLibrary skins(std::filesystem::path{});
     CheckSnowMenu(skins);
+    CheckPerches(skins);
     auto black = skins.Find("black");
     snow::Weather w;
     w.random.seed(33);

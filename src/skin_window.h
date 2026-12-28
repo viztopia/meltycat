@@ -10,7 +10,7 @@ public:
     ~SkinWindow();
 
     HWND Handle() const { return window_; }
-    void Show(const std::filesystem::path& file = {});
+    void Show(const std::filesystem::path& file = {}, bool perchTab = false);
     void Refresh();
     bool HandleKey(MSG& message);
 
@@ -26,7 +26,9 @@ private:
     void CopyGuide();
     void DeleteSelected();
     void Status(std::wstring_view text, bool error = false);
-    const SkinEntry* Selected() const;
+    std::string Selected() const;
+    bool perchTab_ = false;
+    HWND catTab_ = nullptr, shelfTab_ = nullptr;
 
     SkinLibrary& library_;
     TrayMenu& menu_;

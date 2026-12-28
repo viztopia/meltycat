@@ -482,6 +482,51 @@ std::optional<SkinSpec> ParseSkin(std::string_view bytes, std::wstring& error) {
     return std::nullopt;
 }
 
+bool IsPerch(std::string_view bytes) {
+    try {
+        return ParseJsonObject(bytes).GetNamedString(L"format", L"") == L"meltycat-perch";
+    } catch (const SkinError&) {
+        return false;
+    } catch (const winrt::hresult_error&) {
+        return false;
+    }
+}
+
+std::optional<PerchSpec> ParsePerch(std::string_view bytes, std::wstring& error) {
+    error.clear();
+    try {
+        const auto json = ParseJsonObject(bytes);
+        const Fields root(json);
+        if (root.Text(L"format", true) != L"meltycat-perch") root.Fail(L"format", L"expected meltycat-perch");
+        const auto version = root.Number(L"formatVersion", 0, true);
+        if (version > 1) root.Fail(L"formatVersion", L"needs a newer meltycat");
+        if (version != 1) root.Fail(L"formatVersion", L"expected 1");
+        PerchSpec spec{Label(root.Text(L"name", true)), Label(root.Text(L"author")), {}};
+        if (spec.name.empty()) root.Fail(L"name", L"required");
+        const auto shapes = root.Array(L"shapes");
+        if (!shapes || !shapes.Size()) root.Fail(L"shapes", L"required");
+        if (shapes.Size() > 200) root.Fail(L"shapes", L"at most 200");
+        for (unsigned i = 0; i < shapes.Size(); ++i) {
+            const auto key = L"shapes[" + std::to_wstring(i) + L"]";
+            const auto item = shapes.GetAt(i);
+            if (item.ValueType() != JsonValueType::Object) root.Fail(key, L"must be an object");
+            const Fields fields(item.GetObject(), key + L".");
+            Mark shape{};
+            shape.color = *fields.Paint(L"color", true);
+            shape.path = ParsePath(fields.Text(L"path", true), fields, L"path");
+            shape.stroke = fields.Paint(L"stroke");
+            shape.strokeWidth = static_cast<float>(std::clamp(fields.Number(L"strokeWidth", 1), .1, 6.));
+            spec.shapes.push_back(std::move(shape));
+        }
+        return spec;
+    } catch (const SkinError& rejected) {
+        error = rejected.message;
+    } catch (const winrt::hresult_error&) {
+        error = L"not valid JSON";
+    }
+    return std::nullopt;
+}
+
 bool IsAccessoryItem(std::string_view bytes) {
     try {
         const auto json = ParseJsonObject(bytes);

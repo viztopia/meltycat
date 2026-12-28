@@ -54,6 +54,7 @@ struct Pose {
     std::optional<float> tailBrace = std::nullopt;
 
     float yawn = 0;
+    float stretch = 0;
     float purr = 0;
     float nuzzle = 0;
 

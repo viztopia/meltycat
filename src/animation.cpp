@@ -55,7 +55,7 @@ constexpr std::string_view morseLetters[]{
 };
 
 constexpr float yawnDelay = 1.0f;
-constexpr float yawnDuration = 2.2f;
+constexpr float yawnDuration = 3.6f;
 
 float Smooth01(float t) {
     const float u = std::clamp(t, 0.0f, 1.0f);
@@ -230,9 +230,9 @@ void Animation::ObserveLife(Clock::time_point now, bool activity, bool wakingInp
 
     if (life_ == LifeState::Awake) {
         if (!lastActivity_) lastActivity_ = now;
-        if (now - *lastActivity_ >= idleDuration) {
+        if (now - *lastActivity_ >= idleDuration && !wakeAge_) {
             life_ = LifeState::Light;
-            sleptDeeply_ = false;
+            sleptDeeply_ = owesYawn_ = false;
             phaseEnds_ = (musicEnded ? now : *lastActivity_ + idleDuration) + firstLightDuration;
         } else if (activity) {
             lastActivity_ = now;
@@ -389,6 +389,17 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     gaze_.X += (target.X - gaze_.X) * follow;
     gaze_.Y += (target.Y - gaze_.Y) * follow;
 
+    if (awake && !presentedAwake_ && !newPerch && sleptDeeply_ && (holdsStill || hunting))
+        owesYawn_ = true;
+    if (guestRequest_ || petting_ || music_ || !awake || newPerch) owesYawn_ = false;
+    if (owesYawn_ && !holdsStill && !hunting && hunt_ == 0 && alert_ == 1 && !wakeAge_) {
+        owesYawn_ = false;
+        wakeAge_ = yawnDelay - 0.4f;
+        wokeFrom_ = 1;
+        blinksAwake_ = false;
+        nextBlink_ = std::max(nextBlink_, animationTime_ + 3);
+        yawning_ = 1;
+    }
     if (awake && !presentedAwake_ && !newPerch && !holdsStill && alert_ < 0.5f) {
         wakeAge_ = 0.0f;
         wokeFrom_ = alert_;
@@ -560,14 +571,21 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     if (petting_ || hunting || guestRequest_)
         yawning_ = time <= 0 ? 0 : Approach(yawning_, 0, dt / 0.16f);
     if (yawning_ == 0 || time <= 0) return pose;
-    pose.yawn = yawning_ * Keyed(time, {{0, 0}, {0.4f, 0.14f}, {0.95f, 1}, {1.4f, 1}, {1.95f, 0}});
-    const float opening = Keyed(time, {{0, 1}, {0.6f, 0}, {1.6f, 0}, {2.15f, 1}});
+    pose.yawn = yawning_ * Keyed(time, {{0,0}, {.4f,.1f}, {1.5f,.96f}, {2.4f,1}, {3.15f,0}});
+    const float opening = Keyed(time, {{.1f,1}, {.9f,0}, {2.9f,0}, {3.55f,1}});
+    const float back = yawning_ * Keyed(time, {{0,0}, {1.5f,.8f}, {2.35f,1}, {3.1f,-.1f}, {3.55f,0}});
+    const float strain = yawning_ * Keyed(time, {{1.2f,0}, {2,1}, {2.4f,1}, {2.75f,0}});
+    const float phase = 6.2831853f * time;
+    const float quiver = strain * (.7f * std::sin(11.3f * phase) + .3f * std::sin(8.1f * phase));
+    pose.stretch = std::max(0.f, yawning_ * Keyed(time, {{.2f,0}, {1.5f,.75f}, {2.35f,1}, {3.2f,0}})
+                                   + .05f * quiver);
     const float lids = 1 - yawning_ * (1 - opening);
     pose.eyeOpen = std::min(pose.eyeOpen, lids);
     pose.squint = std::max(pose.squint, 0.75f * (1 - lids));
-    pose.headNudge.y -= 2.2f * pose.yawn;
-    pose.headNudge.angle += 5 * pose.yawn;
-    pose.cursor.Y -= 90 * pose.yawn;
+    pose.headNudge.x += .3f * quiver;
+    pose.headNudge.y -= 2.2f * back;
+    pose.headNudge.angle += 6 * back + .9f * quiver;
+    pose.cursor.Y -= 90 * std::max(0.f, back);
     return pose;
 }
 

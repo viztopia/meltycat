@@ -87,7 +87,7 @@ void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
     float peak = 0;
     bool delayed = true, still = true;
     cat::Pose pose{};
-    for (int i = 0; i < 270; ++i) {
+    for (int i = 0; i < 332; ++i) {
         pose = d.Step(i < 30 ? 56 + 3 * (i % 2) : 56);
         peak = std::max(peak, pose.yawn);
         if (i < 60 && pose.yawn != 0) delayed = false;
@@ -98,8 +98,20 @@ void CheckWake(unsigned seed, bool deep, bool holdsStill = false) {
     else if (deep) Check(peak > 0.99f, "deep sleep always leads to a yawn");
     else Check(peak == 0, "light sleep alone never leads to a yawn");
     if (seed == 19) Check(pose.eyeOpen > 0.9f, "eyes reopen after waking");
-    Check(pose.yawn == 0 && pose.headNudge.y == 0 && pose.headNudge.angle == 0 && pose.alert == 1,
+    Check(pose.yawn == 0 && pose.stretch == 0 && pose.headNudge.y == 0 && pose.headNudge.angle == 0 && pose.alert == 1,
           "wake gesture finishes");
+    if (holdsStill && deep) {
+        d.holdsStill = false;
+        float stretch = 0;
+        bool interrupted = false;
+        for (int i = 0; i < 265; ++i) {
+            pose = d.Step(56);
+            stretch = std::max(stretch, pose.stretch);
+            if (pose.yawn > 0 && d.animation.AsleepFromInput()) interrupted = true;
+        }
+        Check(!interrupted, "finish deferred yawn before a nap");
+        Check(stretch > .98f && pose.stretch == 0 && pose.yawn == 0, "deferred yawn lifts and relaxes chest");
+    }
 }
 
 void CheckGuestNap(unsigned seed) {
@@ -112,7 +124,7 @@ void CheckGuestNap(unsigned seed) {
     d.animation.ReleaseGuest();
     d.Still(60);
     float peak = 0;
-    for (int i = 0; i < 270; ++i) peak = std::max(peak, d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).yawn);
+    for (int i = 0; i < 332; ++i) peak = std::max(peak, d.Step(i < 30 ? 56 + 3 * (i % 2) : 56).yawn);
     Check(!d.animation.AsleepFromInput() && peak == 0, "a nap taken after a guest starts afresh, with no yawn");
 }
 
@@ -121,7 +133,7 @@ void CheckStroke() {
     Driver reference(19);
     reference.Rise();
     Driver d(19);
-    d.Still(reference.frame - 55);
+    d.Still(reference.frame - 12);
     float previous = 0, largestDrop = 0;
     bool heart = false;
     for (int i = 0; i < 300; ++i) {

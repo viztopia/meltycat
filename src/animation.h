@@ -110,6 +110,7 @@ private:
     std::optional<float> wakeAge_;
     float wokeFrom_ = 0;
     bool blinksAwake_ = false;
+    bool owesYawn_ = false;
     float yawning_ = 0;
     float petPhase_ = 0;
     float alert_ = 0;
