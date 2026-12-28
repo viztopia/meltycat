@@ -16,7 +16,7 @@ struct Placement: Equatable {
     }
 }
 
-private func covers(_ outer: CGRect, _ inner: CGRect) -> Bool {
+func covers(_ outer: CGRect, _ inner: CGRect) -> Bool {
     outer.minX <= inner.minX + 1 && outer.minY <= inner.minY + 1
         && outer.maxX >= inner.maxX - 1 && outer.maxY >= inner.maxY - 1
 }

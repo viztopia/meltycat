@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://meltycat.app/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,600..900,100,1&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/skins/skins.css?v=38">
+<link rel="stylesheet" href="/skins/skins.css?v=51">
 </head>
 <body>
 <canvas id="halftone" aria-hidden="true"></canvas>
@@ -27,13 +27,15 @@
   <a class="lang" href="/zh/skins/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
   <a class="pill eye get" href="/#install">Get a cat</a>
 </nav>
-<main class="work">
+<main class="work" id="work">
   <div class="left">
   <h1 class="vh">Skins</h1>
   <section class="stage" aria-label="Try on">
     <div class="win">
+      <div id="wall" aria-hidden="true"></div>
       <div class="bar"><i></i><i></i><i></i><input id="name" maxlength="40" aria-label="Cat's name" spellcheck="false"></div>
       <div class="page" id="page"><b style="width:46%" aria-hidden="true"></b><b style="width:80%" aria-hidden="true"></b><p class="desc" id="desc"></p><small class="by" id="by"></small><span class="tags" id="tags"></span></div>
+      <canvas id="perch" aria-hidden="true"></canvas>
       <canvas id="cat" role="img" aria-label="Your cat, lying on the corner of a window"></canvas>
       <div class="box" id="box" hidden><i class="h hnw" data-h="size"></i><i class="h hne" data-h="size"></i><i class="h hsw" data-h="size"></i><i class="h hse" data-h="size"></i><i class="rot" data-h="rot" title="Turn"></i></div>
     </div>
@@ -47,7 +49,7 @@
     </div>
   </section>
   <div class="links">
-  <a href="https://github.com/viztopia/meltycat-cattery">Cats and accessories (GitHub)</a>
+  <a href="https://github.com/viztopia/meltycat-cattery">Cats, accessories and perches (GitHub)</a>
 </div>
   </div>
   <section class="bench">
@@ -55,9 +57,9 @@
       <div class="tabs" id="tabs" role="tablist">
         <button class="tab" role="tab" id="tab-cats" aria-controls="cats" aria-selected="true">Cats</button>
         <button class="tab" role="tab" id="tab-items" aria-controls="items" aria-selected="false">Accessories</button>
+        <button class="tab" role="tab" id="tab-perches" aria-controls="perchPanel" aria-selected="false">Perches</button>
       </div>
-      <span class="edithint" id="editHint" hidden>Choose what to tune:</span>
-      <button type="button" class="tool undo" aria-label="Undo" title="Undo (⌘Z)" disabled hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="tunebtn importbtn" id="importBtn" title="Open a cat (.meltycat) or an accessory (.json)"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg><span>Import</span></button><button type="button" class="tunebtn importbtn" id="previewBtn" title="Preview" aria-pressed="false" hidden><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Preview</span></button><button type="button" class="tunebtn" id="tuneTop" aria-pressed="false"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Tune</span></button>
+      <button type="button" class="tool undo" aria-label="Undo" title="Undo (⌘Z)" disabled hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="tunebtn importbtn" id="importBtn" title="Open a cat (.meltycat), an accessory (.json) or a perch (.meltyperch)"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg><span>Import</span></button><button type="button" class="tunebtn importbtn" id="previewBtn" title="Preview" aria-pressed="false" hidden><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Preview</span></button><button type="button" class="tunebtn" id="tuneTop" aria-pressed="false"><svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Tune</span></button>
     </div>
     <div class="panel" id="cats" role="tabpanel" aria-labelledby="tab-cats">
       <div class="filters" id="catFilters" role="group" aria-label="Filter"></div>
@@ -67,8 +69,13 @@
       <div class="filters" id="itemFilters" role="group" aria-label="Filter"></div>
       <div class="grid items-grid" id="itemGrid"></div>
     </div>
+    <div class="panel" id="perchPanel" role="tabpanel" aria-labelledby="tab-perches" hidden>
+      <div class="filters" id="perchShows" role="group" aria-label="Parts"></div>
+      <div id="perchParts"></div>
+    </div>
     <div class="panel tunepanel" id="tune" aria-label="Tune" hidden>
       <div class="previewbar" id="previewBar" hidden><b>Previewing</b><button type="button" class="pill" id="endPreview">Stop preview</button></div>
+      <span class="edithint">Choose what to tune:</span>
       <div class="worn" id="worn" role="tablist" aria-label="What to tune"></div>
       <div class="tunebox" id="tunebox"></div>
     </div>
@@ -117,9 +124,18 @@
   </div>
   <div class="acts"><button type="button" class="pill ghost" id="openFile">Open a file…</button><button type="button" class="pill ghost" data-close>Close</button></div>
 </dialog>
+<dialog id="makePerch" class="guide" aria-labelledby="makePerchTitle">
+  <h3 id="makePerchTitle">Have an AI draw it</h3>
+  <ol class="steps">
+    <li><b>Copy the guide.</b> It tells the AI how a perch is drawn.<button type="button" class="pill" id="perchGuide">Copy AI guide</button></li>
+    <li><b>Ask an AI.</b> Paste the guide into ChatGPT, Claude or Gemini and say what you would like: a surfboard, a loaf of bread.</li>
+    <li><b>Paste its answer here.</b> The perch goes up under your cat.<textarea id="perchReply" rows="4" spellcheck="false" placeholder="Paste the AI's reply here" aria-label="Paste the AI's reply here"></textarea><span id="perchNote" role="alert"></span><button type="button" class="pill" id="usePerch">Put it up</button></li>
+  </ol>
+  <div class="acts"><button type="button" class="pill ghost" data-close>Close</button></div>
+</dialog>
 <dialog id="share" class="guide" aria-labelledby="shareTitle">
   <h3 id="shareTitle">Share</h3>
-  <div class="dtabs" role="tablist"><button type="button" role="tab" data-dt="cat" aria-selected="true">Your cat</button><button type="button" role="tab" data-dt="item" aria-selected="false">Your accessory</button></div>
+  <div class="dtabs" role="tablist"><button type="button" role="tab" data-dt="cat" aria-selected="true">Your cat</button><button type="button" role="tab" data-dt="item" aria-selected="false">Your accessory</button><button type="button" role="tab" data-dt="perch" aria-selected="false">Your perch</button></div>
   <div data-dp="cat">
   <p>It joins the gallery here, for anyone to take home. Two ways:</p>
   <h4>With a form</h4>
@@ -175,16 +191,44 @@
     <p class="sub">Give it the file and this prompt; it opens the pull request for you.</p>
     <button type="button" class="pill" data-copy="fileItemPrompt">Copy the prompt for your agent</button>
   </div>
+  <div data-dp="perch" hidden>
+  <p>It joins the perches here, for anyone's cat to lie on. Two ways:</p>
+  <h4>With a form</h4>
+  <p class="sub">Needs a GitHub account, no Git.</p>
+  <ol class="steps">
+    <li><b>Copy your perch</b>, the one in the window now.<button type="button" class="pill" data-copy="perch">Copy my perch</button></li>
+    <li><b>Open the form</b>, paste it into “The perch”, and add a line and a few tags.<a class="pill ghost" id="perchFormLink" target="_blank" rel="noopener">Open the form ↗</a></li>
+  </ol>
+  <h4>With your coding agent</h4>
+  <p class="sub">Claude Code, Codex or another agent that can use Git. The prompt has your perch in it; the agent opens the pull request for you.</p>
+  <button type="button" class="pill" data-copy="perchPrompt">Copy the prompt for your agent</button>
+  </div>
+  <div data-dp="file-perch" hidden>
+    <p>It joins the perches here, for anyone's cat to lie on.</p>
+    <h4>With a form</h4>
+    <p class="sub">Needs a GitHub account, no Git.</p>
+    <ol class="steps">
+      <li><b>Choose your perch</b>, the .meltyperch file, then copy it.<span class="pickrow"><button type="button" class="pill ghost" data-pick="perch">Choose file…</button><button type="button" class="pill" data-pickcopy="perch" hidden></button></span></li>
+      <li><b>Open the form</b>, paste it into “The perch”, and add a line and a few tags.<a class="pill ghost" href="https://github.com/viztopia/meltycat-cattery/issues/new?template=submit-perch.yml" target="_blank" rel="noopener">Open the form ↗</a></li>
+    </ol>
+    <p class="sub">Want to see it first? <button type="button" class="linkish" data-openfile>Open the file</button> here; once it looks right, share it from there.</p>
+    <h4>With your coding agent</h4>
+    <p class="sub">Give it the file and this prompt; it opens the pull request for you.</p>
+    <button type="button" class="pill" data-copy="filePerchPrompt">Copy the prompt for your agent</button>
+  </div>
   <p class="needs">Licence: <b>CC BY 4.0</b> unless you choose otherwise. Anyone may use, share and change what you made, as long as they credit you. <a href="https://github.com/viztopia/meltycat-cattery#which-licence--选哪个协议" target="_blank" rel="noopener">Other choices</a></p>
   <button type="button" class="pill ghost" data-close>Close</button>
 </dialog>
 <dialog id="pick" class="guide pick" aria-labelledby="pickTitle"><h3 id="pickTitle">Add accessories</h3><div class="filters" id="pickFilters" role="group" aria-label="Filter"></div><div class="grid items-grid" id="pickGrid"></div><div class="acts"><button type="button" class="go" id="pickMake">Make a new one →</button><span class="pickcount" id="pickCount"></span><button type="button" class="pill ghost" data-close>Close</button><button type="button" class="pill" id="pickOk" disabled>Add</button></div></dialog>
 <dialog id="ask" class="ask"><p id="askText"></p><div class="acts"><button type="button" class="pill" id="askAlt" hidden></button><button type="button" class="pill" id="askYes"></button><button type="button" class="pill ghost" data-close autofocus>Cancel</button></div></dialog>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="file" accept=".meltycat,.json,application/json,text/plain" hidden>
+<input type="file" id="file" accept=".meltycat,.meltyperch,.json,application/json,text/plain" hidden>
 <input type="file" id="pickFile" accept=".meltycat,.json,application/json,text/plain" hidden>
-<script src="/cat.js?v=14"></script>
+<script src="/cat.js?v=15"></script>
 <script src="/skins/items.js?v=24"></script>
-<script src="/skins/skins.js?v=70"></script>
+<script src="/halftone.js?v=5"></script>
+<script src="/perches/parts.js?v=1"></script>
+<script src="/skins/perches.js?v=10"></script>
+<script src="/skins/skins.js?v=75"></script>
 </body>
 </html>

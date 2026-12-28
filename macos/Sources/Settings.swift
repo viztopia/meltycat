@@ -56,6 +56,26 @@ enum Settings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "ambience") }
     }
 
+    // The perch the cat brings along: when it shows, which one, and where it hangs.
+    static var shelfMode: ShelfMode {
+        get { UserDefaults.standard.string(forKey: "perchShows").flatMap(ShelfMode.init) ?? .off }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "perchShows") }
+    }
+
+    static var shelf: ShelfChoice {
+        get { UserDefaults.standard.string(forKey: "perch").flatMap(ShelfChoice.init(setting:)) ?? .first }
+        set { UserDefaults.standard.set(newValue.setting, forKey: "perch") }
+    }
+
+    static var shelfSpot: CGPoint {
+        get {
+            guard let spot = UserDefaults.standard.array(forKey: "perchSpot") as? [Double], spot.count == 2,
+                  spot.allSatisfy(\.isFinite) else { return Shelf.home }
+            return CGPoint(x: spot[0], y: spot[1])
+        }
+        set { UserDefaults.standard.set([Double(newValue.x), Double(newValue.y)], forKey: "perchSpot") }
+    }
+
     // 50%–150% of the usual cat, from the Settings window's slider.
     static var catSize: CGFloat {
         get { CatSize.stored(UserDefaults.standard.object(forKey: "catSize") as? Double) }

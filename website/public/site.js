@@ -9,6 +9,7 @@ const TEXT = {
     downloadWindows: 'Download for Windows', napping: 'Napping. Move to wake it.', hunting: 'Not now, it’s hunting.',
     holdStill: 'Hold still…', ask: '> tidy up the settings page', done: '● Done. The page is tidier now.',
     catLabel: name => `${name}, on the corner of the window`,
+    perches: ['Maple', 'Honey Wood', 'Dipped', 'Branch', 'Sisal', 'Live Edge'],
     play: 'Play', pause: 'Pause', previous: 'Previous song', next: 'Next song', soundOn: 'Turn the sound on', mute: 'Mute',
   },
   'zh-CN': {
@@ -16,6 +17,7 @@ const TEXT = {
     downloadWindows: '下载 Windows 版', napping: '睡着了，动一动鼠标叫醒它。', hunting: '现在不行，它在捕猎。',
     holdStill: '先别动……', ask: '> 把设置页整理一下', done: '● 好了，设置页清爽多了。',
     catLabel: name => `${name}，趴在窗口的角上`,
+    perches: ['浅枫木', '原木', '蘸色', '树枝', '麻绳', '树皮'],
     play: '播放', pause: '暂停', previous: '上一首', next: '下一首', soundOn: '打开声音', mute: '静音',
   },
 }[document.documentElement.lang];
@@ -52,8 +54,8 @@ const $ = id => document.getElementById(id);
 const cat = $('cat'), crab = $('crab'), bubble = $('bubble'), win = $('win'), nav = $('nav');
 const acts = [...document.querySelectorAll('.act')], panes = [...document.querySelectorAll('.pane')], skies = [...$('sky').children];
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const MUSIC = panes.findIndex(p => p.classList.contains('player'));
-const DRESS = panes.findIndex(p => p.classList.contains('dress'));
+const paneAt = name => panes.findIndex(p => p.classList.contains(name));
+const NAP = paneAt('photos'), SKETCH = paneAt('sketch'), MUSIC = paneAt('player'), DRESS = paneAt('dress'), SNOW = paneAt('weather'), FULL = paneAt('full');
 const NIGHT = acts.findIndex(a => a.classList.contains('n'));
 // The page's height in px. On a phone it's measured when the page loads or its width changes (a rotation), never
 // as toolbars slide; a desktop window is measured whenever it's resized.
@@ -88,6 +90,8 @@ function sizeCat() {
   drawn = '';
   bubble.width = Math.round(34 * k * devicePixelRatio);
   bubble.height = Math.round(30 * k * devicePixelRatio);
+  sizeSnow();
+  drawBoard();
 }
 // The crab's held breath, a port of CrabRenderer.drawBubble: crab units, origin at the footprint's top left.
 const bctx = bubble.getContext('2d');
@@ -140,15 +144,20 @@ function local(p) {
   const r = cat.getBoundingClientRect();
   return {x: (p.x - r.left) / k, y: (p.y - r.top) / k - PAD};
 }
+// What the reader dressed the cat in stays on for the snow, which lies on the hat too.
+const dressed = () => act === DRESS || act === SNOW;
+const catSpec = () => dressed() ? dressedSpec(skin) : spec(skin);
 function render(p) {
-  const s = act === DRESS ? dressedSpec(skin) : spec(skin), key = s && JSON.stringify(p) + skin + cat.width + (act === DRESS ? worn.join() : '');
-  if (!s || (key === drawn && !poof)) return;
+  const s = catSpec(), key = s && JSON.stringify(p) + skin + cat.width + (dressed() ? worn.join() : '');
+  const over = s && snow.lying ? MeltySnow.onCat(snow, p, pileFor(s)) : undefined;
+  if (!s || (key === drawn && !poof && !over && !snowOn)) return;
+  snowOn = !!over;
   drawn = key;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cat.width, cat.height);
   const u = k * devicePixelRatio;
   ctx.setTransform(u, 0, 0, u, 0, PAD * u);
-  MeltyCat.draw(ctx, p, s, HEADROOM);
+  MeltyCat.draw(ctx, p, s, HEADROOM, over);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
@@ -164,14 +173,15 @@ function onScroll() {
   if (now !== act) setAct(now);
 }
 
-const SKY_TRACK = ['#F9B9AD', '#A8B6FF', '#DD7FA6', '#BA82C6', '#DACFCB', '#2F2866', '#FFD0AE'];
-const SKY_THUMB = ['#D58F86', '#7C88DB', '#AE5480', '#8C5AA0', '#B39A9F', '#8F88CF', '#DDA27F'];
+const SKY_TRACK = ['#F9B9AD', '#A8B6FF', '#DD7FA6', '#BA82C6', '#DACFCB', '#9DADDA', '#2F2866', '#C99CC0', '#FFD0AE'];
+const SKY_THUMB = ['#D58F86', '#7C88DB', '#AE5480', '#8C5AA0', '#B39A9F', '#6A7CB4', '#8F88CF', '#93688F', '#DDA27F'];
 function setAct(i) {
   const was = act;
   act = i;
   panes.forEach((p, j) => p.classList.toggle('on', j === i));
   $('wtitle').textContent = acts[i].dataset.title;
   win.classList.toggle('dark', i === NIGHT);
+  win.classList.toggle('snowing', i === SNOW);
   nav.classList.toggle('dark', i === NIGHT);
   document.documentElement.classList.toggle('night', i === NIGHT);
   // A classic scrollbar sits outside the fixed sky and over whatever hosts the page, so it gets opaque colours
@@ -181,6 +191,10 @@ function setAct(i) {
   root.scrollbarColor = `${SKY_THUMB[i]} ${SKY_TRACK[i]}`;
   if (i === NIGHT) startNight();
   else if (was === NIGHT) endNight();
+  if (i === SNOW) startSnow();
+  else if (was === SNOW) endSnow();
+  if (i === FULL) startFull();
+  else if (was === FULL) endFull();
   if (i === MUSIC && player.playing) startSong();
 }
 
@@ -257,7 +271,10 @@ function endNight() {
   crab.style.opacity = 0; bctx.clearRect(0, 0, bubble.width, bubble.height);
 }
 function stepNight(now, dt) {
-  const n = night, t = (now - n.at) / 1000;
+  const n = night;
+  // The cat shakes the last act's snow off before it lies down again.
+  if (n.phase === 'wait' && snow.lying) { n.at = now; return; }
+  const t = (now - n.at) / 1000;
   if (anim.huntStage !== 'ordinary') n.flee = true;
   if (n.flee && n.phase !== 'flee' && n.phase !== 'rest' && n.phase !== 'wait') { n.phase = 'flee'; n.at = now; n.age = n.pop = 0; }
   if (n.phase === 'wait' && t > 1.2) { n.phase = 'sneak'; n.at = now; }
@@ -301,6 +318,160 @@ function stepNight(now, dt) {
   else if (n.phase === 'rest' && t < 1.2) anim.attendGuest(target, 1);
   else anim.dozeForGuest(null);
 }
+
+// The Snow act: the app's own snow, on a cat that sleeps through anything but a shake, as in the app's deep sleep.
+const ledge = $('ledge'), lctx = ledge.getContext('2d'), air = $('air'), actx = air.getContext('2d');
+const BOX = {left: -240, top: -100, width: 450, height: 224};
+const snow = new MeltySnow.Snow();
+let snowOn = false, snowAt = null, snowIn = 0, snowOut = 0, ledgeShown = null, airShown = false, pile = null;
+function pileFor(s) {
+  if (!pile || pile.spec !== s) pile = new MeltySnow.Pile(s);
+  return pile;
+}
+function sizeSnow() {
+  for (const c of [ledge, air]) {
+    c.width = Math.round(BOX.width * k * devicePixelRatio);
+    c.height = Math.round(BOX.height * k * devicePixelRatio);
+  }
+  ledgeShown = null;
+}
+const roomLeft = () => win.clientWidth / k - MeltyCat.GEO.cornerX;
+function startSnow() {
+  snowIn = performance.now() / 1000; snowAt = null;
+  snow.air = [];
+  const s = catSpec();
+  if (!reduce) snow.fillSky(s && pileFor(s), roomLeft());
+}
+// Moving on wakes the cat, which shakes off what lies on it.
+function endSnow() {
+  snowOut = anim.lastActivity = performance.now() / 1000;
+  anim.releaseGuest();
+}
+addEventListener('pointerdown', () => { snowAt = null; }, {passive: true});
+function stepSnow(now, dt, here) {
+  if (act !== SNOW && snow.idle) {
+    if (airShown) { actx.setTransform(1, 0, 0, 1, 0, 0); actx.clearRect(0, 0, air.width, air.height); lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, ledge.width, ledge.height); airShown = false; }
+    return;
+  }
+  const s = catSpec();
+  if (!s) return;
+  const on = pileFor(s);
+  if (act === SNOW) anim.dozeForGuest(null);
+  snow.step(dt, {asleep: act === SNOW && anim.huntStage === 'ordinary', alert: pose.alert, ear: pose.earTwitch, pile: on, room: roomLeft()});
+  // Under reduced motion nothing falls or flies: the snow already lies there.
+  if (reduce) {
+    if (snow.falling && snow.settles && snow.coat.isEmpty) {
+      for (let i = 0; i < 1100; i++) snow.step(1 / 60, {asleep: true, alert: 0, pile: on, room: roomLeft()});
+    }
+    snow.air = []; snow.shed = null;
+  }
+  if (act === SNOW && mouse) {
+    if (snowAt) snow.brush(snowAt, here, dt, on);
+    snowAt = here;
+  }
+  pose = snow.pose(pose);
+  const u = k * devicePixelRatio;
+  if (snow.shown !== ledgeShown) {
+    ledgeShown = snow.shown;
+    lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, ledge.width, ledge.height);
+    lctx.setTransform(u, 0, 0, u, -BOX.left * u, -BOX.top * u);
+    MeltySnow.drawLedge(lctx, snow);
+  }
+  actx.setTransform(1, 0, 0, 1, 0, 0); actx.clearRect(0, 0, air.width, air.height);
+  actx.setTransform(u, 0, 0, u, -BOX.left * u, -BOX.top * u);
+  // What is still in the air when the reader moves on fades out.
+  const fade = act === SNOW ? (now - snowIn) / .8 : 1 - (now - snowOut) / 1.5;
+  if (act !== SNOW && fade <= 0) snow.air = [];
+  MeltySnow.drawAir(actx, snow, on, Math.min(1, Math.max(0, fade)));
+  airShown = true;
+}
+
+// The Full Screen act: the window grows until it fills the page, and the cat stays where it is, on a perch of its own.
+// The perches are the app's files, in cat units; nothing is drawn outside AREA.
+const AREA = {left: -64, top: -44, width: 226, height: 176}, BOARD = {left: -54, top: 72, width: 206, height: 34};
+const PERCHES = ['maple', 'honey', 'dipped', 'branch', 'sisal', 'bark'], BOARDS = {};
+const perch = $('perch'), pctx = perch.getContext('2d'), film = $('film'), boards = $('boards');
+let board = PERCHES[0], held = null, moved = {x: 0, y: 0}, growing = 0;
+function drawBoard() {
+  perch.width = Math.round(AREA.width * k * devicePixelRatio);
+  perch.height = Math.round(AREA.height * k * devicePixelRatio);
+  const u = k * devicePixelRatio;
+  pctx.setTransform(u, 0, 0, u, -AREA.left * u, -AREA.top * u);
+  pctx.lineJoin = pctx.lineCap = 'round';
+  for (const shape of BOARDS[board] || []) {
+    pctx.fillStyle = shape.color; pctx.fill(shape.path, 'evenodd');
+    if (shape.stroke) { pctx.strokeStyle = shape.stroke; pctx.lineWidth = shape.strokeWidth || 1; pctx.stroke(shape.path); }
+  }
+}
+function loadBoard(id) {
+  if (BOARDS[id]) return Promise.resolve();
+  return fetch(`/perches/${id}.meltyperch`).then(r => r.json()).then(file => {
+    BOARDS[id] = file.shapes.map(s => ({...s, path: new Path2D(s.path)}));
+  }).catch(() => {});
+}
+function showBoards() {
+  boards.innerHTML = PERCHES.map((id, i) => `<button type="button" data-id="${id}" aria-pressed="${id === board}">${TEXT.perches[i]}</button>`).join('');
+}
+boards.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  board = b.dataset.id;
+  boards.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  loadBoard(board).then(drawBoard);
+});
+showBoards();
+function filmFrom() {
+  const r = win.getBoundingClientRect(), {x, y} = moved;
+  film.style.setProperty('--from', `inset(${r.top - y}px ${innerWidth - r.right + x}px ${innerHeight - r.bottom + y}px ${r.left - x}px round 22px)`);
+}
+function startFull() {
+  filmFrom();
+  loadBoard(board).then(drawBoard);
+  if (reduce) grow();
+  else { document.documentElement.classList.add('opening'); growing = setTimeout(grow, 950); }
+}
+function grow() {
+  growing = 0;
+  filmFrom();
+  film.getBoundingClientRect();
+  document.documentElement.classList.replace('opening', 'full') || document.documentElement.classList.add('full');
+}
+function endFull() {
+  clearTimeout(growing);
+  growing = 0;
+  document.documentElement.classList.remove('opening');
+  held = null;
+  win.classList.remove('held');
+  filmFrom();
+  moveBoard(0, 0);
+  document.documentElement.classList.remove('full');
+}
+function moveBoard(x, y) {
+  moved = {x, y};
+  win.style.transform = x || y ? `translate(${x}px, ${y}px)` : '';
+}
+// By the board, a cord or a cup, with a little to spare, as in the app.
+function onBoard(p) {
+  if (p.x > BOARD.left - 3 && p.x < BOARD.left + BOARD.width + 3 && p.y > BOARD.top - 3 && p.y < BOARD.top + BOARD.height + 3) return true;
+  pctx.save(); pctx.setTransform(1, 0, 0, 1, 0, 0);
+  const hit = (BOARDS[board] || []).some(s => [[0, 0], [-5, 0], [5, 0], [0, -5], [0, 5]].some(([x, y]) => pctx.isPointInPath(s.path, p.x + x, p.y + y, 'evenodd')));
+  pctx.restore();
+  return hit;
+}
+perch.addEventListener('pointerdown', e => {
+  if (!onBoard(local({x: e.clientX, y: e.clientY}))) return;
+  const r = perch.getBoundingClientRect();
+  held = {x: e.clientX - moved.x, y: e.clientY - moved.y, left: r.left - moved.x, top: r.top - moved.y, width: r.width, height: r.height};
+  perch.setPointerCapture(e.pointerId);
+  win.classList.add('held');
+});
+perch.addEventListener('pointermove', e => {
+  if (!held) { perch.style.cursor = onBoard(local({x: e.clientX, y: e.clientY})) ? 'grab' : ''; return; }
+  const keep = (v, low, high) => Math.min(Math.max(v, low), Math.max(low, high));
+  moveBoard(keep(e.clientX - held.x, -held.left, document.documentElement.clientWidth - held.left - held.width - 62 * k),
+    keep(e.clientY - held.y, 8 - held.top, innerHeight - held.top - held.height - 60 * k));
+});
+['pointerup', 'pointercancel'].forEach(t => perch.addEventListener(t, () => { held = null; win.classList.remove('held'); }));
 
 // The cat gets beats at each song's tempo, as the app's beat tracker gives it Spotify's, and music.js plays the song
 // on the same steps once the reader turns the sound on. A song opens with a sway while the beat is still being found,
@@ -441,19 +612,24 @@ function tick(ms) {
   const now = ms / 1000, dt = Math.min(.05, (ms - prev) / 1000);
   prev = ms;
   const s = spec(skin), screen = mouse || {x: innerWidth * .3, y: innerHeight * .45}, here = local(screen);
-  const over = !!(s && pose) && MeltyCat.hitsPettingArea(here, pose, s, HEADROOM);
+  // Under snow a stroke brushes the snow off, and nothing but a shake wakes the cat.
+  const over = act !== SNOW && !!(s && pose) && MeltyCat.hitsPettingArea(here, pose, s, HEADROOM);
   anim.observe(now, screen, lastInput, k, over);
   // The page opens on a cat that is already awake, rather than one waiting for the pointer to rouse it.
   if (first) anim.lastActivity = now;
   if (night) stepNight(ms, dt);
   anim.musicPlaying = act === MUSIC && player.playing;
+  // Snow on the cat would have to move with its head, so the cat keeps still under it.
+  anim.holdsStill = reduce || snow.lying;
   pose = anim.sample(now, here, 1, first);
   if (reduce) pose.purr = pose.nuzzle = 0;
   first = false;
+  stepSnow(now, dt, here);
   const pp = poof ? poofStep(ms) : 0;
   render(pose);
-  if (act === 1) drawRing(now);
-  if (act === 2) fadePad();
+  if (act === NAP) drawRing(now);
+  if (act === SKETCH) fadePad();
+  if (growing) filmFrom();
   if (act === NIGHT) drawTerm(ms);
   stepMusic(now, dt);
   if (poof) {

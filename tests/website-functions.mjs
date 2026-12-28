@@ -57,6 +57,7 @@ const viaMiddleware = async (url, {country, lang, method = 'GET'} = {}) => {
 // What a count is.
 check(JSON.stringify(parseHit({kind: 'cat', id: 'li-hua', how: 'download'})) === '{"kind":"cat","id":"li-hua","how":"download"}', 'a cat download');
 check(parseHit({kind: 'item', id: 'santa', how: 'copy'})?.how === 'copy', 'an item copy');
+check(parseHit({kind: 'perch', id: 'maple', how: 'download'})?.kind === 'perch', 'a perch download');
 for (const bad of [null, 'x', {}, {kind: 'dog', id: 'a', how: 'copy'}, {kind: 'cat', id: 'A B', how: 'copy'},
   {kind: 'cat', id: 'a', how: 'share'}, {kind: 'cat', id: 'x'.repeat(65), how: 'copy'}, {kind: 'cat', id: '', how: 'copy'}]) {
   check(parseHit(bad) === null, `rejects ${JSON.stringify(bad)}`);
@@ -80,7 +81,7 @@ function d1() {
   });
   return {prepare: sql => statement(sql), exec: async sql => { db.exec(sql); return {}; }};
 }
-const INDEX = {cats: [{id: 'uni'}, {id: 'li-hua'}], accessories: [{id: 'gallery-bow'}]};
+const INDEX = {cats: [{id: 'uni'}, {id: 'li-hua'}], accessories: [{id: 'gallery-bow'}], perches: [{id: 'gallery-board'}]};
 globalThis.fetch = async url => {
   check(String(url) === 'https://data.meltycat.app/index.json', `fetches the gallery index: ${url}`);
   return new Response(JSON.stringify(INDEX));
@@ -92,6 +93,9 @@ for (const [body, status] of [
   [{kind: 'cat', id: 'uni', how: 'download'}, 204],
   [{kind: 'cat', id: 'uni', how: 'copy'}, 204],
   [{kind: 'item', id: 'santa', how: 'download'}, 204],
+  [{kind: 'perch', id: 'maple', how: 'download'}, 204],
+  [{kind: 'perch', id: 'gallery-board', how: 'copy'}, 204],
+  [{kind: 'perch', id: 'uni', how: 'copy'}, 400],
   [{kind: 'item', id: 'gallery-bow', how: 'copy'}, 204],
   [{kind: 'cat', id: 'not-in-gallery', how: 'download'}, 400],
   [{kind: 'item', id: 'uni', how: 'download'}, 400],
@@ -107,6 +111,7 @@ check((await hit({request: req('https://meltycat.app/api/hit', {method: 'POST', 
   const body = await r.json();
   check(JSON.stringify(body.cats.uni) === '{"download":2,"copy":1}', `uni counted: ${JSON.stringify(body.cats.uni)}`);
   check(body.items.santa?.download === 1 && body.items['gallery-bow']?.copy === 1, `items counted: ${JSON.stringify(body.items)}`);
+  check(body.perches.maple?.download === 1 && body.perches['gallery-board']?.copy === 1, `perches counted: ${JSON.stringify(body.perches)}`);
   check(!('li-hua' in body.cats), 'nothing for what was never taken');
   check(/max-age=/.test(r.headers.get('cache-control') || ''), 'counts are cached briefly');
   check(r.headers.get('content-type')?.startsWith('application/json'), 'counts are JSON');

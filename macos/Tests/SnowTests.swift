@@ -31,13 +31,18 @@ private struct Weather {
     var born: [Flake] = []
     var landed: [Flake] = []
 
-    init(room: CGFloat = 400) { self.room = room }
+    let fall: Snowfall
+
+    init(room: CGFloat = 400, fall: Snowfall = .window) {
+        self.room = room
+        self.fall = fall
+    }
 
     mutating func step(asleep: Bool = true, alert: CGFloat = 0, taken: Bool = false, opening: Bool = false) {
         now += Double(tick)
         snow.advance(dt: tick, asleep: asleep, alert: alert, stageTaken: taken, opening: opening)
         let room = room
-        born += sky.advance(now: now, perSecond: snow.flakesPerSecond, top: -98) { x in
+        born += sky.advance(now: now, perSecond: snow.flakesPerSecond, top: -98, fall: fall) { x in
             x > 152 || x < -room ? (120, .nothing) : x > 25 ? (40, .cat) : (72, .ledge)
         }
         for f in sky.landed(now: now) {
@@ -246,6 +251,20 @@ func snowPileTests() {
     }
 }
 
+// A hat's bobble hangs over the back: the snow beside it lies as deep as on a bare cat, not heaped up toward the bobble.
+func snowBobbleTests() {
+    let cat = """
+    {"formatVersion": 1, "name": "T", "body": "shorthair", "palette": {"coat": "#C0C0C0", "iris": "#00AA00"},
+     "accessories": [{"part": "head", "space": "head", "color": "#FFFFFF", "path": "M 35 -42 C 35 -49 46 -49 46 -42 C 46 -35 35 -35 35 -42 Z"}]}
+    """
+    let pile = SnowPile(try! SkinSpec.parse(Data(cat.utf8))), bare = SnowPile(BuiltinSkins.spec(.black))
+    let drop = (1..<SnowPile.count).first { (pile.floor[$0] ?? 0) - (pile.floor[$0 - 1] ?? 99) > 20 }
+    check(drop != nil, "snow bobble: it hangs over the back")
+    guard let drop else { return }
+    let beside = pile.heights(evenCoat(Snow.full))[drop..<drop + 40].max()!, own = bare.heights(evenCoat(Snow.full)).max()!
+    check(beside > 3 && beside <= own, "snow bobble: no heap beside it, got \(beside) against \(own)")
+}
+
 // Where the snow meets the fur: in places it only sits on the tips, in others it comes down over them in small patches.
 func snowContactTests() {
     let deep = (0..<SnowPile.count).map { SnowPile.over($0, Snow.full) }
@@ -408,6 +427,21 @@ func ledgeTests() {
     var short = Weather(room: 60)
     short.run(120)
     check(short.snow.ledge.height(-61) == 0 && short.snow.ledge.height(-40) > 3, "ledge: ends where the window does")
+}
+
+// On its own perch the cat has nothing out to the left for snow to lie on, so little falls there.
+func perchSnowTests() {
+    var perch = Weather(room: 54, fall: .perch), window = Weather()
+    perch.run(120)
+    window.run(120)
+    let left = perch.born.map(\.x).min()!, board = ShelfSpec.board.minX
+    check(left < board - 15 && left > board - 40, "perch snow: it falls a little past the board, to \(left)")
+    check(perch.born.allSatisfy { $0.x <= Snowfall.right }, "perch snow: and as far as ever on the right")
+    let over = { (w: Weather) in CGFloat(w.born.filter { (0...150).contains($0.x) }.count) }
+    check(abs(over(perch) / over(window) - 1) < 0.12, "perch snow: as thick over the cat as on a window, \(over(perch)) and \(over(window))")
+    check(abs(perch.snow.depth - window.snow.depth) < 0.3, "perch snow: the same coat, \(perch.snow.depth) and \(window.snow.depth)")
+    let edge = perch.born.filter { $0.x < board - 20 }.count, inside = perch.born.filter { (0...20).contains($0.x) }.count
+    check(edge * 3 < inside, "perch snow: it thins out, \(edge) and \(inside)")
 }
 
 // Drawn a few times a second at most, however thick it falls, and only when something has landed.

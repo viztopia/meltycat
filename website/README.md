@@ -31,6 +31,11 @@ After a change to the renderer, the animation or a built-in skin:
    shows reference, port and difference for the four worst cells.
 3. Raise the `?v=` of every changed script in all four pages, or returning visitors keep the old one.
 
+`public/snow.js` is the same kind of port, of `Snow.swift`, `ShakeOff.swift` and the flakes in `SnowWindow.swift`; only
+its pace is quicker. `public/perches/` holds copies of `perches/*.meltyperch`, which the page draws as they are: copy
+them again after a change. `node tests/website-snow.mjs` checks both, and that every act has its pane, its sky and its
+scrollbar colours, which are matched by position.
+
 One thing differs on purpose: the page's cat has no deep sleep, as anything a visitor does should wake it. Half a
 minute asleep counts as one, so it yawns when it wakes from that.
 
@@ -50,7 +55,7 @@ uv run --no-project --with pillow python -I website/sprites/towebp.py website/pu
 ```
 
 The skin order in `sprites/main.swift` and the `SKINS` list in `site.js` must match: the page finds each head by
-its position.
+its position. Browsers keep the pictures for a week, so raise the `?v=` of a changed one in `site.css`.
 
 ## On a release
 
@@ -63,3 +68,10 @@ and in `llms.txt` if the facts there changed.
 The few words the script writes itself (hints, terminal lines, cat names) are in the `TEXT` table at the top of
 `site.js`, keyed by the page's `lang`. A change to the page's wording goes into both files; a new language is a
 new folder, a `TEXT` entry, a menu item in every page, and a `sitemap.xml` entry with its `hreflang` links.
+
+## The Skins page's perches
+
+`public/perches/parts.js` holds the boards, cups and cords the six built-in perches are drawn from, and bakes any mix of
+them into the plain shapes of a `.meltyperch` file; it also writes which parts and colours were used (`parts`), which
+only the page reads. `public/skins/perches.js` is the tab: browsing, the six ready-made ones; under Remix, beside the cat, their parts and colours, name, maker, line and tags. Perches people shared come from the cattery's index (`perches`) and stand first. `public/perches/guide.md` is a copy of `perches/GUIDE.md`. `node tests/website-perches.mjs` checks
+that the ready-made sets come out exactly as the app's files, and every mix as a file the app takes.

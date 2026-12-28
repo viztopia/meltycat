@@ -190,6 +190,7 @@ func cardboardTests(_ encounters: URL) {
 
     // The room a box needs at rest, lid wing open: three cells or nothing, at most six.
     check(CardboardStage.cells(room: 114) == nil, "cardboard: no visit without room for three cells")
+    check(CardboardStage.cells(room: -ShelfSpec.board.minX) == nil, "cardboard: none on a perch, as its label says")
     check(CardboardStage.cells(room: 115) == 3, "cardboard: three cells in \(CardboardStage.needed(3))")
     check(CardboardStage.cells(room: CardboardStage.needed(5)) == 5, "cardboard: five cells")
     // The finished box rests where the three-cell box arrives, clear of the cat's face, so six cells need more room.
