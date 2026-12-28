@@ -28,5 +28,6 @@ private:
     HWND sizeLabel_ = nullptr, slider_ = nullptr, percent_ = nullptr;
     HWND poofLabel_ = nullptr, poof_ = nullptr, languageLabel_ = nullptr, language_ = nullptr;
     HWND startup_ = nullptr, automatically_ = nullptr;
+    HBRUSH background_ = nullptr;
     HFONT font_ = nullptr;
 };

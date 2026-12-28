@@ -21,60 +21,75 @@ constexpr UINT firstMode = 81, changePerch = 84, resetPosition = 85, firstPerch 
 constexpr PerchText perchTexts[]{
     {L"猫", L"猫架", L"换猫架…", L"回到默认位置", L"把猫架文件拖到这里，或按 Ctrl+V 粘贴猫架内容",
      L"已复制。把指南发给 AI，说说你想要什么样的猫架，再把它生成的内容导入这里。",
+     L"去 meltycat.app 挑更多猫架 · 即将上线",
      {L"关闭", L"全屏时出现", L"一直出现"}, {L"浅枫木", L"原木", L"蘸色", L"树枝", L"麻绳", L"树皮"}},
     {L"貓", L"貓架", L"換貓架…", L"回到預設位置", L"把貓架檔案拖到這裡，或按 Ctrl+V 貼上貓架內容",
      L"已複製。把指南傳給 AI，說說你想要什麼樣的貓架，再把它產生的內容匯入這裡。",
+     L"到 meltycat.app 挑更多貓架 · 即將上線",
      {L"關閉", L"全螢幕時出現", L"一直出現"}, {L"淺楓木", L"原木", L"蘸色", L"樹枝", L"麻繩", L"樹皮"}},
     {L"Cat", L"Perch", L"Change Perch…", L"Reset Position", L"Drop a perch file here, or press Ctrl+V to paste one",
      L"Copied. Send the guide to an AI, say what perch you would like, then import what it writes here.",
+     L"More perches on meltycat.app · Coming soon",
      {L"Off", L"In Full Screen", L"Always"}, {L"Maple", L"Honey Wood", L"Dipped", L"Branch", L"Sisal", L"Live Edge"}},
     {L"猫", L"キャットステップ", L"キャットステップを変更…", L"初期位置に戻す",
      L"キャットステップのファイルをここにドロップするか、Ctrl+V で内容を貼り付けてください",
      L"コピーしました。ガイドを AI に送り、どんなキャットステップが欲しいか伝えて、生成された内容をここに読み込んでください。",
+     L"meltycat.app でキャットステップを探す · 近日公開",
      {L"オフ", L"フルスクリーン時", L"常に表示"}, {L"メープル", L"ハニーウッド", L"ツートン", L"小枝", L"麻縄", L"耳付き板"}},
     {L"고양이", L"캣선반", L"캣선반 바꾸기…", L"기본 위치로",
      L"캣선반 파일을 여기에 끌어 놓거나 Ctrl+V로 내용을 붙여 넣으세요",
      L"복사했습니다. 가이드를 AI에 보내고 어떤 캣선반을 원하는지 말한 뒤, 만들어 준 내용을 여기로 가져오세요.",
+     L"meltycat.app에서 더 많은 캣선반 보기 · 출시 예정",
      {L"끄기", L"전체 화면일 때", L"항상"}, {L"단풍나무", L"꿀빛 원목", L"투톤", L"나뭇가지", L"삼줄", L"우드슬랩"}},
     {L"Gato", L"Repisa", L"Cambiar repisa…", L"Restablecer posición",
      L"Suelta aquí un archivo de repisa o pulsa Ctrl+V para pegar su contenido",
      L"Copiado. Envía la guía a una IA, dile qué repisa te gustaría e importa aquí lo que te devuelva.",
+     L"Más repisas en meltycat.app · Próximamente",
      {L"Desactivada", L"En pantalla completa", L"Siempre"}, {L"Arce", L"Madera miel", L"Bicolor", L"Rama", L"Sisal", L"Borde natural"}},
     {L"Chat", L"Perchoir", L"Changer de perchoir…", L"Réinitialiser la position",
      L"Déposez un fichier de perchoir ici, ou appuyez sur Ctrl+V pour coller son contenu",
      L"Copié. Envoyez le guide à une IA, dites-lui quel perchoir vous aimeriez, puis importez ici ce qu’elle vous renvoie.",
+     L"Plus de perchoirs sur meltycat.app · Bientôt",
      {L"Désactivé", L"En plein écran", L"Toujours"}, {L"Érable", L"Bois miel", L"Bicolore", L"Branche", L"Sisal", L"Bord brut"}},
     {L"Кошка", L"Полочка", L"Сменить полочку…", L"Вернуть на место",
      L"Перетащите сюда файл полочки или нажмите Ctrl+V, чтобы вставить его содержимое",
      L"Скопировано. Отправьте гайд ИИ, расскажите, какую полочку хотите, а затем импортируйте сюда полученный результат.",
+     L"Больше полочек на meltycat.app · Скоро",
      {L"Выключено", L"В полноэкранном режиме", L"Всегда"}, {L"Клён", L"Медовое дерево", L"Двухцветная", L"Ветка", L"Сизаль", L"Живой край"}},
     {L"แมว", L"ชั้นแมว", L"เปลี่ยนชั้นแมว…", L"กลับตำแหน่งเริ่มต้น",
      L"ลากไฟล์ชั้นแมวมาวางที่นี่ หรือกด Ctrl+V เพื่อวางเนื้อหา",
      L"คัดลอกแล้ว ส่งคู่มือให้ AI บอกว่าอยากได้ชั้นแมวแบบไหน แล้วนำสิ่งที่ได้มานำเข้าที่นี่",
+     L"เลือกชั้นแมวเพิ่มที่ meltycat.app · เร็ว ๆ นี้",
      {L"ปิด", L"เมื่อเต็มหน้าจอ", L"ตลอดเวลา"}, {L"ไม้เมเปิล", L"ไม้สีน้ำผึ้ง", L"ทูโทน", L"กิ่งไม้", L"เชือกป่าน", L"ขอบไม้ธรรมชาติ"}},
     {L"Mèo", L"Kệ mèo", L"Đổi kệ mèo…", L"Về vị trí mặc định",
      L"Kéo tệp kệ mèo vào đây hoặc nhấn Ctrl+V để dán nội dung",
      L"Đã sao chép. Gửi hướng dẫn cho AI, nói bạn muốn kệ mèo như thế nào, rồi nhập kết quả vào đây.",
+     L"Thêm kệ mèo trên meltycat.app · Sắp ra mắt",
      {L"Tắt", L"Khi toàn màn hình", L"Luôn hiện"}, {L"Gỗ phong", L"Gỗ màu mật ong", L"Hai màu", L"Cành cây", L"Dây sisal", L"Cạnh gỗ tự nhiên"}},
     {L"Katze", L"Liegebrett", L"Liegebrett ändern…", L"Position zurücksetzen",
      L"Ziehe eine Liegebrett-Datei hierher oder drücke Ctrl+V, um den Inhalt einzufügen",
      L"Kopiert. Schicke die Anleitung an eine KI, beschreibe dein Wunschbrett und importiere das Ergebnis hier.",
+     L"Mehr Liegebretter auf meltycat.app · Demnächst",
      {L"Aus", L"Im Vollbild", L"Immer"}, {L"Ahorn", L"Honigholz", L"Zweifarbig", L"Zweig", L"Sisal", L"Baumkante"}},
     {L"Kucing", L"Rak kucing", L"Ganti rak kucing…", L"Kembalikan posisi",
      L"Seret file rak kucing ke sini, atau tekan Ctrl+V untuk menempelkan isinya",
      L"Tersalin. Kirim panduan ke AI, ceritakan rak kucing yang kamu mau, lalu impor hasilnya di sini.",
+     L"Rak kucing lainnya di meltycat.app · Segera hadir",
      {L"Mati", L"Saat layar penuh", L"Selalu"}, {L"Kayu maple", L"Kayu madu", L"Dua warna", L"Ranting", L"Tali sisal", L"Tepi alami"}},
     {L"Gato", L"Prateleira", L"Trocar prateleira…", L"Restaurar posição",
      L"Arraste um arquivo de prateleira para cá ou pressione Ctrl+V para colar o conteúdo",
      L"Copiado. Envie o guia para uma IA, diga que prateleira você quer e importe aqui o que ela gerar.",
+     L"Mais prateleiras em meltycat.app · Em breve",
      {L"Desligada", L"Em tela cheia", L"Sempre"}, {L"Bordo", L"Madeira mel", L"Bicolor", L"Galho", L"Sisal", L"Borda natural"}},
     {L"Kedi", L"Kedi rafı", L"Kedi rafını değiştir…", L"Konumu sıfırla",
      L"Bir kedi rafı dosyasını buraya sürükleyin veya içeriğini yapıştırmak için Ctrl+V’ye basın",
      L"Kopyalandı. Rehberi bir yapay zekâya gönderin, nasıl bir kedi rafı istediğinizi anlatın, sonra verdiği sonucu buraya aktarın.",
+     L"meltycat.app’te daha fazla kedi rafı · Yakında",
      {L"Kapalı", L"Tam ekranda", L"Her zaman"}, {L"Akçaağaç", L"Bal rengi ahşap", L"İki renkli", L"Dal", L"Sisal", L"Doğal kenar"}},
     {L"Gatto", L"Mensola", L"Cambia mensola…", L"Ripristina posizione",
      L"Trascina qui un file mensola oppure premi Ctrl+V per incollarne il contenuto",
      L"Copiato. Invia la guida a un’IA, dille che mensola vorresti, poi importa qui ciò che ti restituisce.",
+     L"Altre mensole su meltycat.app · In arrivo",
      {L"Disattivata", L"A schermo intero", L"Sempre"}, {L"Acero", L"Legno miele", L"Bicolore", L"Ramo", L"Sisal", L"Bordo naturale"}},
 };
 
@@ -472,7 +487,6 @@ constexpr std::optional<std::size_t> LanguageIndex(std::string_view setting) {
 constexpr auto englishLanguage = *LanguageIndex("en");
 constexpr auto simplifiedChinese = *LanguageIndex("zh-CN");
 constexpr auto traditionalChinese = *LanguageIndex("zh-TW");
-constexpr auto japaneseLanguage = *LanguageIndex("ja");
 
 std::size_t PreferredLanguage(const wchar_t* languages) {
     for (const wchar_t* tag = languages; *tag; tag += std::char_traits<wchar_t>::length(tag) + 1) {
@@ -590,11 +604,9 @@ const EncountersText& TrayMenu::EncountersLabels() const { return encountersText
 SettingsText TrayMenu::SettingsLabels() const {
     const auto& text = settingsTexts[languageIndex_];
     const auto& poof = poofTexts[languageIndex_];
-    const bool fullWidth = languageIndex_ == simplifiedChinese || languageIndex_ == traditionalChinese ||
-                           languageIndex_ == japaneseLanguage;
     return {text.menuTitle, text.size, languageChoices[languageIndex_].languageLabel, poof.title,
             poof.modes, startupLabels[languageIndex_],
-            UpdateLabels().automatically, fullWidth ? L"：" : L":"};
+            UpdateLabels().automatically};
 }
 
 bool TrayMenu::SetEncountersEnabled(bool enabled) {

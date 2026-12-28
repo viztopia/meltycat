@@ -69,7 +69,6 @@ struct SettingsText {
     std::array<const wchar_t*, 3> poofModes;
     const wchar_t* startup;
     const wchar_t* automatically;
-    const wchar_t* colon;
 };
 
 enum class PerchMode { Off, FullScreen, Always };
@@ -80,7 +79,7 @@ struct PerchSpot {
 };
 
 struct PerchText {
-    const wchar_t *cat, *title, *change, *reset, *drop, *copied;
+    const wchar_t *cat, *title, *change, *reset, *drop, *copied, *pageSoon;
     const wchar_t* modes[3];
     const wchar_t* names[6];
 };

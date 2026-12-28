@@ -122,14 +122,15 @@ void SkinWindow::Refresh() {
     const auto& shelf = menu_.PerchLabels();
     SetWindowTextW(catTab_, shelf.cat);
     SetWindowTextW(shelfTab_, shelf.title);
-    ShowWindow(skinsPage_, perchTab_ ? SW_HIDE : SW_SHOW);
+    // Reserve the footer until the perch gallery has a published URL.
+    EnableWindow(skinsPage_, !perchTab_);
     std::wstring title = perchTab_ ? shelf.change : text.title;
     if (!title.empty() && title.back() == L'…') title.pop_back();
     SetWindowTextW(window_, title.c_str());
     SetWindowTextW(choose_, text.chooseFile);
     SetWindowTextW(paste_, text.paste);
     SetWindowTextW(guide_, text.copyGuide);
-    SetWindowTextW(skinsPage_, text.skinsPage);
+    SetWindowTextW(skinsPage_, perchTab_ ? shelf.pageSoon : text.skinsPage);
     SetWindowTextW(remove_, text.remove);
 
     choices_.clear();
@@ -223,11 +224,11 @@ void SkinWindow::Layout() {
     const bool custom = !choices_.empty() && choices_[current_].imported;
     place(list_, custom ? 112 : 82, 265 + offset, custom ? 240 : 300, 34);
     place(remove_, 354, 266 + offset, 94, 32);
-    const int y = perchTab_ ? 374 + offset : 361;
+    const int y = perchTab_ ? 376 : 361;
     place(choose_, 16, y, 148, 36);
     place(paste_, 172, y, 100, 36);
     place(guide_, 280, y, 168, 36);
-    place(skinsPage_, 16, 403, 432, 28);
+    place(skinsPage_, 16, perchTab_ ? 413 : 403, 432, perchTab_ ? 23 : 28);
 }
 
 void SkinWindow::Paint(HDC dc) {
@@ -238,7 +239,7 @@ void SkinWindow::Paint(HDC dc) {
     const auto dpi = GetDpiForWindow(window_);
     const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
     const int zoneTop = dropTop + (perchTab_ ? perchExtra : 0);
-    const int dropBottom = zoneTop + (perchTab_ ? 60 : 47);
+    const int dropBottom = zoneTop + 47;
     {
         Graphics g(canvas.dc);
         g.Clear(Color(paper));
@@ -290,7 +291,8 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
                       id == Next ? Icon::Forward : id == SkinList ? Icon::Down :
                       id == Remove ? Icon::Trash : Icon::External;
     const bool trailing = id == SkinList || id == SkinsPage;
-    const ARGB color = id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
+    const bool comingSoon = id == SkinsPage && perchTab_;
+    const ARGB color = comingSoon ? muted : id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
                                       : tab && !selected && !hot ? muted : ink;
     const int size = id == SkinList ? 16 : id == SkinsPage || id == Remove ? 12 : 13;
     const auto face = Typeface(menu_.Language());
@@ -305,7 +307,7 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
     SIZE extent{};
     const int weight = selected || id == Choose || id == SkinList ? FW_SEMIBOLD : FW_NORMAL;
     std::optional<LabelFont> font;
-    bool showIcon = true;
+    bool showIcon = !comingSoon;
     for (int points = size; points >= 11; --points) {
         font.emplace(canvas.dc, face, MulDiv(points, dpi, 96), weight);
         GetTextExtentPoint32W(canvas.dc, label.c_str(), static_cast<int>(label.size()), &extent);
@@ -550,6 +552,7 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case Next: Browse(1); return 0;
         case SkinList: ShowChoices(); return 0;
         case SkinsPage: {
+            if (perchTab_) return 0;
             const auto language = menu_.Language();
             const auto url = language == L"zh-CN" || language == L"zh-TW"
                 ? L"https://meltycat.app/zh/skins/" : L"https://meltycat.app/skins/";
