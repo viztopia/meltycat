@@ -145,6 +145,7 @@ private:
     std::uniform_real_distribution<float> pawTuckDelay_{1.5f, 4.0f};
     std::uniform_real_distribution<float> tailPoseInterval_{28.0f, 52.0f};
     std::uniform_int_distribution<int> waveCycleCount_{1, 2};
+    bool curling_ = false;
     float nextCurl_ = curlInterval_(random_);
     float nextBlink_ = blinkInterval_(random_);
     float nextTailPose_ = tailPoseInterval_(random_);

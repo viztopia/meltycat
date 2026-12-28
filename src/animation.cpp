@@ -506,16 +506,23 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     pawTuckRight_ = dozing ? 0.0f : Approach(pawTuckRight_, tuckPaws && tuckRight_ ? 1.0f : 0.0f, tuckStep);
     const auto smooth = [](float v) { return v * v * (3.0f - 2.0f * v); };
 
+    const float previousTime = animationTime_;
     if (tailMotion_ > 0) animationTime_ += poseDt;
     const float t = animationTime_;
     constexpr float curlDuration = 2.2f;
     constexpr float blinkDuration = 0.16f;
-    if (t > nextCurl_ + curlDuration) nextCurl_ = t + curlInterval_(random_);
+    // Decide at the start of a curl. Closing the eyes should neither
+    // unwind a moving tail nor let a new curl start during a nap.
+    if (previousTime < nextCurl_ && t >= nextCurl_) curling_ = awake;
+    if (t > nextCurl_ + curlDuration) {
+        curling_ = false;
+        nextCurl_ = t + curlInterval_(random_);
+    }
     if (t > nextBlink_ + blinkDuration) nextBlink_ = t + blinkInterval_(random_);
 
     const float curlPhase = std::clamp((t - nextCurl_) / curlDuration, 0.0f, 1.0f);
     const float blinkPhase = std::clamp((t - nextBlink_) / blinkDuration, 0.0f, 1.0f);
-    const float curl = std::sin(pi * curlPhase);
+    const float curl = curling_ ? std::sin(pi * curlPhase) : 0.f;
     // Now and then the tail ripples once or twice, instead of its usual swing and curl.
     if (awake && t >= nextTailPose_) {
         waveCycles_ = waveCycleCount_(random_);
@@ -559,7 +566,7 @@ Pose Animation::Sample(Clock::time_point now, Gdiplus::PointF cursor, float tail
     const bool free = !playerHasCat && !attentionOnGuest_ && !dozing && peek_ == 0;
     grooveWeight_ = Approach(grooveWeight_, free ? 1.0f : 0.0f, dt / 0.25f);
     const float yielding = grooveWeight_ * (1.0f - hunt) * (1.0f - brace) * (1.0f - squint);
-    Pose pose{gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_ * alert_, eyelid,
+    Pose pose{gaze_, swing * (1.0f - 0.5f * poseAmount) * tailMotion_, curl * curl * tailMotion_, eyelid,
             tailDirection, alert_,
             tailMotion_, dreamAge, visibleDreams, hunt, brace, tailTwitch, chatter_,
             chatterCode.empty() ? -1.0f : chatterAge_, earTwitch, chatterCode, squint, petSymbolAge,

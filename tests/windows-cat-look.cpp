@@ -73,6 +73,36 @@ void CheckSleepTail() {
     Check(jump < 2 && pose.tailMotion == .5f, "longhair tail eases into a half swing without a jump");
 }
 
+void CheckSleepCurl() {
+    // Locate the first curl independently of the library's random distribution.
+    Driver reference(19);
+    int onset = 0;
+    while (reference.frame < 22 * 60) {
+        auto pose = reference.Step(56 + reference.frame % 2);
+        if (pose.curl > .5f) { onset = reference.frame - 1; break; }
+    }
+    Check(onset > 360, "awake cat starts a curl");
+    if (onset <= 360) return;
+    Driver awake(19), sleeping(19);
+    bool continuous = true, slept = false;
+    for (int i = 0; i < onset + 3 * 60; ++i) {
+        auto control = awake.Step(56 + i % 2);
+        auto pose = sleeping.Step(56 + std::min(i, onset - 360) % 2);
+        if (!sleeping.animation.AsleepFromInput()) continue;
+        slept |= pose.eyeOpen == 0 && pose.curl > .5f;
+        for (float side : {-1.f, 1.f}) {
+            control.tailDirection = pose.tailDirection = side;
+            const auto delta = cat::TailSpine(pose, false, false).back() -
+                               cat::TailSpine(control, false, false).back();
+            continuous &= std::hypot(delta.X, delta.Y) < .001f;
+        }
+    }
+    Check(slept && continuous, "short tails finish a curl unchanged while the eyes close, on either side");
+    for (int i = 0; i < 22 * 60; ++i)
+        continuous &= sleeping.Step(56 + (onset - 360) % 2).curl == 0;
+    Check(continuous, "no new curls during light sleep");
+}
+
 void CheckWakeBlink() {
     bool once = false, never = false, more = false;
     for (unsigned seed = 1; seed <= 40; ++seed) {
@@ -242,6 +272,7 @@ void CheckDrawing() {
 int main() {
     CheckTurn();
     CheckSleepTail();
+    CheckSleepCurl();
     CheckWakeBlink();
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CheckWake(seed, true);
