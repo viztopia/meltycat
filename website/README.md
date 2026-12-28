@@ -50,7 +50,7 @@ uv run --no-project --with pillow python -I website/sprites/towebp.py website/pu
 ```
 
 The skin order in `sprites/main.swift` and the `SKINS` list in `site.js` must match: the page finds each head by
-its position.
+its position. Browsers keep the pictures for a week, so raise the `?v=` of a changed one in `site.css`.
 
 ## On a release
 

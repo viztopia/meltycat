@@ -37,6 +37,7 @@
 - **Sich streicheln lassen.** Fahr ihr mit dem Mauszeiger sanft übers Fell.
 - **Zur Musik mitnicken.** Schalte die Funktion im Menü ein und die Katze wippt im Takt.
 - **Sich einschneien lassen.** Lass es über das Menü schneien. Wisch den Schnee weg oder warte, bis sie sich schüttelt.
+- **Ihr eigenes Liegebrett mitbringen.** Schalte es im Menü ein, dann hat sie auch bei Fenstern im Vollbild einen Platz.
 - **Sich schick machen.** Weihnachtsmütze, Schal und kleine Flügel bleiben an Ort und Stelle, egal was die Katze gerade macht.
 
 Ein paar kleine Überraschungen kannst du noch selbst entdecken!
@@ -81,6 +82,16 @@ Fährst du schnell mit dem Mauszeiger über den Schnee, bleibt eine Spur zurück
 
 <p align="center"><img src="../assets/preview-snow.gif" width="380" alt="Der Mauszeiger wischt Schnee vom Rücken einer schlafenden schwarzen Katze. Sie wacht auf und schüttelt den Rest ab."><br>Schnee abschütteln · Schwarze Katze</p>
 
+## Liegebrett
+
+Füllt ein Fenster den ganzen Bildschirm, bleibt kein Rand zum Liegen. Dann bringt die Katze einfach ihr eigenes Brett mit. Wähle im Menü **Liegebrett ▸ Im Vollbild** und such dir eines aus: Ahorn, Honigholz, Zweifarbig, Zweig, Sisal oder Baumkante. Mit **Immer** bleibt die Katze auf ihrem Brett und zieht nicht mehr von Fenster zu Fenster.
+
+Zieh das Liegebrett am Brett, an einer Schnur oder an einem Saugnapf dorthin, wo es hängen soll. **Position zurücksetzen** bringt es wieder an seinen Platz.
+
+<p align="center"><img src="../assets/preview-perch.png" width="760" alt="Eine schwarz-weiße Katze auf einem Ahornbrett an zwei Saugnäpfen, eine schlafende Ragdoll auf einem Zweig mit Blütenranken und eine orange getigerte Katze auf einem mit Sisal umwickelten Brett"><br>Ahorn · Zweig · Sisal</p>
+
+Du möchtest ein anderes? Öffne **Liegebrett ▸ Liegebrett ändern…**, klicke auf **KI-Anleitung kopieren** und beschreibe einer KI dein Wunschbrett. Zieh dann die `.meltyperch`-Datei, die sie dir gibt, in das Fenster. Für Liegebretter brauchst du mindestens MeltyCat 0.9.
+
 ## Gestalte deine eigene Katze
 
 [Skin-Anleitung](../skins/README.de.md) · [Kleiderschrank öffnen (Englisch)](https://meltycat.app/skins/)
@@ -93,7 +104,7 @@ Klicke auf **Take it home** und ziehe die heruntergeladene `.meltycat`-Datei in 
 
 ### Nach einem Foto deiner Katze
 
-1. Öffne das Menü, wähle **Skin ändern…** und klicke auf **KI-Anleitung kopieren**.
+1. Öffne das Menü, wähle **Skin ▸ Skin ändern…** und klicke auf **KI-Anleitung kopieren**.
 2. Füge die Anleitung in einen KI-Assistenten ein, der Bilder verarbeiten kann, und hänge Fotos deiner Katze an. Am besten eignen sich eine Frontalaufnahme des Gesichts und eine Seitenansicht, auf der die Fellzeichnung gut zu erkennen ist.
 3. Ziehe die von der KI erstellte `.meltycat`-Datei in das Fenster zum Ändern des Skins, klicke auf **Datei auswählen…** oder füge den Text ein. Ein Doppelklick auf die Datei funktioniert auch. Starte MeltyCat unter Windows zuerst einmal, damit die App den Dateityp registrieren kann. Öffnet sich eine andere App, wähle über **Öffnen mit** die Datei `meltycat.exe` aus.
 4. Noch nicht ganz getroffen? Schicke der KI einen Screenshot der Vorschau und bitte sie, ihn mit dem Foto zu vergleichen.

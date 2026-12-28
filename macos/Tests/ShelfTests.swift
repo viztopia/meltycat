@@ -112,6 +112,16 @@ func shelfPlaceTests() {
 }
 
 func shelfLibraryTests() {
+    let en = Language(setting: "en")!.shelfText
+    for language in Language.all {
+        let text = language.shelfText
+        let all = text.names + [text.title, text.off, text.inFullScreen, text.always, text.change, text.reset, text.cats, text.guideCopied]
+        check(text.names.count == BuiltinShelves.order.count && !all.contains("") && Set(text.names).count == text.names.count,
+              "\(language.setting) names every perch")
+        check(text.dropHint.contains("⌘V") && text.change.hasSuffix("…"), "\(language.setting) says how to bring one in")
+        check(language.setting == "en" || (text.title != en.title && text.change != en.change && text.reset != en.reset
+              && text.dropHint != en.dropHint && text.guideCopied != en.guideCopied), "\(language.setting) has its own perch strings")
+    }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("meltycat-perches-\(UUID().uuidString)")
     CustomShelves.directory = folder
     defer { try? FileManager.default.removeItem(at: folder) }

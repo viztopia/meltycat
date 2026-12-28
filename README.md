@@ -37,6 +37,7 @@
 - **Likes being petted.** Give it a gentle stroke with the pointer.
 - **Nods along to music** when you turn it on in the menu.
 - **Gets snowed on** when you turn on snow in the menu. Brush it off, or let it shake itself.
+- **Brings its own perch** when a window fills the screen, if you turn that on in the menu.
 - **Dresses up.** A Santa hat, a scarf, little wings: whatever it wears stays on, whatever it does.
 
 There are a few more little details. We'll leave those for you to find!
@@ -88,6 +89,19 @@ A quick pass with the pointer leaves a trail. A slow stroke clears a patch. Wake
 
 <p align="center"><img src="assets/preview-snow.gif" width="380" alt="A pointer brushes snow off a sleeping black cat, who wakes up and shakes off the rest"><br>Shaking off snow · Black Cat</p>
 
+## Perch
+
+When a window fills the screen, there is no ledge left to lie on, so the cat brings its own. Choose
+**Perch ▸ In Full Screen** in the menu, then pick a board: Maple, Honey Wood, Dipped, Branch, Sisal or Live Edge.
+With **Always**, the cat stays on its perch and no longer moves from window to window.
+
+Drag the perch by the board, a cord or a cup to hang it wherever you like. **Reset Position** puts it back.
+
+<p align="center"><img src="assets/preview-perch.png" width="760" alt="A tuxedo cat on a maple board hung from two suction cups, a ragdoll asleep on a branch with flowering vines, and an orange tabby on a board wound with sisal rope"><br>Maple · Branch · Sisal</p>
+
+Want a different one? Open **Perch ▸ Change Perch…**, click **Copy AI Guide** and tell an AI what you would like. Then
+drop the `.meltyperch` file it gives you onto the window. Perches need MeltyCat 0.9 or later.
+
 ## Make your own cat
 
 [Skin guide](skins/README.md) · [Open the wardrobe](https://meltycat.app/skins/)
@@ -103,7 +117,7 @@ Accessories need MeltyCat 0.6 or later. Outlines, gradients and custom eyes need
 
 ### From a photo of your cat
 
-1. Open the menu, choose **Change Skin…**, then click **Copy AI Guide**.
+1. Open the menu, choose **Skin ▸ Change Skin…**, then click **Copy AI Guide**.
 2. Paste the guide into an AI assistant that can read images, and attach photos of your cat. A front view of the face and a side view that shows the markings work best.
 3. Drop the `.meltycat` file it gives you onto the Change Skin window, click **Choose File…**, or paste the text. Double-clicking the file works too. On Windows, launch MeltyCat once first so it can register the file type; if another app opens these files, use **Open with** and pick `meltycat.exe`.
 4. Not quite right? Send the AI a screenshot of the preview and ask it to compare with the photo.

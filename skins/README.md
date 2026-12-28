@@ -34,7 +34,7 @@ Save with **Take it home** before leaving the editor. The file includes the outf
 
    <img src="../assets/snowman-poses.png" width="760" alt="The snowman looks left, falls asleep and hunts to the right">
 
-4. Click **Take it home**. In the desktop app, open **Change Skin…** and drop the downloaded file into the window. Turn on **Ambience ▸ Snow** and let your snowman fall asleep.
+4. Click **Take it home**. In the desktop app, open **Skin ▸ Change Skin…** and drop the downloaded file into the window. Turn on **Ambience ▸ Snow** and let your snowman fall asleep.
 
 ## Fine-tune the look
 

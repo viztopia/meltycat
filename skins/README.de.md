@@ -34,7 +34,7 @@ Speichere die Katze samt Outfit mit **Take it home**, bevor du den Editor verlä
 
    <img src="../assets/snowman-poses.png" width="760" alt="Der Schneemann schaut nach links, schläft und jagt nach rechts">
 
-4. Klicke auf **Take it home**. Öffne in der Desktop-App **Skin ändern…** und ziehe die heruntergeladene Datei ins Fenster. Schalte **Atmosphäre ▸ Schnee** ein und lass deinen Schneemann einschlafen.
+4. Klicke auf **Take it home**. Öffne in der Desktop-App **Skin ▸ Skin ändern…** und ziehe die heruntergeladene Datei ins Fenster. Schalte **Atmosphäre ▸ Schnee** ein und lass deinen Schneemann einschlafen.
 
 ## So gelingt der Feinschliff
 

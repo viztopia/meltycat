@@ -700,8 +700,8 @@ it on the app, opens the Encounters window and imports it (6.2).
 
 ### 6.3 The window
 
-**Menu.** "Encounters…" has a section of its own, right after the skins and "Change Skin…", before the language and
-poof settings. It opens the window; it carries no check mark.
+**Menu.** "Encounters…" has a section of its own, right after the one with the skins, the perch and Ambience, and before
+the music. It opens the window; it carries no check mark.
 
 **Window**, from the top:
 
