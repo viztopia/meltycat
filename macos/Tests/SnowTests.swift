@@ -251,6 +251,20 @@ func snowPileTests() {
     }
 }
 
+// A hat's bobble hangs over the back: the snow beside it lies as deep as on a bare cat, not heaped up toward the bobble.
+func snowBobbleTests() {
+    let cat = """
+    {"formatVersion": 1, "name": "T", "body": "shorthair", "palette": {"coat": "#C0C0C0", "iris": "#00AA00"},
+     "accessories": [{"part": "head", "space": "head", "color": "#FFFFFF", "path": "M 35 -42 C 35 -49 46 -49 46 -42 C 46 -35 35 -35 35 -42 Z"}]}
+    """
+    let pile = SnowPile(try! SkinSpec.parse(Data(cat.utf8))), bare = SnowPile(BuiltinSkins.spec(.black))
+    let drop = (1..<SnowPile.count).first { (pile.floor[$0] ?? 0) - (pile.floor[$0 - 1] ?? 99) > 20 }
+    check(drop != nil, "snow bobble: it hangs over the back")
+    guard let drop else { return }
+    let beside = pile.heights(evenCoat(Snow.full))[drop..<drop + 40].max()!, own = bare.heights(evenCoat(Snow.full)).max()!
+    check(beside > 3 && beside <= own, "snow bobble: no heap beside it, got \(beside) against \(own)")
+}
+
 // Where the snow meets the fur: in places it only sits on the tips, in others it comes down over them in small patches.
 func snowContactTests() {
     let deep = (0..<SnowPile.count).map { SnowPile.over($0, Snow.full) }

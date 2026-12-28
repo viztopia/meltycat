@@ -337,6 +337,9 @@ final class SnowPile {
     let longhair: Bool
     private let spec: SkinSpec
     private let hold: [CGFloat]
+    // Which stretch of the outline a column is on: a new one starts where it drops sheer, as from a hat's bobble to the
+    // back, and the snow on one side takes no notice of the other.
+    private let part: [Int]
     private var kept: (coat: SnowBed, heights: [CGFloat])?
     private var keptClumps: (coat: SnowBed, clumps: [Clump])?
 
@@ -347,6 +350,12 @@ final class SnowPile {
         let (floor, onHead) = Self.outline(spec, ear: 0)
         self.floor = floor
         self.onHead = onHead
+        var part = [Int](repeating: 0, count: Self.count)
+        for i in 1..<Self.count {
+            let sheer = floor[i].flatMap { y in floor[i - 1].map { abs(y - $0) > 9 } } ?? false
+            part[i] = part[i - 1] + (sheer ? 1 : 0)
+        }
+        self.part = part
 
         // Steep fur holds little, and the coat thins out toward both ends of the cat.
         let reach = 6
@@ -363,7 +372,7 @@ final class SnowPile {
                 hold[i] *= ease(CGFloat(i - first) * Self.step / 10) * ease(CGFloat(last + 11 - i) / 28)
             }
         }
-        self.hold = Self.blurred(hold.map { $0 }, radius: { _ in 4 }) { _ in true }
+        self.hold = Self.blurred(hold.map { $0 }, radius: { _ in 4 }) { _, _ in true }
     }
 
     private static func asleep(ear: CGFloat) -> Pose {
@@ -409,12 +418,12 @@ final class SnowPile {
         return (floor, zip(body, head).map { b, h in (h ?? .infinity) <= (b ?? .infinity) })
     }
 
-    private static func blurred(_ values: [CGFloat], radius: (Int) -> CGFloat, _ counts: (Int) -> Bool) -> [CGFloat] {
+    private static func blurred(_ values: [CGFloat], radius: (Int) -> CGFloat, _ counts: (Int, Int) -> Bool) -> [CGFloat] {
         values.indices.map { i in
-            guard counts(i) else { return values[i] }
+            guard counts(i, i) else { return values[i] }
             let radius = radius(i), reach = Int(radius * 3 / step)
             var sum: CGFloat = 0, total: CGFloat = 0
-            for j in max(0, i - reach)...min(values.count - 1, i + reach) where counts(j) {
+            for j in max(0, i - reach)...min(values.count - 1, i + reach) where counts(j, i) {
                 let d = CGFloat(j - i) * step / radius, weight = exp(-d * d / 2)
                 sum += values[j] * weight
                 total += weight
@@ -430,11 +439,12 @@ final class SnowPile {
         guard !coat.isEmpty else { return [CGFloat](repeating: 0, count: Self.count) }
         let depth = coat.heights
         let raised = floor.indices.map { (floor[$0] ?? 0) - depth[$0] * hold[$0] }
-        let surface = Self.blurred(raised, radius: { 1 + depth[$0] * 0.55 }) { floor[$0] != nil }
+        let joined = { (j: Int, i: Int) in self.floor[j] != nil && self.part[j] == self.part[i] }
+        let surface = Self.blurred(raised, radius: { 1 + depth[$0] * 0.55 }, joined)
         let raw = floor.indices.map { i in
             floor[i].map { max(0, $0 - surface[i]) * min(1, hold[i] * 4 * min(1, depth[i] / 2)) } ?? 0
         }
-        let smooth = Self.blurred(floor.indices.map { (floor[$0] ?? 0) - raw[$0] }, radius: { _ in 1.2 }) { floor[$0] != nil }
+        let smooth = Self.blurred(floor.indices.map { (floor[$0] ?? 0) - raw[$0] }, radius: { _ in 1.2 }, joined)
         var heights = floor.indices.map { i in floor[i].map { max(0, $0 - smooth[i]) * min(1, raw[i] * 2) } ?? 0 }
         // Too steep and it slides down: against the side of an ear it only fills up from below.
         let steepest = 2 * Self.step
