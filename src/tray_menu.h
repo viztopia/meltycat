@@ -79,7 +79,7 @@ struct PerchSpot {
 };
 
 struct PerchText {
-    const wchar_t *cat, *title, *change, *reset, *drop, *copied, *pageSoon;
+    const wchar_t *cat, *title, *change, *reset, *drop, *copied, *perchesPage;
     const wchar_t* modes[3];
     const wchar_t* names[6];
 };

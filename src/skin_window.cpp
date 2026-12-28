@@ -122,15 +122,13 @@ void SkinWindow::Refresh() {
     const auto& shelf = menu_.PerchLabels();
     SetWindowTextW(catTab_, shelf.cat);
     SetWindowTextW(shelfTab_, shelf.title);
-    // Reserve the footer until the perch gallery has a published URL.
-    EnableWindow(skinsPage_, !perchTab_);
     std::wstring title = perchTab_ ? shelf.change : text.title;
     if (!title.empty() && title.back() == L'…') title.pop_back();
     SetWindowTextW(window_, title.c_str());
     SetWindowTextW(choose_, text.chooseFile);
     SetWindowTextW(paste_, text.paste);
     SetWindowTextW(guide_, text.copyGuide);
-    SetWindowTextW(skinsPage_, perchTab_ ? shelf.pageSoon : text.skinsPage);
+    SetWindowTextW(skinsPage_, perchTab_ ? shelf.perchesPage : text.skinsPage);
     SetWindowTextW(remove_, text.remove);
 
     choices_.clear();
@@ -217,18 +215,16 @@ void SkinWindow::Layout() {
     using namespace wardrobe;
     place(catTab_, width/2 - tabWidth, 12, tabWidth, tabHeight);
     place(shelfTab_, width/2, 12, tabWidth, tabHeight);
-    const int arrowY = ArrowY(perchTab_);
-    const int offset = perchTab_ ? perchExtra : 0;
     place(previous_, arrowLeft, arrowY, arrowSize, arrowSize);
     place(next_, arrowRight, arrowY, arrowSize, arrowSize);
     const bool custom = !choices_.empty() && choices_[current_].imported;
-    place(list_, custom ? 112 : 82, 265 + offset, custom ? 240 : 300, 34);
-    place(remove_, 354, 266 + offset, 94, 32);
-    const int y = perchTab_ ? 376 : 361;
+    place(list_, custom ? 112 : 82, 265, custom ? 240 : 300, 34);
+    place(remove_, 354, 266, 94, 32);
+    constexpr int y = 361;
     place(choose_, 16, y, 148, 36);
     place(paste_, 172, y, 100, 36);
     place(guide_, 280, y, 168, 36);
-    place(skinsPage_, 16, perchTab_ ? 413 : 403, 432, perchTab_ ? 23 : 28);
+    place(skinsPage_, 16, 403, 432, 28);
 }
 
 void SkinWindow::Paint(HDC dc) {
@@ -238,8 +234,7 @@ void SkinWindow::Paint(HDC dc) {
     Canvas canvas(dc, client);
     const auto dpi = GetDpiForWindow(window_);
     const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
-    const int zoneTop = dropTop + (perchTab_ ? perchExtra : 0);
-    const int dropBottom = zoneTop + 47;
+    constexpr int dropBottom = dropTop + 47;
     {
         Graphics g(canvas.dc);
         g.Clear(Color(paper));
@@ -248,7 +243,7 @@ void SkinWindow::Paint(HDC dc) {
         Round(g, lilac, (width-tabsW)/2, 9, tabsW, tabsH, tabsH/2);
         Scene(g, *menu_.ActiveSkin(), perchTab_ ? menu_.ActivePerch() : nullptr);
         GraphicsPath zone;
-        RoundedPath(zone, 17, float(zoneTop), width - 34, float(dropBottom - zoneTop), 12);
+        RoundedPath(zone, 17, float(dropTop), width - 34, float(dropBottom - dropTop), 12);
         SolidBrush fill(Color(dragOver_ ? 0xffeee8ff : 0xfffaf9ff));
         g.FillPath(&fill, &zone);
         Pen outline(Color(dragOver_ ? 0xff8164c7 : 0xffc7bfdb), dragOver_ ? 2.f : 1.f);
@@ -256,11 +251,11 @@ void SkinWindow::Paint(HDC dc) {
         outline.SetDashCap(DashCapRound);
         g.DrawPath(&outline, &zone);
         if (status_.empty() || dragOver_)
-            Symbol(g, Icon::Drop, dragOver_ ? 0xff6747b1 : 0xff86799f, 39, (zoneTop + dropBottom)/2.f);
+            Symbol(g, Icon::Drop, dragOver_ ? 0xff6747b1 : 0xff86799f, 39, (dropTop + dropBottom)/2.f);
     }
     const bool hintVisible = status_.empty() || dragOver_;
     const auto text = hintVisible ? (perchTab_ ? menu_.PerchLabels().drop : menu_.Text().dropHint) : status_.c_str();
-    RECT hint{px(hintVisible ? 52 : 24), px(zoneTop + 1), px(width - (hintVisible ? 42 : 24)), px(dropBottom - 1)};
+    RECT hint{px(hintVisible ? 52 : 24), px(dropTop + 1), px(width - (hintVisible ? 42 : 24)), px(dropBottom - 1)};
     const auto flags = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
     LabelFont font(canvas.dc, Typeface(menu_.Language()), px(12), FW_NORMAL);
     SetTextColor(canvas.dc, TextColor(dragOver_ ? 0xff563997 : error_ ? 0xffb13141 : hintVisible ? muted : ink));
@@ -291,8 +286,7 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
                       id == Next ? Icon::Forward : id == SkinList ? Icon::Down :
                       id == Remove ? Icon::Trash : Icon::External;
     const bool trailing = id == SkinList || id == SkinsPage;
-    const bool comingSoon = id == SkinsPage && perchTab_;
-    const ARGB color = comingSoon ? muted : id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
+    const ARGB color = id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
                                       : tab && !selected && !hot ? muted : ink;
     const int size = id == SkinList ? 16 : id == SkinsPage || id == Remove ? 12 : 13;
     const auto face = Typeface(menu_.Language());
@@ -307,7 +301,7 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
     SIZE extent{};
     const int weight = selected || id == Choose || id == SkinList ? FW_SEMIBOLD : FW_NORMAL;
     std::optional<LabelFont> font;
-    bool showIcon = !comingSoon;
+    bool showIcon = true;
     for (int points = size; points >= 11; --points) {
         font.emplace(canvas.dc, face, MulDiv(points, dpi, 96), weight);
         GetTextExtentPoint32W(canvas.dc, label.c_str(), static_cast<int>(label.size()), &extent);
@@ -326,8 +320,8 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
         g.ScaleTransform(scale, scale);
         if (arrow) {
             const auto saved = g.Save();
-            g.TranslateTransform(-float(id == Previous ? arrowLeft : arrowRight), -float(ArrowY(perchTab_)));
-            Sky(g, perchTab_);
+            g.TranslateTransform(-float(id == Previous ? arrowLeft : arrowRight), -float(arrowY));
+            Sky(g);
             g.Restore(saved);
             Dot(g, pressed ? lilac : hot ? white : 0xcaffffff, w / 2, h / 2, 16);
         } else if (tab) {
@@ -552,7 +546,6 @@ LRESULT SkinWindow::OnMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case Next: Browse(1); return 0;
         case SkinList: ShowChoices(); return 0;
         case SkinsPage: {
-            if (perchTab_) return 0;
             const auto language = menu_.Language();
             const auto url = language == L"zh-CN" || language == L"zh-TW"
                 ? L"https://meltycat.app/zh/skins/" : L"https://meltycat.app/skins/";

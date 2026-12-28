@@ -8,9 +8,9 @@ using namespace Gdiplus;
 constexpr ARGB paper = 0xfffffdfa, ink = 0xff252238, muted = 0xff696478;
 constexpr ARGB lilac = 0xffefedf7, yellow = 0xffffd45e, white = 0xffffffff;
 constexpr int width = 464, height = 440;
-constexpr int sceneY = 54, sceneH = 208, perchExtra = 18;
+constexpr int sceneY = 54, sceneH = 208;
 constexpr int arrowLeft = 28, arrowSize = 36, arrowRight = width - arrowLeft - arrowSize;
-constexpr int ArrowY(bool shelf) { return sceneY + (sceneH + (shelf ? perchExtra : 0) - arrowSize) / 2; }
+constexpr int arrowY = sceneY + (sceneH - arrowSize) / 2;
 constexpr int tabWidth = 106, tabHeight = 30, tabPad = 3;
 constexpr int tabsW = 2 * (tabWidth + tabPad), tabsH = tabHeight + 2 * tabPad;
 constexpr int dropTop = 304;
@@ -80,18 +80,17 @@ inline void Star(Graphics& g, float x, float y, float size, ARGB color) {
     g.FillPolygon(&fill, points, 8);
 }
 
-inline void Sky(Graphics& g, bool shelf) {
-    const int skyHeight = sceneH + (shelf ? perchExtra : 0);
+inline void Sky(Graphics& g) {
     const auto state = g.Save();
     GraphicsPath clip;
-    RoundedPath(clip, 16, sceneY, width - 32, float(skyHeight), 16);
-    LinearGradientBrush dusk(PointF{0,sceneY-1.f}, PointF{0,sceneY+skyHeight+1.f},
+    RoundedPath(clip, 16, sceneY, width - 32, float(sceneH), 16);
+    LinearGradientBrush dusk(PointF{0,sceneY-1.f}, PointF{0,sceneY+sceneH+1.f},
                              Color(0xffe3dffd), Color(0xffffe6d2));
     g.FillPath(&dusk, &clip);
     g.SetClip(&clip, CombineModeIntersect);
     // Fit the decorative sky independently of the cat and perch.
     g.TranslateTransform(16, sceneY);
-    g.ScaleTransform((width - 32) / 480.f, skyHeight / 222.f);
+    g.ScaleTransform((width - 32) / 480.f, sceneH / 222.f);
     g.TranslateTransform(-20, -64);
     // A small crescent and two drifting banks of clouds.
     GraphicsPath moon(FillModeWinding);
@@ -116,14 +115,15 @@ inline void Sky(Graphics& g, bool shelf) {
 }
 
 inline void Scene(Graphics& g, const cat::SkinSpec& skin, const Perch& shelf) {
-    Sky(g, !!shelf);
+    Sky(g);
     const auto state = g.Save();
-    // Keep the desktop cat at 1:1 and the hanging scene at its original 94%.
-    g.SetClip(Rect(arrowLeft + arrowSize, sceneY, arrowRight - arrowLeft - arrowSize, sceneH + (shelf ? perchExtra : 0)), CombineModeIntersect);
+    g.SetClip(Rect(arrowLeft + arrowSize, sceneY, arrowRight - arrowLeft - arrowSize, sceneH), CombineModeIntersect);
     g.TranslateTransform(width / 2.f - 260, sceneY - 64.f);
     if (shelf) {
-        g.TranslateTransform(203.f, 108.f);
-        g.ScaleTransform(.94f, .94f);
+        // Fit the full 44-unit hanger above the cat and the longest hanging tail.
+        constexpr float scale = (sceneH - 6.f) / (44 + cat::height);
+        g.TranslateTransform(260.f - 60 * scale, 64.f + 3 + 44 * scale);
+        g.ScaleTransform(scale, scale);
         perch::Draw(g, *shelf);
     } else {
         // A miniature window, with enough space beyond its edge for the whole tail.
