@@ -213,18 +213,21 @@ void SkinWindow::Layout() {
     const auto place = [&](HWND control, int x, int y, int w, int h) {
         MoveWindow(control, px(x), px(y), px(x+w)-px(x), px(y+h)-px(y), FALSE);
     };
-    place(catTab_, 138, 15, 122, 34);
-    place(shelfTab_, 260, 15, 122, 34);
-    place(previous_, 38, 155, 40, 40);
-    place(next_, 442, 155, 40, 40);
+    using namespace wardrobe;
+    place(catTab_, width/2 - tabWidth, 12, tabWidth, tabHeight);
+    place(shelfTab_, width/2, 12, tabWidth, tabHeight);
+    const int arrowY = ArrowY(perchTab_);
+    const int offset = perchTab_ ? perchExtra : 0;
+    place(previous_, arrowLeft, arrowY, arrowSize, arrowSize);
+    place(next_, arrowRight, arrowY, arrowSize, arrowSize);
     const bool custom = !choices_.empty() && choices_[current_].imported;
-    place(list_, custom ? 126 : 98, 292, custom ? 268 : 324, 38);
-    place(remove_, 396, 293, 104, 36);
-    const int y = perchTab_ ? 417 : 401;
-    place(choose_, 20, y, 164, 40);
-    place(paste_, 194, y, 112, 40);
-    place(guide_, 316, y, 184, 40);
-    place(skinsPage_, 20, 447, 480, 30);
+    place(list_, custom ? 112 : 82, 265 + offset, custom ? 240 : 300, 34);
+    place(remove_, 354, 266 + offset, 94, 32);
+    const int y = perchTab_ ? 374 + offset : 361;
+    place(choose_, 16, y, 148, 36);
+    place(paste_, 172, y, 100, 36);
+    place(guide_, 280, y, 168, 36);
+    place(skinsPage_, 16, 403, 432, 28);
 }
 
 void SkinWindow::Paint(HDC dc) {
@@ -234,16 +237,17 @@ void SkinWindow::Paint(HDC dc) {
     Canvas canvas(dc, client);
     const auto dpi = GetDpiForWindow(window_);
     const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
+    const int zoneTop = dropTop + (perchTab_ ? perchExtra : 0);
+    const int dropBottom = zoneTop + (perchTab_ ? 60 : 47);
     {
         Graphics g(canvas.dc);
         g.Clear(Color(paper));
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.ScaleTransform(dpi/96.f, dpi/96.f);
-        Round(g, lilac, 134, 11, 252, 42, 21);
+        Round(g, lilac, (width-tabsW)/2, 9, tabsW, tabsH, tabsH/2);
         Scene(g, *menu_.ActiveSkin(), perchTab_ ? menu_.ActivePerch() : nullptr);
-        const float bottom = perchTab_ ? 403.f : 389.f;
         GraphicsPath zone;
-        RoundedPath(zone, 21, 337, 478, bottom - 337, 13);
+        RoundedPath(zone, 17, float(zoneTop), width - 34, float(dropBottom - zoneTop), 12);
         SolidBrush fill(Color(dragOver_ ? 0xffeee8ff : 0xfffaf9ff));
         g.FillPath(&fill, &zone);
         Pen outline(Color(dragOver_ ? 0xff8164c7 : 0xffc7bfdb), dragOver_ ? 2.f : 1.f);
@@ -251,13 +255,13 @@ void SkinWindow::Paint(HDC dc) {
         outline.SetDashCap(DashCapRound);
         g.DrawPath(&outline, &zone);
         if (status_.empty() || dragOver_)
-            Symbol(g, Icon::Drop, dragOver_ ? 0xff6747b1 : 0xff86799f, 45, (337 + bottom)/2);
+            Symbol(g, Icon::Drop, dragOver_ ? 0xff6747b1 : 0xff86799f, 39, (zoneTop + dropBottom)/2.f);
     }
     const bool hintVisible = status_.empty() || dragOver_;
     const auto text = hintVisible ? (perchTab_ ? menu_.PerchLabels().drop : menu_.Text().dropHint) : status_.c_str();
-    RECT hint{px(hintVisible ? 60 : 30), px(338), px(hintVisible ? 470 : 490), px(perchTab_ ? 402 : 388)};
+    RECT hint{px(hintVisible ? 52 : 24), px(zoneTop + 1), px(width - (hintVisible ? 42 : 24)), px(dropBottom - 1)};
     const auto flags = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
-    LabelFont font(canvas.dc, Typeface(menu_.Language()), px(13), FW_NORMAL);
+    LabelFont font(canvas.dc, Typeface(menu_.Language()), px(12), FW_NORMAL);
     SetTextColor(canvas.dc, TextColor(dragOver_ ? 0xff563997 : error_ ? 0xffb13141 : hintVisible ? muted : ink));
     auto measured = hint;
     DrawTextW(canvas.dc, text, -1, &measured, flags | DT_CALCRECT);
@@ -288,7 +292,7 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
     const bool trailing = id == SkinList || id == SkinsPage;
     const ARGB color = id == Remove ? 0xffa74350 : id == SkinsPage ? (hot ? ink : 0xff68578c)
                                       : tab && !selected && !hot ? muted : ink;
-    const int size = id == SkinList ? 17 : id == SkinsPage || id == Remove ? 13 : 14;
+    const int size = id == SkinList ? 16 : id == SkinsPage || id == Remove ? 12 : 13;
     const auto face = Typeface(menu_.Language());
     const std::wstring label = [&] {
         std::wstring text(GetWindowTextLengthW(item.hwndItem)+1, L'\0');
@@ -320,14 +324,14 @@ void SkinWindow::DrawControl(const DRAWITEMSTRUCT& item) {
         g.ScaleTransform(scale, scale);
         if (arrow) {
             const auto saved = g.Save();
-            g.TranslateTransform(id == Previous ? -38.f : -442.f, -155.f);
-            Sky(g);
+            g.TranslateTransform(-float(id == Previous ? arrowLeft : arrowRight), -float(ArrowY(perchTab_)));
+            Sky(g, perchTab_);
             g.Restore(saved);
-            Dot(g, pressed ? lilac : hot ? white : 0xcaffffff, w / 2, h / 2, 18);
+            Dot(g, pressed ? lilac : hot ? white : 0xcaffffff, w / 2, h / 2, 16);
         } else if (tab) {
-            Round(g, lilac, id == CatTab ? -4.f : -126.f, -4, 252, 42, 21);
-            if (selected) Round(g, ink, 0, 0, w, h, 17);
-            else if (hot) Round(g, 0x80ffffff, 1, 1, w-2, h-2, 16);
+            Round(g, lilac, -float(tabPad + (id == CatTab ? 0 : tabWidth)), -tabPad, tabsW, tabsH, tabsH/2);
+            if (selected) Round(g, ink, 0, 0, w, h, h/2);
+            else if (hot) Round(g, 0x80ffffff, 1, 1, w-2, h-2, h/2-1);
         } else if (id == Choose) {
             Round(g, pressed ? 0xffedb72d : hot ? 0xffffdf83 : yellow, 0, 0, w, h, h / 2);
         } else if (id == Guide || id == Control::Paste) {

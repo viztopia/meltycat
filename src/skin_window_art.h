@@ -7,8 +7,13 @@ namespace wardrobe {
 using namespace Gdiplus;
 constexpr ARGB paper = 0xfffffdfa, ink = 0xff252238, muted = 0xff696478;
 constexpr ARGB lilac = 0xffefedf7, yellow = 0xffffd45e, white = 0xffffffff;
-constexpr int width = 520, height = 486;
-constexpr int sceneY = 64, sceneH = 222;
+constexpr int width = 464, height = 440;
+constexpr int sceneY = 54, sceneH = 208, perchExtra = 18;
+constexpr int arrowLeft = 28, arrowSize = 36, arrowRight = width - arrowLeft - arrowSize;
+constexpr int ArrowY(bool shelf) { return sceneY + (sceneH + (shelf ? perchExtra : 0) - arrowSize) / 2; }
+constexpr int tabWidth = 106, tabHeight = 30, tabPad = 3;
+constexpr int tabsW = 2 * (tabWidth + tabPad), tabsH = tabHeight + 2 * tabPad;
+constexpr int dropTop = 304;
 
 inline const wchar_t* Typeface(std::wstring_view lang) {
     if (lang == L"zh-CN") return L"Microsoft YaHei UI";
@@ -75,18 +80,19 @@ inline void Star(Graphics& g, float x, float y, float size, ARGB color) {
     g.FillPolygon(&fill, points, 8);
 }
 
-inline void Sky(Graphics& g) {
+inline void Sky(Graphics& g, bool shelf) {
+    const int skyHeight = sceneH + (shelf ? perchExtra : 0);
     const auto state = g.Save();
     GraphicsPath clip;
-    clip.AddArc(20, sceneY, 36, 36, 180, 90);
-    clip.AddArc(464, sceneY, 36, 36, 270, 90);
-    clip.AddArc(464, sceneY + sceneH - 36, 36, 36, 0, 90);
-    clip.AddArc(20, sceneY + sceneH - 36, 36, 36, 90, 90);
-    clip.CloseFigure();
-    LinearGradientBrush dusk(PointF{0,sceneY-1.f}, PointF{0,sceneY+sceneH+1.f},
+    RoundedPath(clip, 16, sceneY, width - 32, float(skyHeight), 16);
+    LinearGradientBrush dusk(PointF{0,sceneY-1.f}, PointF{0,sceneY+skyHeight+1.f},
                              Color(0xffe3dffd), Color(0xffffe6d2));
     g.FillPath(&dusk, &clip);
     g.SetClip(&clip, CombineModeIntersect);
+    // Fit the decorative sky independently of the cat and perch.
+    g.TranslateTransform(16, sceneY);
+    g.ScaleTransform((width - 32) / 480.f, skyHeight / 222.f);
+    g.TranslateTransform(-20, -64);
     // A small crescent and two drifting banks of clouds.
     GraphicsPath moon(FillModeWinding);
     moon.AddBezier(406, 96, 382, 96, 381, 132, 406, 132);
@@ -110,16 +116,18 @@ inline void Sky(Graphics& g) {
 }
 
 inline void Scene(Graphics& g, const cat::SkinSpec& skin, const Perch& shelf) {
-    Sky(g);
+    Sky(g, !!shelf);
     const auto state = g.Save();
-    g.SetClip(Rect(88, sceneY, 344, sceneH), CombineModeIntersect);
+    // Keep the desktop cat at 1:1 and the hanging scene at its original 94%.
+    g.SetClip(Rect(arrowLeft + arrowSize, sceneY, arrowRight - arrowLeft - arrowSize, sceneH + (shelf ? perchExtra : 0)), CombineModeIntersect);
+    g.TranslateTransform(width / 2.f - 260, sceneY - 64.f);
     if (shelf) {
-        g.TranslateTransform(203.f, 110.f);
+        g.TranslateTransform(203.f, 108.f);
         g.ScaleTransform(.94f, .94f);
         perch::Draw(g, *shelf);
     } else {
         // A miniature window, with enough space beyond its edge for the whole tail.
-        g.TranslateTransform(0.f, -6.f);
+        g.TranslateTransform(0.f, -14.f);
         Round(g, 0x11392f67, 108, 170, 224, 148, 14);
         Round(g, 0xfffcfbff, 110, 166, 220, 148, 12, 0xffd1cbe3);
         Pen divider(Color(0xffe9e5f1), 1);
