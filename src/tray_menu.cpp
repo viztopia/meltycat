@@ -805,7 +805,8 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
 
 UINT TrayMenu::Track(HWND owner, HMENU menu, POINT anchor, Popup kind) const {
     wardrobe::PopupMenu popup(owner, menu, anchor, Language());
-    return popup.Track(kind == Popup::Tray ? TPM_RIGHTBUTTON : TPM_CENTERALIGN);
+    return popup.Track(kind == Popup::Tray ? TPM_RIGHTBUTTON : TPM_CENTERALIGN,
+                       kind == Popup::Tray ? musicPrivacyCommand : 0);
 }
 
 TrayMenu::Action TrayMenu::Select(UINT command) {
