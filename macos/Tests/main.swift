@@ -447,6 +447,15 @@ do {
     check(perchWindowIndex(terminals) == 0, "keeps the front window when it only overlaps another")
     let twins = [CGRect(x: 100, y: 100, width: 800, height: 500), CGRect(x: 100, y: 100, width: 800, height: 500)]
     check(perchWindowIndex(twins) == 0, "keeps the front of two windows with the same frame")
+    // Chrome in full screen, as listed: two strips waiting above the screen, the toolbar, then the page.
+    let full = [CGRect(x: 0, y: -47, width: 1920, height: 41), CGRect(x: 0, y: -53, width: 1920, height: 47),
+                CGRect(x: 0, y: 0, width: 1920, height: 132), CGRect(x: 0, y: 0, width: 1920, height: 1080)]
+    check(perchWindowIndex(full) == 3, "skips the strips a full screen window keeps above the screen")
+    check(perchWindowIndex([full[0].offsetBy(dx: 0, dy: 25), full[3]]) == 1, "and one sliding into view")
+    check(perchWindowIndex([CGRect(x: 100, y: 80, width: 700, height: 300), CGRect(x: 100, y: 110, width: 700, height: 500)]) == 0,
+          "keeps a front window that stands a little above one as wide")
+    check(perchWindowIndex([CGRect(x: 300, y: 70, width: 200, height: 40), CGRect(x: 100, y: 110, width: 700, height: 500)]) == 0,
+          "keeps a small window that lies on top of a wider one")
     check(perchWindowIndex([]) == nil, "finds nothing without windows")
 
     // Every app's windows, front to back. Clicking the desktop, or dragging from it, brings Finder forward without

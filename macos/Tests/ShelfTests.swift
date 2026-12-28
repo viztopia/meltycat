@@ -87,6 +87,20 @@ func shelfPlaceTests() {
           "an ordinary window has not: the cat sits on it")
     check(Shelf.room(for: CGRect(x: 0, y: 25, width: 720, height: 805), screen: screen, work: work) == nil, "nor half a screen")
 
+    // Stretched by hand until it looks full: every edge within a few points of the work area's.
+    let wide = CGRect(x: 0, y: 0, width: 1920, height: 1080), free = CGRect(x: 0, y: 25, width: 1920, height: 985)
+    check(Shelf.room(for: CGRect(x: -16, y: 29, width: 1920, height: 981), screen: wide, work: free) == CGRect(x: 0, y: 29, width: 1904, height: 981),
+          "a window that all but fills the screen has a perch, inside the part of it that shows")
+    let gap = Shelf.nearly, almost = free.insetBy(dx: gap, dy: gap)
+    check(Shelf.room(for: almost, screen: wide, work: free) == almost, "so has one with the same gap all round")
+    for edge in [CGRectEdge.minXEdge, .maxXEdge, .minYEdge, .maxYEdge] {
+        let less = almost.divided(atDistance: 2, from: edge).remainder
+        check(Shelf.room(for: less, screen: wide, work: free) == nil, "one edge too far in and it has none")
+    }
+    for size in CatSize.ticks {
+        check(findPlacement(frame: almost, screen: wide, work: free, size: size) == nil, "never where the cat has a ledge, at size \(size)")
+    }
+
     for size in [0.5, 1, 1.5] as [CGFloat] {
         for spot in [Shelf.home, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1), CGPoint(x: 4, y: -3)] {
             guard let ledge = Shelf.ledge(in: screen, spot: spot, size: size) else { check(false, "it fits"); continue }

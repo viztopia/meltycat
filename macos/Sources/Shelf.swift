@@ -112,7 +112,11 @@ enum Shelf {
     // On a Mac with a camera housing a full screen window starts below it.
     static let housing: CGFloat = 40
 
-    // The space inside a window that fills its screen or the work area; nil for any other, which has a ledge or none. A
+    // How far every edge of a window stretched by hand may stop short and still look full. Less than the room even the
+    // smallest cat needs above a window, so such a window never has a ledge.
+    static let nearly: CGFloat = 32
+
+    // The space inside a window that fills its screen or, all but, the work area; nil for any other, ledge or none. A
     // perch that is always there hangs in the work area whatever is on the screen.
     static func room(for frame: CGRect?, screen: CGRect, work: CGRect, shows: ShelfMode = .fullScreen) -> CGRect? {
         if shows == .always { return work }
@@ -120,7 +124,7 @@ enum Shelf {
         var below = screen
         below.origin.y += housing
         below.size.height -= housing
-        return covers(frame, below) || covers(frame, work) ? frame.intersection(screen) : nil
+        return covers(frame, below) || covers(frame, work.insetBy(dx: nearly, dy: nearly)) ? frame.intersection(screen) : nil
     }
 
     private static func corners(in room: CGRect, size: CGFloat) -> CGRect? {
