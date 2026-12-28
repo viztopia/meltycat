@@ -70,6 +70,8 @@ struct Pile {
     Profile base{}, hold{}, release{}, texture{}, contact{};
     std::array<Profile,2> ear{};
     std::array<bool,N> head{};
+    std::array<int,N> part{};
+    static constexpr double sheer = 9;
     cat::HeadTransform rest;
     static constexpr double none = 1000;
 
@@ -81,7 +83,7 @@ struct Pile {
             double r = radius(i), sum = 0, weight = 0;
             int k = int(6*r);
             for (int j=std::max(0,i-k);j<=std::min(N-1,i+k);++j) {
-                if (!all && base[j]==none) continue;
+                if (!all && (base[j]==none || part[j]!=part[i])) continue;
                 double d = (j-i)*.5/r, w = exp(-d*d/2);
                 sum += values[j]*w;
                 weight += w;
@@ -123,6 +125,12 @@ struct Pile {
             base[i] = std::min(body[i],face[i]);
             if (base[i]>=cat::cornerY-2 && Coat::X(i)<=cat::cornerX) base[i]=none;
             head[i] = face[i]<=body[i];
+            // Keep both surface blurs on the same stretch of outline. A hat's
+            // bobble must not pull snow up from the back across a sheer drop.
+            if (i>0) {
+                const bool split = base[i]!=none && base[i-1]!=none && abs(base[i]-base[i-1])>sheer;
+                part[i] = part[i-1] + (split ? 1 : 0);
+            }
         }
         // Compare the actual silhouettes, so a hat covering an ear stays still.
         for (int side : {-1,1}) {
@@ -563,7 +571,7 @@ inline void DrawCat(Gdiplus::Graphics& g,const cat::Pose& pose,const cat::SkinSp
                                       shed->age/.9*1.3-.3*Hash(i/14));
             }
             if (h<=.05) { flush(); continue; }
-            if (!run.empty() && abs(run.back().y-p.base[i])>9) flush();
+            if (!run.empty() && abs(run.back().y-p.base[i])>Pile::sheer) flush();
             double x=Coat::X(i), y=p.base[i];
             if (!shed && pose.earTwitch!=0) {
                 // Keep the remaining cap attached to the moving ear (cat::EarPoint).

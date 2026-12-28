@@ -233,9 +233,48 @@ void CheckPerches(const SkinLibrary& skins) {
     puts("PASS perch artwork, imports, menu, settings, placement and snow");
 }
 
+void CheckSnowAtBobble(const SkinLibrary& skins) {
+    snow::Coat coat;
+    coat.empty=false;
+    coat.h.fill(10.);
+    const auto plain=snow::Pile(*skins.Find("black")).Heights(coat);
+    const double limit=*std::max_element(plain.begin(),plain.end());
+
+    std::wstring error;
+    const auto ball=cat::ParseSkin(R"({
+        "format":"meltycat-skin","formatVersion":1,"name":"Bobble","body":"shorthair",
+        "palette":{"coat":"#19191D","iris":"#CFF54F","pupil":"#19191D","eyelid":"#9AAB4F",
+                   "whisker":"#9FA2A5","crease":"#838A8C","mouth":"#702A36"},
+        "marks":[],"accessories":[{"part":"head","space":"head","color":"#FFFFFF",
+            "path":"M 35 -42 C 35 -49 46 -49 46 -42 C 46 -35 35 -35 35 -42 Z"}]
+    })",error);
+    assert(ball);
+    const snow::Pile pile(*ball);
+    const auto heights=pile.Heights(coat);
+    bool found=false;
+    for (int i=1;i<snow::N;++i) {
+        if (pile.base[i]==snow::Pile::none || pile.base[i-1]==snow::Pile::none ||
+            pile.base[i]-pile.base[i-1]<=9) continue;
+        found=true;
+        for (int j=i;j<snow::N && snow::Coat::X(j)-snow::Coat::X(i)<20;++j)
+            assert(heights[j]<=limit);
+    }
+    assert(found);
+    const auto hat=cat::ParseSkin(ReadSkinFile("tests/skins/christmas-orange.meltycat",error).value(),error);
+    assert(hat);
+    auto uni=*skins.Find("tuxedo");
+    for (const auto& accessory:hat->accessories)
+        if (accessory.mark.part==cat::Part::Head) uni.accessories.push_back(accessory);
+    assert(!uni.accessories.empty());
+    const auto capped=snow::Pile(uni).Heights(coat);
+    assert(*std::max_element(capped.begin(),capped.end())<13);
+    puts("PASS snow stays below the bobble on the back");
+}
+
 void CheckSnow() {
     CheckSweep();
     SkinLibrary skins(std::filesystem::path{});
+    CheckSnowAtBobble(skins);
     CheckSnowMenu(skins);
     CheckPerches(skins);
     auto black = skins.Find("black");
