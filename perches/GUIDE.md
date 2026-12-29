@@ -23,6 +23,23 @@ Shapes are drawn in order, back to front, all behind the cat. Up to 200.
   crossing things as separate shapes.
 - `stroke`, `strokeWidth`: a line along the edge, 0.1 to 6. Optional.
 
+## Colourways
+
+To offer the same drawing in other colours too, add `colorways`, 1 to 6 of them. The Skins page on meltycat.app shows
+them as buttons, and the one picked is the one taken home; the app draws the colours in `shapes`.
+
+```json
+"colorways": [
+ {"name": {"en": "Walnut", "zh-CN": "胡桃木"}, "colors": {"#EAD7B7": "#8D6247", "#AE9369": "#553726"}}
+]
+```
+
+- `name`: up to 20 characters, or one for each language as above.
+- `colors`: what each colour of the drawing turns into, fills and outlines alike, written as in `shapes`. One left out
+  stays as it is. So give things that should change apart from each other colours of their own in `shapes`.
+- Remember the lighter and darker shades: they change only if they are listed too. Two or three palettes that look
+  clearly different are plenty.
+
 ## Where things go
 
 Units are the cat's own, y pointing down. Nothing outside x -64 to 162, y -44 to 132 is drawn.

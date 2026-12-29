@@ -7,7 +7,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', 
 const LANG = document.documentElement.lang === 'zh-CN' ? 'zh-CN' : 'en';
 const T = {
   en: {
-    shows: {own: 'Colours', board: 'Board', cup: 'Cups', cord: 'Cords'},
+    ways: 'Colourways', original: 'Original', shows: {own: 'Colours', board: 'Board', cup: 'Cups', cord: 'Cords'},
     roles: {main: 'Colour', line: 'Outline', dip: 'Dipped ends', bark: 'Bark', wood: 'Wood', rope: 'Rope', fur: 'Fur', pad: 'Pads', petal: 'Petals', heart: 'Centre', leaf: 'Leaves', stem: 'Stem', brass: 'Rivet'},
     back: 'Original colours', none: 'None', mine: 'My perch', shade: n => `Colour ${n}`,
     about: 'About', name: 'Name of the perch', builtIn: 'Built in', by: 'By', line: 'One line', tags: 'Tags', tagsHint: 'Up to 5, with commas', anon: 'Cat staff',
@@ -18,7 +18,7 @@ const T = {
     notPerch: "This file isn't a MeltyCat perch: ", noReply: m => `That doesn't look like a perch yet: paste the AI's whole reply. (${m})`, opened: n => `${n} is up.`,
   },
   'zh-CN': {
-    shows: {own: '颜色', board: '板子', cup: '吸盘', cord: '挂绳'},
+    ways: '配色', original: '原色', shows: {own: '颜色', board: '板子', cup: '吸盘', cord: '挂绳'},
     roles: {main: '颜色', line: '描边', dip: '蘸色', bark: '树皮', wood: '木头', rope: '绳子', fur: '毛', pad: '肉垫', petal: '花瓣', heart: '花心', leaf: '叶子', stem: '藤', brass: '铜扣'},
     back: '恢复原色', none: '不要', mine: '我的猫架', shade: n => `颜色 ${n}`,
     about: '介绍', name: '猫架的名字', builtIn: '内置', by: '作者', line: '一句话简介', tags: '标签', tagsHint: '最多 5 个，用逗号分开', anon: '无名铲屎官',
@@ -123,11 +123,34 @@ function build() {
   $('perchShows').innerHTML = Object.entries(T.shows).map(([id, label]) => `<button type="button" class="chip" data-show="${id}">${label}</button>`).join('');
   const tiles = {shelf: ''};
   for (const kind of KINDS) tiles[kind] = (kind === 'board' ? '' : tile(kind, null, T.none)) + LIST[kind].map(p => tile(kind, p.id, nameOf(p))).join('');
-  $('perchParts').innerHTML = Object.entries(tiles).map(([kind, html]) => `<div class="grid parts-${kind}" data-tiles="${kind}">${html}</div>`).join('')
+  $('perchParts').innerHTML = `<div class="ways" role="group" aria-label="${T.ways}"></div>` + Object.entries(tiles).map(([kind, html]) => `<div class="grid parts-${kind}" data-tiles="${kind}">${html}</div>`).join('')
     + KINDS.map(kind => tint(kind, T.shows[kind])).join('') + tint('own', T.shows.own)
     + `<section class="tint" data-tint="about"><h4>${T.about}</h4><div class="fields"><input class="itemname" data-about="name" maxlength="40" aria-label="${T.name}">`
     + [['author', T.by, T.anon, 40], ['line', T.line, '', 80], ['tags', T.tags, T.tagsHint, 80]].map(([key, label, hint, max]) => `<label class="field"><span>${label}</span><input data-about="${key}" placeholder="${hint}" maxlength="${max}"></label>`).join('') + '</div></section>';
   stock([]);
+}
+// The palettes the perch on show comes in, each a dot of what one sees most of in it.
+const dots = new Map();
+function dot(shapes) {
+  const key = JSON.stringify(shapes);
+  if (!dots.has(key)) {
+    const c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true}), seen = new Map();
+    c.width = AREA.width; c.height = AREA.height;
+    g.translate(-AREA.left, -AREA.top);
+    drawShapes(g, pathed(shapes));
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) { const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2]; seen.set(k, (seen.get(k) ?? 0) + 1); }
+    const main = [], rgb = k => [k >> 16, k >> 8 & 255, k & 255], far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) > 70;
+    for (const [k] of [...seen].sort((a, b) => b[1] - a[1])) if (main.length < 3 && main.every(m => far(k, m))) main.push(k);
+    dots.set(key, `linear-gradient(90deg,${main.map((k, i) => `rgb(${rgb(k)}) ${i / main.length * 100}% ${(i + 1) / main.length * 100}%`).join(',')})`);
+  }
+  return dots.get(key);
+}
+const look = d => JSON.stringify(Perches.bake(d));
+function showWays() {
+  const el = $('perchParts').querySelector('.ways'), ways = Perches.ways(design), now = look(design);
+  el.hidden = !ways.length;
+  el.innerHTML = ways.map((w, i) => `<button type="button" data-way="${i}" aria-pressed="${look(w.design) === now}"><i style="background:${dot(Perches.bake(w.design))}"></i>${esc(w.name ? w.name[LANG] ?? w.name : T.original)}</button>`).join('');
 }
 const box = kind => $('perchParts').querySelector(`[data-tint=${kind}]`);
 function show() {
@@ -137,7 +160,7 @@ function show() {
   box('about').hidden = !editing;
   for (const i of box('about').querySelectorAll('[data-about]')) if (i !== document.activeElement) i.value = about[i.dataset.about];
   for (const g of $('perchParts').querySelectorAll('[data-tiles]')) g.hidden = g.dataset.tiles !== showing;
-  pressed();
+  pressed(); showWays();
   for (const kind of KINDS) {
     const colors = design.colors?.[kind];
     box(kind).hidden = !colors || showing !== kind;
@@ -176,7 +199,7 @@ function repaint(input) {
     fresh(kind);
   }
   rename(T.mine);
-  draw(); pressed();
+  draw(); pressed(); showWays();
   clearTimeout(settle);
   settle = setTimeout(checkpoint, 400);
 }
@@ -188,6 +211,7 @@ function rename(to) {
 function stock(list) {
   shelf = [...list, ...BUILT];
   $('perchParts').querySelector('[data-tiles=shelf]').innerHTML = shelf.map(p => tile('shelf', p.id, p.name, [p.author, p.date.slice(5)])).join('');
+  pressed();
 }
 // One off the shelf, as it comes.
 function choose(perch) {
@@ -220,7 +244,15 @@ function start(hooks) {
   build();
   $('perchShows').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (b) { showing = b.dataset.show; show(); } });
   $('perchParts').addEventListener('click', e => {
-    const c = e.target.closest('.card'), back = e.target.closest('[data-back]');
+    const c = e.target.closest('.card'), back = e.target.closest('[data-back]'), way = e.target.closest('[data-way]');
+    if (way) {
+      const i = way.dataset.way;
+      design = structuredClone(Perches.ways(design)[i].design);
+      show();
+      $('perchParts').querySelector(`[data-way="${i}"]`).focus({preventScroll: true});
+      if (editing) checkpoint(); else page.changed();
+      return;
+    }
     if (back) { Perches.reset(design, back.dataset.back); show(); checkpoint(); return; }
     if (!c) return;
     const {kind, id} = c.dataset;

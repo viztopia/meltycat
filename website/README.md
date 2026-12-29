@@ -73,5 +73,5 @@ new folder, a `TEXT` entry, a menu item in every page, and a `sitemap.xml` entry
 
 `public/perches/parts.js` holds the boards, cups and cords the six built-in perches are drawn from, and bakes any mix of
 them into the plain shapes of a `.meltyperch` file; it also writes which parts and colours were used (`parts`), which
-only the page reads. `public/skins/perches.js` is the tab: browsing, the six ready-made ones; under Remix, beside the cat, their parts and colours, name, maker, line and tags. Perches people shared come from the cattery's index (`perches`) and stand first. `public/perches/guide.md` is a copy of `perches/GUIDE.md`. `node tests/website-perches.mjs` checks
+only the page reads. `public/skins/perches.js` is the tab: browsing, the six ready-made ones; under Remix, beside the cat, their parts and colours, name, maker, line and tags. A perch may come in several palettes, shown as buttons while browsing too: the built-in ones' are in `SETS`, others' in the file's `colorways` (see the guide). Perches people shared come from the cattery's index (`perches`) and stand first. `public/perches/guide.md` is a copy of `perches/GUIDE.md`. `node tests/website-perches.mjs` checks
 that the ready-made sets come out exactly as the app's files, and every mix as a file the app takes.
