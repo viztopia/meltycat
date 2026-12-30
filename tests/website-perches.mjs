@@ -178,5 +178,11 @@ check(read('website/public/skins/skins.js').includes("location.hash === '#perche
 check(read('macos/Sources/Localization.swift').includes('page("skins", "#perches")'), 'the Mac app asks for them');
 for (const z of ['', 'zh/']) check(read(`website/public/${z}index.html`).includes(`href="/${z}skins/#perches"`), `${z}index.html leads to the perches`);
 
+// The home page's picture starts exactly on the window, also where a scrollbar takes its own strip of the page (Windows).
+const from = {}, box = (left, top, right, bottom) => ({getBoundingClientRect: () => ({left, top, right, bottom})});
+vm.runInNewContext(`${/function filmFrom\(\) \{[\s\S]*?\n\}/.exec(read('website/public/site.js'))[0]};filmFrom();`, {innerWidth: 1280, innerHeight: 800, moved: {x: 5, y: 7},
+  win: box(705, 207, 1185, 537), film: {...box(0, 0, 1265, 800), style: {setProperty: (name, value) => { from[name] = value; }}}});
+check(from['--from'] === 'inset(200px 85px 270px 700px round 22px)', `the picture starts on the window: ${from['--from']}`);
+
 console.log(failures ? `${failures} failed` : 'website perches: all good');
 process.exit(failures ? 1 : 0);

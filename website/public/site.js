@@ -420,9 +420,10 @@ boards.addEventListener('click', e => {
   loadBoard(board).then(drawBoard);
 });
 showBoards();
+// Measured against the film itself: innerWidth would count a classic scrollbar (Windows) and leave a gap at the right.
 function filmFrom() {
-  const r = win.getBoundingClientRect(), {x, y} = moved;
-  film.style.setProperty('--from', `inset(${r.top - y}px ${innerWidth - r.right + x}px ${innerHeight - r.bottom + y}px ${r.left - x}px round 22px)`);
+  const r = win.getBoundingClientRect(), f = film.getBoundingClientRect(), {x, y} = moved;
+  film.style.setProperty('--from', `inset(${r.top - y - f.top}px ${f.right - r.right + x}px ${f.bottom - r.bottom + y}px ${r.left - x - f.left}px round 22px)`);
 }
 function startFull() {
   filmFrom();

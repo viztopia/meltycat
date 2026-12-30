@@ -187,5 +187,11 @@ rejects(cat({eyeLayers: [{color: '#FFFFFF', path: square, braced: 'M 0 0 L 1 0 Z
 const overEyes = read({eyeLayers: [{color: '#FFFFFF', over: true, path: square}, {color: '#FFFFFF', path: square}]});
 check(overEyes.eyeLayers?.[0]?.over === true && overEyes.eyeLayers?.[1]?.over === false, "an eye layer can sit over the cat's own eye");
 
+// The Skins page opens on Uni, whatever came in last.
+const openingCat = vm.runInNewContext(/const openingCat = (.*);/.exec(fs.readFileSync(path.join(root, 'website/public/skins/skins.js'), 'utf8'))?.[1] ?? 'cats => cats[0]');
+const opensOn = (...ids) => openingCat(ids.map(id => ({id}))).id;
+check(opensOn('newest', 'older', 'uni') === 'uni', 'the page opens on Uni');
+check(opensOn('newest', 'older') === 'newest', 'without Uni, on the first cat');
+
 console.log(failures ? `${failures} failed` : `ok: ${files.length} skins`);
 process.exit(failures ? 1 : 0);
