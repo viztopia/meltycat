@@ -181,6 +181,9 @@ async function loadCats() {
   }
 }
 
+// The page opens on Uni, the app's own first cat, whatever came in last.
+const openingCat = cats => cats.find(c => c.id === 'uni') || cats[0];
+
 // The wardrobe: the built-in items and the gallery's. A cat wears up to eight, anywhere. Gallery items come from the
 // data repo's index; each is checked here as the repo checks it, and one that fails is left out. One brought in by file
 // or from an AI joins for this visit only, worn on the cat being edited.
@@ -1493,7 +1496,7 @@ PerchBench.start({toast, noCopy: T.noCopy, changed: () => { syncUndo(); if (perc
   renderItemFilters(); renderCatFilters();
   [CATS] = await Promise.all([loadCats(), loadItems(), loadPerches()]);
   await Promise.all(CATS.map(c => rawOf(c).then(raw => { c.body = raw.body; if (!c.name) c.name = raw.name; }).catch(() => {})));
-  await chooseCat(CATS[0]);
+  await chooseCat(openingCat(CATS));
   showMode();
   openFromHash();
   size();
