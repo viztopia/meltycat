@@ -1,11 +1,24 @@
 name: Build and release
 
+# A change to the site or the READMEs alone builds no app. The guides (GUIDE.md, AI-GUIDE.md) ship inside the apps, so
+# changing one does. Tags always build: GitHub does not apply path filters to them.
 on:
   push:
     branches: [main, 'release/**']
     tags: ['v*']
+    paths-ignore: &not-the-apps
+      - 'website/**'
+      - 'functions/**'
+      - 'tests/website-*'
+      - '.github/workflows/website.yml'
+      - '.github/release-notes/**'
+      - '**/README*.md'
+      - 'assets/preview-*'
+      - 'assets/snowman-*'
+      - 'assets/wardrobe-*'
   pull_request:
     branches: [main, 'release/**']
+    paths-ignore: *not-the-apps
   workflow_dispatch:
 
 permissions:
@@ -48,21 +61,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Website renderer reads the skins
-        run: node tests/website-skins.mjs
-
-      - name: Website wardrobe
-        run: node tests/website-wardrobe.mjs
-
-      # node:sqlite stands in for D1 and needs a current Node.
-      - name: Node for the site's functions
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Website functions (language redirect, download counts)
-        run: node tests/website-functions.mjs
 
       - name: Look for macOS sources
         id: probe
