@@ -325,7 +325,9 @@ dialog.ask .acts{display:flex;gap:8px}
 #perchParts .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 #perchParts :is(.parts-cup,.parts-cord){grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px}
 #perchParts :is(.parts-shelf,.parts-board) .pic{aspect-ratio:10/7}
-#perchParts :is(.grid,.tint,.linkish)[hidden]{display:none}
+#perchParts .meta{flex-wrap:wrap;gap:0 8px}
+#perchParts .meta span{white-space:nowrap}
+#perchParts :is(.ways,.grid,.tint,.linkish)[hidden]{display:none}
 #perchParts :is(.parts-cup,.parts-cord) .txt{padding-top:9px;text-align:center}
 #perchParts :is(.parts-cup,.parts-cord) b{font-size:13.5px}
 .pic.no{display:grid;place-items:center;color:rgba(29,27,46,.3)}

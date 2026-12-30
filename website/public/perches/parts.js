@@ -109,9 +109,29 @@ const cords = [
   {id: 'ribbon', name: {en: 'Ribbon', 'zh-CN': '丝带'}, roles: {main: '#E08E93', line: '#A9585F'}, shapes: strand(2.2), wrap: [band(0, 2.8), over(0, 2.8)]},
 ];
 
-// The app's own perches, in its menu's order: which cup and cord each board comes with. Two are boards on their own.
-const SETS = [{id: 'maple', cup: 'clear', cord: 'wire'}, {id: 'honey', cup: 'brass', cord: 'leather'}, {id: 'dipped', cup: 'pawGreen', cord: 'cotton'},
-  {id: 'branch', cup: 'daisy', cord: 'vine'}, {id: 'sisal', cup: null, cord: null}, {id: 'bark', cup: null, cord: null}];
+// The app's own perches, in its menu's order: which cup and cord each board comes with, and the other palettes the set is
+// offered in, by part and role. Two are boards on their own.
+const way = (en, zh, board, cup, cord) => ({name: {en, 'zh-CN': zh}, colors: {board, ...(cup && {cup, cord})}});
+const SETS = [
+  {id: 'maple', cup: 'clear', cord: 'wire', colorways: [
+    way('White', '白', {main: '#F4EEE2', line: '#A9A08F'}, {main: '#A9D3EE', line: '#5E8FB0'}, {main: '#8FA6B5'}),
+    way('Walnut', '胡桃木', {main: '#8D6247', line: '#553726'}, {main: '#E9D9BF', line: '#A08966'}, {main: '#C2A268'})]},
+  {id: 'honey', cup: 'brass', cord: 'leather', colorways: [
+    way('Red Leather', '红皮带', {main: '#EBCB9B', line: '#A9824F'}, {main: '#E3BE68', line: '#96752F'}, {main: '#C24B44', brass: '#F0CC74', line: '#7E2C29'}),
+    way('Blue Leather', '蓝皮带', {main: '#EBCB9B', line: '#A9824F'}, {main: '#D5DAE0', line: '#828B96'}, {main: '#4C78B8', brass: '#E6EAF0', line: '#2D4C7C'})]},
+  {id: 'dipped', cup: 'pawGreen', cord: 'cotton', colorways: [
+    way('Pink', '粉', {main: '#F1DEC0', dip: '#F29BAC', line: '#A98468'}, {fur: '#FFF6EF', pad: '#F08CA2', line: '#BF8C8C'}, {main: '#FFF8EF', line: '#C2A79A'}),
+    way('Blue', '蓝', {main: '#F1DEC0', dip: '#5F9BD8', line: '#8D8069'}, {fur: '#F6F8FB', pad: '#5F9BD8', line: '#7F95AD'}, {main: '#F9F7F0', line: '#A3A6A6'})]},
+  {id: 'branch', cup: 'daisy', cord: 'vine', colorways: [
+    way('Cherry Blossom', '樱花', {bark: '#96705F', line: '#5E4238'}, {petal: '#FBC7D4', heart: '#E9718E', line: '#C98198'}, {leaf: '#B4CF86', stem: '#A4AE6C', line: '#66793E'}),
+    way('Autumn', '秋天', {bark: '#8F6A50', line: '#593E2C'}, {petal: '#FFE9BC', heart: '#D2592E', line: '#C29A5C'}, {leaf: '#EA9440', stem: '#B07A44', line: '#8C4A1E'})]},
+  {id: 'sisal', cup: null, cord: null, colorways: [
+    way('Pink', '粉', {rope: '#F3B9C2', wood: '#EAD3B0', line: '#A8697A'}),
+    way('Sage', '灰绿', {rope: '#A9C4A8', wood: '#E3C89C', line: '#627F68'})]},
+  {id: 'bark', cup: null, cord: null, colorways: [
+    way('Walnut', '胡桃木', {wood: '#B98A64', bark: '#61412F', line: '#40291C'}),
+    way('Mossy', '青苔', {wood: '#E9CFA2', bark: '#7F9A5B', line: '#4E633A'})]},
+];
 const LISTS = {board: boards, cup: cups, cord: cords};
 const part = (kind, id) => LISTS[kind].find(p => p.id === id) ?? null;
 
@@ -174,11 +194,38 @@ function bake(design) {
   return shapes;
 }
 
+// The palettes a perch can be picked in, each as a design of its own: the maker's first, without a name. The app's sets
+// have theirs above; a perch from elsewhere brings them along, as what each colour of its drawing turns into.
+const COLORWAYS = 6;
+const dyed = (shapes, colors) => shapes.map(s => ({...s, color: colors[s.color] ?? s.color, ...(s.stroke && {stroke: colors[s.stroke] ?? s.stroke})}));
+function ways(design) {
+  if (design.shapes) return design.source ? [{name: null, design: {...design, shapes: design.source.shapes}}, ...design.source.colorways.map(w => ({name: w.name, design: {...design, shapes: dyed(design.source.shapes, w.colors)}}))] : [];
+  const set = SETS.find(s => s.id === design.board && s.cup === design.cup && s.cord === design.cord);
+  return set ? [{name: null, design: start(set.id)}, ...set.colorways.map(w => ({name: w.name, design: {...start(set.id), colors: structuredClone(w.colors)}}))] : [];
+}
+// The shapes as they look now, and the other palettes as what these colours turn into, its own as Original. Two colours
+// this palette makes the same are written one shade apart, so that the others can still tell them from each other.
+function told(design) {
+  const shapes = bake(design);
+  if (!design.source) return {shapes};
+  const now = new Map(), paint = s => [s.color, s.stroke].filter(Boolean);
+  design.source.shapes.forEach((s, i) => paint(s).forEach((c, k) => {
+    if (now.has(c)) return;
+    let to = paint(shapes[i])[k];
+    for (const taken = [...now.values()]; taken.includes(to);) { const b = parseInt(to.slice(5, 7), 16); to = to.slice(0, 5) + hex([b < 255 ? b + 1 : b - 9]).slice(1) + to.slice(7); }
+    now.set(c, to);
+  }));
+  const colorways = [{name: {en: 'Original', 'zh-CN': '原色'}, colors: {}}, ...design.source.colorways]
+    .filter(w => JSON.stringify(dyed(design.source.shapes, w.colors)) !== JSON.stringify(shapes)).slice(0, COLORWAYS)
+    .map(w => ({name: w.name, colors: Object.fromEntries([...now].map(([c, to]) => [to, w.colors[c] ?? c]).filter(([a, b]) => a !== b))}));
+  return {shapes: dyed(design.source.shapes, Object.fromEntries(now)), colorways};
+}
+
 // The parts travel in the file beside the shapes, so this page can take it apart again; the app reads only the shapes.
 function file(design, name, author) {
-  const shapes = bake(design), {board, cup, cord, colors} = design;
+  const {shapes, colorways} = told(design), {board, cup, cord, colors} = design;
   const head = {format: 'meltycat-perch', formatVersion: 1, name: name.trim().slice(0, 40), ...(author.trim() && {author: author.trim().slice(0, 40)}),
-    ...(!design.shapes && {parts: {board, cup, cord, colors}}), shapes: 0};
+    ...(!design.shapes && {parts: {board, cup, cord, colors}}), ...(colorways?.length && {colorways}), shapes: 0};
   return JSON.stringify(head, null, 1).replace('"shapes": 0', '"shapes": [\n' + shapes.map(s => '  ' + JSON.stringify(s)).join(',\n') + '\n ]') + '\n';
 }
 function open(text) {
@@ -204,7 +251,28 @@ function open(text) {
     if (typeof s.path !== 'string' || !/^\s*M[MLHVCQZ\d\s,.eE+-]*$/.test(s.path)) throw new Error(`shapes[${i}].path: use M, L, H, V, C, Q and Z`);
     return {color: fill, path: s.path, ...(stroke && {stroke, strokeWidth: Math.min(Math.max(+(s.strokeWidth ?? 1) || 1, .1), 6)})};
   });
-  return {name, author, design: apart(root.parts, shapes) ?? builtIn(shapes) ?? {shapes}};
+  const colorways = palettes(root.colorways, shapes);
+  return {name, author, design: apart(root.parts, shapes) ?? builtIn(shapes) ?? {shapes, ...(colorways && {source: {shapes, colorways}})}};
+}
+function palettes(list, shapes) {
+  if (list === undefined || list === null) return null;
+  if (!Array.isArray(list) || !list.length || list.length > COLORWAYS) throw new Error(`colorways: 1 to ${COLORWAYS}`);
+  const own = shades({shapes}), seen = [JSON.stringify(shapes)], label = v => typeof v === 'string' && v.trim() && [...v].length <= 20;
+  return list.map((w, i) => {
+    const at = `colorways[${i}]`, name = w?.name, both = name && typeof name === 'object' && label(name.en) && label(name['zh-CN']);
+    if (!label(name) && !both) throw new Error(`${at}.name: up to 20 characters, or one for each of en and zh-CN`);
+    if (!w.colors || typeof w.colors !== 'object') throw new Error(`${at}.colors: what each colour of the drawing turns into`);
+    const colors = {};
+    for (const [from, to] of Object.entries(w.colors)) {
+      if (!own.includes(from.toUpperCase())) throw new Error(`${at}.colors: ${from} is not a colour of the drawing`);
+      if (typeof to !== 'string' || !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(to)) throw new Error(`${at}.colors.${from}: expected #RRGGBB or #RRGGBBAA`);
+      colors[from.toUpperCase()] = to.toUpperCase();
+    }
+    const look = JSON.stringify(dyed(shapes, colors));
+    if (seen.includes(look)) throw new Error(`${at}: the same as the drawing or another palette`);
+    seen.push(look);
+    return {name: both ? {en: name.en.trim(), 'zh-CN': name['zh-CN'].trim()} : name.trim(), colors};
+  });
 }
 // Parts are believed only if they still make these very shapes.
 function apart(parts, shapes) {
@@ -229,5 +297,5 @@ function repaint(design, from, to) {
   design.shapes = design.shapes.map(s => ({...s, color: next(s.color), ...(s.stroke && {stroke: next(s.stroke)})}));
 }
 
-return {SETS, BOARDS: boards, CUPS: cups, CORDS: cords, part, start, put, paint, reset, bake, file, open, shades, repaint, tone};
+return {SETS, BOARDS: boards, CUPS: cups, CORDS: cords, part, start, put, paint, reset, bake, ways, file, open, shades, repaint, tone};
 })();

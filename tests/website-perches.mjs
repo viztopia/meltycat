@@ -99,6 +99,59 @@ for (const board of BOARDS) for (const cup of [null, ...CUPS]) for (const cord o
   check(Perches.open('Here you are:\n```json\n' + text + '\n```\nEnjoy!').name === 'My branch', "an AI's whole reply will do");
 }
 
+// Palettes: every built-in perch has at least two, all of them files the app takes, and each can be picked and taken home.
+for (const set of SETS) {
+  const d = Perches.start(set.id), ways = Perches.ways(d);
+  check(ways.length >= 2, `${set.id}: ${ways.length} palettes`);
+  check(same(Perches.bake(ways[0].design), Perches.bake(d)) && ways[0].name === null, `${set.id}: its own comes first`);
+  check(new Set(ways.map(w => JSON.stringify(Perches.bake(w.design)))).size === ways.length, `${set.id}: no two alike`);
+  for (const w of ways.slice(1)) {
+    check(w.name.en && w.name['zh-CN'], `${set.id}: a palette named in both languages`);
+    const shapes = Perches.bake(w.design);
+    check(same(shapes.map(s => s.path), Perches.bake(d).map(s => s.path)), `${set.id} ${w.name.en}: the same drawing`);
+    check(shapes.every(s => hexes.test(s.color) && (s.stroke === undefined || hexes.test(s.stroke))), `${set.id} ${w.name.en}: colours`);
+    const again = Perches.open(Perches.file(w.design, 'x', ''));
+    check(again.design.board === set.id && same(Perches.bake(again.design), shapes) && Perches.ways(again.design).length === ways.length, `${set.id} ${w.name.en}: opens again with all its palettes`);
+  }
+}
+{
+  const d = Perches.start('maple');
+  Perches.put(d, 'cup', 'daisy');
+  check(Perches.ways(d).length === 0, 'other parts, no palettes');
+}
+// A perch from elsewhere brings its own: each says what the drawing's colours turn into.
+{
+  const A = '#AA0000', B = '#BB0000', C = '#CC0000', path = 'M 0 0 L 9 0 L 9 9 Z';
+  const raw = {format: 'meltycat-perch', formatVersion: 1, name: 'Two', author: 'me', shapes: [{color: A, path, stroke: B, strokeWidth: 1}, {color: C, path}],
+    colorways: [{name: {en: 'Blue', 'zh-CN': '蓝'}, colors: {[A]: '#0000AA', '#bb0000': '#0000bb'}}, {name: 'Plain', colors: {[A]: '#EEEEEE', [B]: '#EEEEEE', [C]: '#EEEEEE'}}]};
+  const read1 = o => Perches.open(JSON.stringify(o)).design, look = d => Perches.bake(d).flatMap(s => [s.color, s.stroke]).filter(Boolean);
+  const d = read1(raw), ways = Perches.ways(d);
+  check(same(look(d), [A, B, C]) && ways.length === 3, 'a perch with palettes opens in its own colours');
+  check(same(look(ways[1].design), ['#0000AA', '#0000BB', C]), `colours left out stay: ${look(ways[1].design)}`);
+  check(Perches.ways(read1({...raw, colorways: undefined})).length === 0, 'without palettes there is nothing to pick');
+  // Taken home in another palette, that one leads and the rest come along, its own as Original.
+  const back = Perches.ways(read1(JSON.parse(Perches.file(ways[1].design, 'Two', 'me'))));
+  check(same(look(back[0].design), ['#0000AA', '#0000BB', C]), 'the palette picked leads the file');
+  check(same(back.slice(1).map(w => w.name.en ?? w.name), ['Original', 'Plain']) && same(look(back[1].design), [A, B, C]), 'the rest come along');
+  // One that makes two colours the same can still be told apart in the file, by a shade no one sees.
+  const flat = Perches.ways(read1(JSON.parse(Perches.file(ways[2].design, 'Two', 'me'))));
+  check(look(flat[0].design).every(c => /^#EEEEE[EF]$|^#EEEEF0$/.test(c)) && same(look(flat[1].design), [A, B, C]), `and turns back: ${look(flat[0].design)} ${look(flat[1].design)}`);
+  // One changed by hand keeps them all.
+  const own = ways[1].design;
+  Perches.repaint(own, '#0000AA', '#123456');
+  check(Perches.ways(read1(JSON.parse(Perches.file(own, 'Two', 'me')))).length === 4, 'changed by hand, every palette is still there');
+  const bad = (colorways, why) => { try { Perches.open(JSON.stringify({...raw, colorways})); check(false, `refused: ${why}`); } catch (e) { check(why.test(e.message), `${why}: ${e.message}`); } };
+  const [one] = raw.colorways;
+  bad([], /colorways: 1 to 6/);
+  bad(Array(7).fill(one), /colorways: 1 to 6/);
+  bad([{...one, name: ''}], /colorways\[0\]\.name/);
+  bad([{...one, name: 'A name far too long for a button'}], /colorways\[0\]\.name/);
+  bad([{...one, colors: {'#123456': A}}], /colorways\[0\]\.colors: #123456 is not a colour of the drawing/);
+  bad([{...one, colors: {[A]: 'blue'}}], /colorways\[0\]\.colors/);
+  bad([{...one, colors: {}}], /colorways\[0\]: the same as/);
+  bad([one, {...one, name: 'Again'}], /colorways\[1\]: the same as/);
+}
+
 // Both pages have what the tab's script and the page's own ask for, and load the same files.
 const en = read('website/public/skins/index.html'), zh = read('website/public/zh/skins/index.html');
 const ids = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
