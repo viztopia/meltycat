@@ -29,14 +29,13 @@ enum Settings {
     }
 
     static var encounters: Bool {
-        get { UserDefaults.standard.object(forKey: "encounters") as? Bool ?? false }
+        get { UserDefaults.standard.object(forKey: "encounters") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "encounters") }
     }
 
-    // Imported encounters by id. Kept here, never in the encounter file.
+    // Every guest but the crab, by id; the built-in ones start on. Kept here, never in the encounter file.
     static func encounterEnabled(_ id: String) -> Bool {
-        // The cardboard, 0.7.5's new guest, is the one that starts on.
-        UserDefaults.standard.dictionary(forKey: "encounterEnabled")?[id] as? Bool ?? (id == "cardboard")
+        UserDefaults.standard.dictionary(forKey: "encounterEnabled")?[id] as? Bool ?? ["cardboard", "paper-ball"].contains(id)
     }
 
     static func setEncounterEnabled(_ id: String, _ enabled: Bool?) {

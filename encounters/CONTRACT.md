@@ -32,7 +32,8 @@ measurements; they are listed again under [Open items](#8-open-items). Cat Life 
 interruption, music as the cat's own activity) and the sleep-dependent visit rules (3.2.2) were added after
 play-testing on macOS on 2026-12-04 and a review on 2026-12-05; the file format stays v1. v0.7.5 adds the Box
 (`cardboard/`), which shares the idle roll (3.3) with the crab, after play-testing on macOS on 2026-12-18. v0.8 adds
-the opening (5.6).
+the opening (5.6). v0.9.1 has every built-in Encounter on from the start (6.1) and puts imported ones first on an event
+(5.5).
 
 ## 1. Terms
 
@@ -646,8 +647,8 @@ reduce motion off.
 - **Events** (3.2.1) that arrive when one can't start are dropped, never queued or replayed later.
 - **States** wait: a signal or an idle roll that becomes due while the stage is taken is looked at again once it is
   free (an idle roll only happens while the stage is free, 3.3).
-- **Several enabled Encounters on the same event**: one plays, chosen by a fixed order: built-ins first, then
-  imported ones by `id`. Nothing is random and nothing alternates.
+- **Several enabled Encounters on the same event**: one plays, chosen by a fixed order: imported ones
+  by `id`, then built-ins (before v0.9.1 the other way round). Nothing is random and nothing alternates.
 - **Real input** keeps its priority over every request (4.2), whatever is on stage.
 
 ### 5.6 Opening
@@ -665,13 +666,16 @@ Each Encounter has its own switch. Whether it is on is kept on this computer, ne
 
 | | macOS | Windows |
 | --- | --- | --- |
-| Crab | `UserDefaults` key `encounters`, Bool, default `false` | `meltycat-encounters.txt` next to the exe, `on` / `off`, missing means `off` |
-| Every other Encounter | `UserDefaults` key `encounterEnabled`, a dictionary of `id` to Bool; missing means off, except the Box (`cardboard`), where missing means on | `meltycat-encounters-enabled.txt` next to the exe: the `id`s that are on, one per line; missing means none. Written to a `.tmp` beside it, then moved over it. |
+| Crab | `UserDefaults` key `encounters`, Bool, default `true` | `encounters` in `%APPDATA%\meltycat\settings.txt`, `on` / `off`, missing means `on` |
+| Every other Encounter | `UserDefaults` key `encounterEnabled`, a dictionary of `id` to Bool; missing means off, except the Box (`cardboard`) and the Paper Ball (`paper-ball`), where missing means on | `encounters-enabled` in the same file: the `id`s that are on, separated by commas, and `-cardboard` or `-paper-ball` when that one is off; missing means only those two are on. |
 | Imported files | `~/Library/Application Support/meltycat/encounters/<id>.meltyencounter` | `%APPDATA%\meltycat\encounters\<id>.meltyencounter` |
 
 **Migration from v0.3.** The crab keeps v0.3's storage, so v0.3's one Encounters switch becomes the crab's switch as
-it stands, on or off, with nothing to convert. The Paper Ball starts off. Nothing else carried over: v0.3 had no
-imports.
+it stands, on or off, with nothing to convert. Nothing else carried over: v0.3 had no imports.
+
+**From v0.9.1** the crab and the Paper Ball start on, like the Box. This also goes for an app that was already installed:
+a switch nobody touched turns on, one switched off stays off. Windows never kept that the Paper Ball had been switched
+off, so there it comes on once more, and off is kept from then on.
 
 **The library.** A build lists the imported folder at start and after every change it makes. A file is listed only
 if it passes the check (3.7) and its `id` matches its name; anything else there is skipped and left alone. Built-ins

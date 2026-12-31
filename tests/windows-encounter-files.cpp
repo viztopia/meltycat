@@ -281,6 +281,18 @@ void CheckPreferences() {
     if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
 }
 
+void CheckCrabSwitch() {
+    TestFolder folder;
+    Preferences settings(folder.path, {});
+    const SkinLibrary skins(fs::path{});
+    TrayMenu tray(skins, settings);
+    Check(tray.EncountersEnabled(), L"Crab defaults on");
+    Check(tray.SetEncountersEnabled(false) && !TrayMenu(skins, settings).EncountersEnabled(),
+          L"Crab stays off across relaunch");
+    Check(tray.SetEncountersEnabled(true) && TrayMenu(skins, settings).EncountersEnabled(),
+          L"Crab stays on across relaunch");
+}
+
 void CheckLibraryAndStage() {
     TestFolder folder;
     const auto imports = folder.path / L"encounters";
@@ -300,7 +312,7 @@ void CheckLibraryAndStage() {
     Put(imports / L"malformed.meltyencounter", "not json");
     Put(imports / L"note.txt", bytes);
     Library library(imports, settings);
-    Check(library.Entries().size() == 3 && !library.Enabled(L"paper-ball"), L"only built-ins listed, Paper Ball off");
+    Check(library.Entries().size() == 3 && library.Enabled(L"paper-ball"), L"only built-ins listed, Paper Ball on");
     const auto box = library.Find(L"cardboard");
     const auto crab = library.Find(L"crab");
     Check(box && library.Enabled(L"cardboard"), L"Box defaults on");
@@ -318,14 +330,22 @@ void CheckLibraryAndStage() {
           L"Box stays off across relaunch");
     Check(library.SetEnabled(L"cardboard", true) && Library(imports, settings).Enabled(L"cardboard"),
           L"Box stays on across relaunch");
-    Check(!library.FirstTrashListener(), L"no enabled trash listener by default");
+    Check(library.FirstTrashListener() && library.FirstTrashListener()->metadata.id == L"paper-ball",
+          L"Paper Ball listens by default");
+    Check(library.SetEnabled(L"paper-ball", false) && !library.FirstTrashListener() &&
+          !Library(imports, settings).Enabled(L"paper-ball") && Library(imports, settings).Enabled(L"cardboard"),
+          L"Paper Ball stays off across relaunch, Box on");
+    Check(library.SetEnabled(L"paper-ball", true) && Library(imports, settings).Enabled(L"paper-ball"),
+          L"Paper Ball stays on across relaunch");
+    Check(settings.Save("encounters-enabled", "-cardboard,jump") && !Library(imports, settings).Enabled(L"cardboard") &&
+          Library(imports, settings).Enabled(L"paper-ball") && settings.Save("encounters-enabled", ""),
+          L"a list from before v0.9.1 leaves Paper Ball on");
     Check(library.Save(*file, bytes, false, error) && library.Enabled(id) && Read(installed) == bytes,
           L"new import installed and enabled");
     Check(library.FirstTrashListener() && library.FirstTrashListener()->metadata.id == id,
-          L"first imported listener selected when Paper Ball is off");
-    Check(library.SetEnabled(L"paper-ball", true) && library.FirstTrashListener()->metadata.id == L"paper-ball",
-          L"Paper Ball has priority over an imported listener");
-    Check(library.SetEnabled(id, false), L"disable imported encounter");
+          L"an imported listener goes before Paper Ball");
+    Check(library.SetEnabled(id, false) && library.FirstTrashListener()->metadata.id == L"paper-ball",
+          L"Paper Ball listens while the imported encounter is off");
     const auto versionPosition = bytes.find("\"version\":");
     auto changed = bytes;
     const auto start = changed.find('"', versionPosition + 10);
@@ -589,6 +609,7 @@ int main() {
         CheckBoxStage();
         CheckSharedFiles();
         CheckPreferences();
+        CheckCrabSwitch();
         CheckLibraryAndStage();
         CheckNativeStage();
         CheckVectorFade();

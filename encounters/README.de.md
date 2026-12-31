@@ -16,7 +16,7 @@
 - **Krabbe.** Sie schleicht sich an die schlafende Katze heran und erstarrt jedes Mal, wenn die Katze ein Auge öffnet. Entdeckt die Katze die Krabbe direkt neben sich, springt sie auf und die Krabbe flitzt nach Hause. Für die Krabbe gibt es keine Schaltfläche **Try**. Warte auf ein Nickerchen oder [verbinde Claude Code oder Codex](#claude-code-oder-codex-verbinden).
 - **Papierknäuel.** Verschiebst du eine Datei in den Papierkorb, fällt der Katze ein zerknülltes Blatt Papier auf den Kopf. Mit **Try** kannst du es ausprobieren, ohne etwas wegzuwerfen.
 
-Bei einer Neuinstallation sind beide ausgeschaltet. Hast du die Krabbe schon in Version 0.3 aktiviert, bleibt sie eingeschaltet.
+Seit Version 0.9.1 sind beide von Anfang an eingeschaltet. Was du nicht möchtest, schaltest du aus, und es bleibt aus.
 
 ## Karton
 
@@ -34,7 +34,7 @@ Der erste Karton hat drei Felder. Auf einem breiten Fenster ist Platz für bis z
 
 Die Krabbe kann auch vorbeikommen, während deine KI eine Anfrage bearbeitet. Fertige Adapter gibt es für **Claude Code unter macOS** und **Codex unter Windows**. Für die anderen beiden Kombinationen erklärt die [Installationsanleitung (Englisch)](GUIDE.md), wie du die Beispiele anpasst.
 
-1. Schalte unter **Begegnungen…** die **Krabbe** ein und klicke auf **Installationsanleitung kopieren**.
+1. Prüfe unter **Begegnungen…**, ob die **Krabbe** eingeschaltet ist, und klicke auf **Installationsanleitung kopieren**.
 2. Füge die Anleitung in Claude Code oder Codex ein und bitte die KI, die Verbindung einzurichten. Prüfe die vorgeschlagenen Änderungen, bevor du zustimmst. Du kannst die Schritte auch selbst ausführen.
 3. Starte eine neue Sitzung und sende eine Anfrage. Im Fenster für Begegnungen siehst du, wann das letzte Signal eingegangen ist. Daran erkennst du, ob die Verbindung funktioniert, auch wenn die Krabbe noch nicht zu sehen ist.
 

@@ -434,8 +434,12 @@ enum BuiltInEncounters {
     static let crabIdle: SneakSpec.Idle? = data("crab").flatMap { try? SneakSpec.parse($0).trigger.idle }
     static let paperBall: EncounterSpec? = data("paper-ball").flatMap { try? EncounterSpec.parse($0, builtIn: true) }
 
-    // Built-in Scripted Encounters, in the order they come before imported ones (CONTRACT.md 5.5).
     static var scripted: [EncounterSpec] { [paperBall].compactMap { $0 } }
+
+    // The first that listens for an event plays it: imported ones by id, then the built-in ones (CONTRACT.md 5.5).
+    static func enabled(imported: [EncounterSpec], builtIn: [EncounterSpec] = scripted) -> [EncounterSpec] {
+        (imported + builtIn).filter { Settings.encounterEnabled($0.id) }
+    }
 }
 
 // Items in the Trash, counted from the folder's own link count. Only a rise means something was thrown away; the

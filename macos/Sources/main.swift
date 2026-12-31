@@ -474,8 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func enabledWorks() -> [EncounterSpec] {
-        // Built-ins first, then imported ones by id: the first that listens for an event plays it (CONTRACT.md 5.5).
-        (BuiltInEncounters.scripted + (EncounterLibrary.standard?.list() ?? [])).filter { Settings.encounterEnabled($0.id) }
+        BuiltInEncounters.enabled(imported: EncounterLibrary.standard?.list() ?? [])
     }
 
     // The Trash is watched only while an enabled encounter listens for it.

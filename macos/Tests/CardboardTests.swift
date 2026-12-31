@@ -179,14 +179,22 @@ func cardboardTests(_ encounters: URL) {
         check(CardboardStage.name(for: "zh-CN") == "纸箱" && CardboardStage.name(for: "xx") == "Box", "cardboard: names")
     }
 
-    // On until the user switches it off, unlike the other guests; an explicit choice is kept.
+    // The built-in guests are on until the user switches them off; an explicit choice is kept.
     let saved = UserDefaults.standard.dictionary(forKey: "encounterEnabled")
+    let savedCrab = UserDefaults.standard.object(forKey: "encounters")
     UserDefaults.standard.removeObject(forKey: "encounterEnabled")
-    check(Settings.encounterEnabled(CardboardStage.id), "the cardboard is on by default")
-    check(!Settings.encounterEnabled("paper-ball"), "other guests stay off by default")
-    Settings.setEncounterEnabled(CardboardStage.id, false)
-    check(!Settings.encounterEnabled(CardboardStage.id), "switching the cardboard off is kept")
+    UserDefaults.standard.removeObject(forKey: "encounters")
+    check(Settings.encounters, "the crab is on by default")
+    Settings.encounters = false
+    check(!Settings.encounters, "switching the crab off is kept")
+    for id in [CardboardStage.id, "paper-ball"] {
+        check(Settings.encounterEnabled(id), "\(id) is on by default")
+        Settings.setEncounterEnabled(id, false)
+        check(!Settings.encounterEnabled(id), "switching \(id) off is kept")
+    }
+    check(!Settings.encounterEnabled("jump"), "an imported guest without a switch stays off")
     UserDefaults.standard.set(saved, forKey: "encounterEnabled")
+    UserDefaults.standard.set(savedCrab, forKey: "encounters")
 
     // The room a box needs at rest, lid wing open: three cells or nothing, at most six.
     check(CardboardStage.cells(room: 114) == nil, "cardboard: no visit without room for three cells")

@@ -235,7 +235,7 @@ a session starts, so the change applies to new sessions.
 
    The first `ls` shows `claude-code.meltycat-selftest.json`; the second shows it gone. Both commands print
    nothing else.
-2. Ask the person to open MeltyCat's "Encounters…" window, turn the switch on, start a new Claude Code session
+2. Ask the person to open MeltyCat's "Encounters…" window, check that the Crab is on, start a new Claude Code session
    and send it any request. The window's second line then reads "Last signal from Claude Code: just now", and the
    crab comes while you work.
 
@@ -607,7 +607,7 @@ Open a new local Codex chat. Review and trust the adapter's hook definitions in 
    if (Test-Path -LiteralPath $signal) { throw 'The adapter did not remove its test signal.' }
    ```
 
-2. Open **Encounters…** in MeltyCat and turn it on. In the new local Codex chat, start a harmless task long enough for MeltyCat to read the signal. Check for **Last signal from Codex** and watch for the crab on a window with room for it. A very short turn can finish between reads. Then stop a running turn and check that the crab leaves.
+2. Open **Encounters…** in MeltyCat and check that the Crab is on. In the new local Codex chat, start a harmless task long enough for MeltyCat to read the signal. Check for **Last signal from Codex** and watch for the crab on a window with room for it. A very short turn can finish between reads. Then stop a running turn and check that the crab leaves.
 
 ### 5. Remove
 

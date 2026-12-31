@@ -54,7 +54,7 @@ Die Katze hört Spotify, Apple Music, NetEase Cloud Music, QQ Music und Soda Mus
 
 ## Begegnungen
 
-Unter **Begegnungen…** kannst du jede Begegnung einzeln ein- oder ausschalten. Klicke neben dem Karton oder dem Papierknäuel auf **Try**, um gleich loszulegen.
+Alle drei sind von Anfang an eingeschaltet. Unter **Begegnungen…** kannst du jede Begegnung einzeln ein- oder ausschalten. Klicke neben dem Karton oder dem Papierknäuel auf **Try**, um gleich loszulegen.
 
 - **Krabbe.** Sie schleicht sich an die schlafende Katze heran und erstarrt, sobald die Katze ein Auge öffnet. Verbindest du Claude Code oder Codex mit MeltyCat, kommt die Krabbe auch vorbei, während deine KI arbeitet.
 - **Papierknäuel.** Jedes Mal, wenn du eine Datei in den Papierkorb verschiebst, fällt der Katze ein zerknülltes Blatt Papier auf den Kopf. Es prallt ab und rollt am Fensterrand entlang.
@@ -66,7 +66,7 @@ Unter **Begegnungen…** kannst du jede Begegnung einzeln ein- oder ausschalten.
   </tr>
 </table>
 
-- **Karton** ist von Anfang an aktiviert. Greif den Karton, während die Katze knabbert, und zieh ihn vor ihrer Schnauze hin und her. Ist eine Reihe voll, hat der nächste Karton ein Feld mehr. Was passiert wohl, wenn alle sechs Felder voll sind?
+- **Karton.** Er kommt vorbei, während die Katze schläft. Greif den Karton, während die Katze knabbert, und zieh ihn vor ihrer Schnauze hin und her. Ist eine Reihe voll, hat der nächste Karton ein Feld mehr. Was passiert wohl, wenn alle sechs Felder voll sind?
 
 <p align="center"><img src="../assets/preview-box.gif" width="380" alt="Der Mauszeiger zieht einen Karton am Maul einer orange getigerten Katze vorbei. Sie beißt drei Paar Löcher hinein."><br>Am Karton knabbern · Orange getigerte Katze</p>
 

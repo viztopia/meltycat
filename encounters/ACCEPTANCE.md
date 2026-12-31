@@ -80,9 +80,9 @@ Desktop scenarios that need a guest use the [Crab](crab/crab.meltyencounter). "S
 26. **Shared files** (3.8). A unit test loads every file in `files/accept/` as an import and checks every file in
     `files/refuse/` is refused, naming the field `files/refuse.json` gives for it. It loads `crab/` and `paper-ball/`
     as built-ins, and samples every file in `files/timelines/` at the listed moments.
-27. **Migration** (6.1). Start v0.4 over v0.3 with the switch on: the crab is on and the Paper Ball off. Again with it
-    off: both off. The crab passes Gate 2 scenarios 6–14 and Gate 3 scenarios 18–20 again, read from
-    `crab.meltyencounter`.
+27. **Migration** (6.1). Start over v0.3 with the switch on: the crab is on. Again with it off: the crab is off. With
+    no switch ever touched, the crab, the Box and the Paper Ball are on (before v0.9.1, only the Box). The crab passes
+    Gate 2 scenarios 6–14 and Gate 3 scenarios 18–20 again, read from `crab.meltyencounter`.
 28. **Import** (6.2). Import a file from `files/accept/` each way: "Choose File…", dropping it on the window, "Paste"
     of its text, and opening the file from Finder (Explorer). Each time it is listed with its picture, name,
     author and version, it is on, and the message says so. Then import files from `files/refuse/`: a broken one, one

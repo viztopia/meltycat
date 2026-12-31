@@ -57,7 +57,7 @@ asks once for permission to record system audio.
 
 ## Encounters
 
-Open **Encounters…** in the menu to switch each one on or off. Click **Try** next to Box or Paper Ball to play right away.
+All three are on from the start. Open **Encounters…** in the menu to switch each one on or off. Click **Try** next to Box or Paper Ball to play right away.
 
 - **Crab** sneaks up on the sleeping cat and freezes whenever the cat peeks. Connect Claude Code or Codex and the
   crab also visits while your AI works.
@@ -71,7 +71,7 @@ Open **Encounters…** in the menu to switch each one on or off. Click **Try** n
   </tr>
 </table>
 
-- **Box** is on by default. While the cat chews, grab the box and slide it back and forth past its mouth. Each time
+- **Box** turns up while the cat sleeps. While the cat chews, grab the box and slide it back and forth past its mouth. Each time
   you fill a row, the next box comes with one more space. What happens when you fill all six?
 
 <p align="center"><img src="assets/preview-box.gif" width="380" alt="A pointer slides a box past an orange tabby’s mouth. The cat bites three pairs of holes."><br>Chewing cardboard · Orange Tabby</p>
