@@ -17,7 +17,7 @@ Want to see one now? Click **Try** next to Paper Ball or Box. It plays once with
 - **Crab** sneaks up on the sleeping cat. It freezes whenever the cat peeks. Once the cat spots it up close, the cat springs up and the crab bolts home. There’s no **Try** button for the crab. Wait for a nap or [connect Claude Code or Codex](#connect-claude-code-or-codex).
 - **Paper Ball** drops a crumpled page on the cat’s head when you move a file to the Trash or Recycle Bin. You can use **Try** without throwing anything away.
 
-Both start off on a fresh install. If you enabled the crab in v0.3, it stays on.
+Both are on from the start since v0.9.1. Switch off the ones you don’t want, and they stay off.
 
 ## Box
 
@@ -37,7 +37,7 @@ The first box has three spaces. A wide window leaves room for up to six. Fill th
 The crab can also visit while your AI works on a request. Ready-made adapters are available for **Claude Code on macOS**
 and **Codex on Windows**. For the other two combinations, the [installation guide](GUIDE.md) explains how to adapt the examples.
 
-1. Turn on **Crab** in **Encounters…** and click **Copy Install Guide**.
+1. In **Encounters…**, check that **Crab** is on and click **Copy Install Guide**.
 2. Paste the guide into Claude Code or Codex and ask it to set up the connection. Review the proposed changes before approving them. You can also follow the guide by hand.
 3. Start a new session and send a request. Check the Encounters window for the last signal. That tells you the connection is working even if the crab hasn’t appeared yet.
 
