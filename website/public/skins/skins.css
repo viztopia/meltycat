@@ -88,6 +88,17 @@ button,input,select{font:inherit;color:inherit}
 .panel[hidden]{display:none}
 .filters{display:flex;flex-wrap:wrap;gap:6px}
 .filters .chip{min-height:32px;font-size:13px;padding:0 12px}
+.filters .chip.tagged{padding-right:8px;gap:3px;background:var(--tile);box-shadow:none}
+.chip.tagged svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round}
+.none{grid-column:1/-1;margin:8px 2px;font-weight:700;opacity:.55}
+.listbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 16px}
+.listbar .filters{flex:1;min-width:0}
+.seg.order{flex:none;margin-left:auto;padding:3px}
+.order[hidden]{display:none}
+.seg.order button{min-height:26px;padding:0 11px;font-size:13px}
+@media(max-width:520px){.listbar{gap:8px}.seg.order button{padding:0 8px}}
+.card .times{display:inline-flex;align-items:center;gap:3px}
+.card .times svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
 .more-links{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:14px 20px 16px;border-top:1px solid var(--line);font-size:14px;font-weight:800}
 .more-links[hidden]{display:none}
 .more-links a{text-decoration:none;opacity:.8}
@@ -230,7 +241,11 @@ footer a:hover{text-decoration:underline}
 .page .tags{display:none}
 .page.told .tags{display:flex;flex-wrap:wrap;gap:6px}
 .page.told .tags:empty{display:none}
-.page .tags span{padding:2px 9px;border-radius:999px;box-shadow:inset 0 0 0 1.5px rgba(29,27,46,.25);font-size:12px;font-weight:800;opacity:.75}
+.page .tags :is(span,button){padding:2px 9px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1.5px rgba(29,27,46,.25);font:inherit;font-size:12px;font-weight:800;opacity:.75}
+.page .tags button{cursor:pointer;opacity:1}
+.page .tags button:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.page .tags button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:none}
+.page .tags button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 /* The two how-to dialogs: steps with their buttons right in them. */
 .more-links .go{padding:0;border:0;background:none;font:inherit;font-weight:800;cursor:pointer;opacity:.8;text-align:left}
 .more-links .go:hover{opacity:1;text-decoration:underline}

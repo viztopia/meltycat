@@ -193,5 +193,21 @@ const opensOn = (...ids) => openingCat(ids.map(id => ({id}))).id;
 check(opensOn('newest', 'older', 'uni') === 'uni', 'the page opens on Uni');
 check(opensOn('newest', 'older') === 'newest', 'without Uni, on the first cat');
 
+// Popular puts the most taken first and keeps the newest first among equals; a number shows from ten up.
+const skinsJs = fs.readFileSync(path.join(root, 'website/public/skins/skins.js'), 'utf8');
+const lift = name => vm.runInNewContext(new RegExp(`const ${name} = (.*);`).exec(skinsJs)?.[1] ?? '() => []');
+const taken = {a: {download: 3, copy: 1}, b: {download: 8, copy: 4}, c: {download: 4, copy: 0}}, timesTaken = lift('timesTaken');
+check(timesTaken(taken, 'b') === 12 && timesTaken(taken, 'nobody') === 0 && timesTaken(undefined, 'b') === 0, 'downloads and copies add up, and nothing counts as none');
+check([...lift('popular')([{id: 'd'}, {id: 'a'}, {id: 'c'}, {id: 'b'}], id => timesTaken(taken, id))].map(c => c.id).join('') === 'bacd', 'popular: most taken first, equals newest first');
+const shown = lift('shownTimes');
+check(shown(9) === '' && shown(10) === '10' && shown(1240) === '1,240', 'a number shows from ten up');
+
+// A tag written in English only is the same tag as its two-language twin, and leads somewhere only when two carry it.
+const xmas = {en: 'Christmas', 'zh-CN': '圣诞'}, known = lift('bothLanguages')([{tags: [xmas, 'Elf']}, {}, {tags: ['christmas']}]);
+const sameTag = vm.runInNewContext(`(t, known) => { const tagKey = ${/const tagKey = (.*);/.exec(skinsJs)?.[1] ?? 'null'}; return (${/const sameTag = (.*);/.exec(skinsJs)?.[1] ?? '() => 0'})(t, known); }`);
+check(sameTag('Christmas', known) === xmas && sameTag(xmas, known) === xmas && sameTag('Elf', known) === 'Elf', 'one tag, whichever way it was written');
+const followable = lift('followable');
+check(followable([{tags: ['a', 'b']}, {tags: ['a']}, {}], 'a') === true && followable([{tags: ['a', 'b']}, {tags: ['a']}, {}], 'b') === false, 'a tag can be followed when two share it');
+
 console.log(failures ? `${failures} failed` : `ok: ${files.length} skins`);
 process.exit(failures ? 1 : 0);
