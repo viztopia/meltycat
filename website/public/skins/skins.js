@@ -16,6 +16,7 @@ const T = {
     ownEyes: 'This cat draws its own eyes, so their colours are not here.',
     wornEyes: n => `Wearing ${n}: change their colours there.`,
     styleNeeds: 'Outlines, fades and drawn eyes need MeltyCat 0.7 or later; older versions draw them flat, with plain eyes.',
+    orders: ['Newest', 'Popular'], taken: n => `Taken home ${n} times`, untag: t => `Stop showing only #${t}`, none: 'None here yet.',
     all: 'All', short: 'Shorthair', long: 'Longhair',
     earShape: 'Ear shape', ears: {plain: 'Upright', folded: 'Folded', tufted: 'Tufted'},
     huntTail: 'Tail when hunting', huntTails: {sharp: 'Sharp', gentle: 'Gentle'}, huntTailHint: 'Press Preview to see it move.',
@@ -94,6 +95,7 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
     ownEyes: '这只猫的眼睛是自己画的，所以这里没有眼睛颜色。',
     wornEyes: n => `现在戴着「${n}」，眼睛颜色在它那里改。`,
     styleNeeds: '描边、渐变和自己画的眼睛要 MeltyCat 0.7 及以后才看得到；旧版本会画成单色、默认眼睛。',
+    orders: ['最新', '最热'], taken: n => `被领回家 ${n} 次`, untag: t => `不再只看 #${t}`, none: '这里还没有。',
     all: '全部', short: '短毛', long: '长毛',
     earShape: '耳形', ears: {plain: '立耳', folded: '折耳', tufted: '簇毛耳'},
     huntTail: '捕猎时的尾巴', huntTails: {sharp: '利落', gentle: '悠闲'}, huntTailHint: '点「预览」看效果。',
@@ -170,12 +172,19 @@ ${data ? `\n\`\`\`json\n${data}\n\`\`\`\n` : ''}`;
 const DATA = 'https://data.meltycat.app';
 const BUILT_IN = ['tuxedo', 'orange-tabby', 'classic-tuxedo', 'black', 'li-hua', 'ragdoll', 'ragdoll-mix', 'maine-coon', 'siberian'];
 let CATS = [];
+// Tags come as one word or as a pair, English and Chinese. One written in English only takes its twin's Chinese.
+const tagKey = t => (t.en || t['zh-CN'] || t).trim().toLowerCase();
+const bothLanguages = entries => Object.fromEntries(entries.flatMap(e => e.tags || []).filter(t => t.en && t['zh-CN']).map(t => [t.en.trim().toLowerCase(), t]));
+const sameTag = (t, known) => known[tagKey(t)] || t;
+const tagsIn = index => { const known = bothLanguages([...index.cats, ...index.accessories || []]); return e => (e.tags || []).map(t => name(sameTag(t, known))); };
+const followable = (list, tag) => list.filter(e => e.tags?.includes(tag)).length > 1;
 async function loadCats() {
   try {
     const res = await fetch(`${DATA}/index.json`);
     if (!res.ok) throw new Error(res.status);
-    return (await res.json()).cats.map(c => ({id: c.id, url: `${DATA}/${c.file}`, name: name(c.name), author: c.author,
-      desc: c.line ? name(c.line) : '', date: c.date, tags: (c.tags || []).map(name), licence: c.licence}));
+    const index = await res.json(), tags = tagsIn(index);
+    return index.cats.map(c => ({id: c.id, url: `${DATA}/${c.file}`, name: name(c.name), author: c.author,
+      desc: c.line ? name(c.line) : '', date: c.date, tags: tags(c), licence: c.licence}));
   } catch (e) {
     return BUILT_IN.map(file => ({id: file, url: `/skins/${file}.meltycat`, author: 'MeltyCat'}));
   }
@@ -192,11 +201,11 @@ async function loadItems() {
   try {
     const res = await fetch(`${DATA}/index.json`);
     if (res.ok) {
-      const list = (await res.json()).accessories || [];
+      const index = await res.json(), tags = tagsIn(index), list = index.accessories || [];
       gallery = (await Promise.all(list.map(async a => {
         try {
           const item = Wardrobe.checkItem(await fetch(`${DATA}/${a.file}`).then(r => r.json()));
-          return {...item, id: a.id, name: a.name, author: a.author, date: a.date, line: a.line, tags: a.tags, licence: a.licence};
+          return {...item, id: a.id, name: a.name, author: a.author, date: a.date, line: a.line, tags: tags(a), licence: a.licence};
         } catch (e) { return null; }
       }))).filter(i => i && !Wardrobe.ITEMS.some(b => b.id === i.id));
     }
@@ -235,7 +244,7 @@ const ABOUT = {
 // New in 0.7, dated so they show first.
 const ITEMS_0_7 = ['top-hat', 'carrot-nose', 'coal-eyes', 'snowman-scarf', 'sleepy-eyes', 'long-lashes', 'sparkle-eyes'];
 const BUILT = Wardrobe.ITEMS.map(i => ({...i, author: 'MeltyCat', date: ITEMS_0_7.includes(i.id) ? '2026-12-12' : '2026-12-07',
-  ...(ABOUT[i.id] ? {line: ABOUT[i.id][0], tags: [TAG[ABOUT[i.id][1]]]} : {})}));
+  ...(ABOUT[i.id] ? {line: ABOUT[i.id][0], tags: [name(TAG[ABOUT[i.id][1]])]} : {})}));
 let LIB = [...BUILT];
 const find = id => LIB.find(i => i.id === id) || null;
 const itemOf = w => find(w.item);
@@ -247,7 +256,7 @@ const tuneOf = n => state.outfit[n] || null;
 function aboutOf(n) {
   const w = state.outfit[n], i = itemOf(w);
   // The maker starts empty: what's worn here is being made yours.
-  return {name: name(i.name), author: '', line: i.line ? name(i.line) : '', tags: (i.tags || []).map(name).join(', '), ...(w.about || {})};
+  return {name: name(i.name), author: '', line: i.line ? name(i.line) : '', tags: (i.tags || []).join(', '), ...(w.about || {})};
 }
 const dressed = outfit => Wardrobe.dress(outfit, find);
 const dressedEyes = outfit => Wardrobe.eyes(outfit, find);
@@ -364,7 +373,7 @@ function rebuild() {
 // The stage's window shows what's chosen: the cat's name, line, maker and tags, or, on the accessories, the accessory's.
 function renderDesc() {
   const cat = CATS.find(c => c.id === state.cat), item = standIn() && find(pick);
-  const about = perching() ? PerchBench.told() : item ? {name: name(item.name), desc: item.line ? name(item.line) : '', by: item.author, date: item.date, tags: (item.tags || []).map(name), licence: item.licence}
+  const about = perching() ? PerchBench.told() : item ? {name: name(item.name), desc: item.line ? name(item.line) : '', by: item.author, date: item.date, tags: item.tags || [], licence: item.licence}
     : {name: state.raw?.name || '', desc: state.desc, by: editing ? state.raw?.author || T.anon : cat?.author, date: editing ? '' : cat?.date, tags: splitTags(state.tags), licence: editing ? '' : cat?.licence};
   $('name').readOnly = !editing;
   $('name').setAttribute('aria-label', perching() ? PerchBench.T.name : NAME_LABEL);
@@ -372,7 +381,8 @@ function renderDesc() {
   $('page').classList.toggle('told', !!about.desc);
   $('desc').textContent = about.desc || '';
   $('by').textContent = [about.by && `by ${about.by}`, about.date, about.licence && licenceName(about.licence)].filter(Boolean).join(' · ');
-  $('tags').innerHTML = (typeof about.tags === 'string' ? splitTags(about.tags) : about.tags).map(t => `<span>#${esc(t)}</span>`).join('');
+  $('tags').innerHTML = (typeof about.tags === 'string' ? splitTags(about.tags) : about.tags).map(t => !editing && !perching() && followable(tagged(), t)
+    ? `<button type="button" data-tag="${esc(t)}" aria-pressed="${t === only[tab]}">#${esc(t)}</button>` : `<span>#${esc(t)}</span>`).join('');
 }
 const NAME_LABEL = $('name').getAttribute('aria-label');
 const licenceName = l => l.replace(/-/g, ' ').replace(' 1.0', '');
@@ -566,23 +576,71 @@ function itemPic(item) {
   return pics[item.id] = url;
 }
 
+// Newest first or the most taken home first, for cats and accessories (perches are few). The switch shows once the counts are in; a
+// number shows only when sorted by it, and from ten up.
+const timesTaken = (counts, id) => (counts?.[id]?.download || 0) + (counts?.[id]?.copy || 0);
+const popular = (list, times) => [...list].sort((a, b) => times(b.id) - times(a.id));
+const shownTimes = n => n < 10 ? '' : n.toLocaleString('en');
+let counts = null, order = 'new';
+const inOrder = (list, group) => order === 'new' ? list : popular(list, id => timesTaken(counts[group], id));
+function corner(entry, group) {
+  if (order === 'new') return entry.date ? `<span>${esc(entry.date.slice(5))}</span>` : '';
+  const n = shownTimes(timesTaken(counts[group], entry.id));
+  return n && `<span class="times" title="${esc(T.taken(n))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4.5 5 5 5-5M5 20h14"/></svg><span class="vh">${esc(T.taken(n))}</span><span aria-hidden="true">${n}</span></span>`;
+}
+async function loadCounts() {
+  try { const res = await fetch('/api/counts'); if (res.ok) counts = await res.json(); } catch (e) {}
+  for (const el of document.querySelectorAll('[data-order]')) el.hidden = !counts;
+}
+function renderOrders() {
+  for (const el of document.querySelectorAll('[data-order]')) el.innerHTML = ['new', 'top'].map((id, i) => `<button type="button" data-o="${id}" aria-pressed="${id === order}">${T.orders[i]}</button>`).join('');
+}
+for (const el of document.querySelectorAll('[data-order]')) el.addEventListener('click', e => {
+  const b = e.target.closest('[data-o]');
+  if (!b || b.dataset.o === order) return;
+  order = b.dataset.o; renderOrders(); renderCats(); renderItems();
+});
+renderOrders();
+
+// A tag under the chosen cat or accessory leads to the others that carry it; the chip it leaves among the filters, or All,
+// leads back.
+const only = {cats: '', items: ''};
+const tagged = () => tab === 'items' ? LIB.filter(i => !i.imported) : CATS;
+const tagChip = at => only[at] && `<button type="button" class="chip tagged" data-untag aria-label="${esc(T.untag(only[at]))}">#${esc(only[at])}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
+const carrying = (list, at) => only[at] ? list.filter(e => e.tags?.includes(only[at])) : list;
+function follow(tag) {
+  only[tab] = tag;
+  if (tag) { if (tab === 'items') itemFilter = 'all'; else catFilter = 'all'; }
+  renderCatFilters(); renderItemFilters(); renderCats(); renderItems(); renderDesc();
+}
+$('tags').addEventListener('click', e => {
+  const b = e.target.closest('[data-tag]');
+  if (!b) return;
+  follow(b.dataset.tag === only[tab] ? '' : b.dataset.tag);
+  $(tab).scrollTop = 0;
+  if (only[tab] && matchMedia('(max-width:900px)').matches) document.querySelector('.bench').scrollIntoView({behavior: 'smooth'});
+});
+
 // The cat gallery.
 let catFilter = 'all';
 const CAT_FILTERS = [['all', T.all], ['shorthair', T.short], ['longhair', T.long]];
 function renderCatFilters() {
-  $('catFilters').innerHTML = CAT_FILTERS.map(([id, label]) => `<button type="button" class="chip" data-f="${id}" aria-pressed="${id === catFilter}">${label}</button>`).join('');
+  $('catFilters').innerHTML = CAT_FILTERS.map(([id, label]) => `<button type="button" class="chip" data-f="${id}" aria-pressed="${id === catFilter}">${label}</button>`).join('') + tagChip('cats');
 }
 $('catFilters').addEventListener('click', e => {
+  if (e.target.closest('[data-untag]')) return follow('');
   const b = e.target.closest('[data-f]');
   if (!b) return;
-  catFilter = b.dataset.f; renderCatFilters(); renderCats();
+  catFilter = b.dataset.f;
+  if (catFilter === 'all') return follow('');
+  renderCatFilters(); renderCats();
 });
 async function renderCats() {
-  const list = CATS.filter(c => catFilter === 'all' || c.body === catFilter);
+  const list = inOrder(carrying(CATS, 'cats').filter(c => catFilter === 'all' || c.body === catFilter), 'cats');
   $('catGrid').innerHTML = list.map(c => `<button type="button" class="card" data-c="${c.id}" aria-pressed="${c.id === chosen}">
     <span class="pic"><img alt="" data-pic="${c.id}">${c.outfit ? `<span class="count" title="${esc(T.wears(c.outfit.length))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HANGER}"/></svg><span class="vh">${esc(T.wears(c.outfit.length))}</span><span aria-hidden="true">${c.outfit.length}</span></span>` : ''}</span>
     <span class="txt"><b data-n="${c.id}">${esc(c.name || '')}</b>
-      <span class="meta"><span>${c.author ? `by ${esc(c.author)}` : ''}</span>${c.date ? `<span>${esc(c.date.slice(5))}</span>` : ''}</span></span></button>`).join('');
+      <span class="meta"><span>${c.author ? `by ${esc(c.author)}` : ''}</span>${corner(c, 'cats')}</span></span></button>`).join('') || `<p class="none">${T.none}</p>`;
   for (const c of list) {
     rawOf(c).then(raw => {
       c.body = raw.body;
@@ -607,12 +665,16 @@ let itemFilter = 'all';
 function renderItemFilters() {
   const html = [['all', T.all], ...Wardrobe.SLOTS.map(s => [s.id, SLOT_NAME[s.id]])]
     .map(([id, label]) => `<button type="button" class="chip" data-f="${id}" aria-pressed="${id === itemFilter}">${esc(label)}</button>`).join('');
-  $('itemFilters').innerHTML = $('pickFilters').innerHTML = html;
+  $('pickFilters').innerHTML = html;
+  $('itemFilters').innerHTML = html + tagChip('items');
 }
 for (const id of ['itemFilters', 'pickFilters']) $(id).addEventListener('click', e => {
+  if (e.target.closest('[data-untag]')) return follow('');
   const b = e.target.closest('[data-f]');
   if (!b) return;
-  itemFilter = b.dataset.f; renderItemFilters(); renderItems(); renderPicker();
+  itemFilter = b.dataset.f;
+  if (id === 'itemFilters' && itemFilter === 'all') return follow('');
+  renderItemFilters(); renderItems(); renderPicker();
 });
 // `look` says how a card shows: 'on' (chosen), 'worn' (already on the cat, in the picker), or ''.
 function itemCards(list, look) {
@@ -620,12 +682,12 @@ function itemCards(list, look) {
     const how = look(i), on = !!how;
     return `<div class="cardwrap"><button type="button" class="card" data-i="${esc(i.id)}" aria-pressed="${on}"${how === 'worn' ? ' aria-disabled="true"' : ''}>
       <span class="pic"><img alt="" src="${itemPic(i)}"><span class="slot">${esc(SLOT_NAME[i.slot])}</span>${on && editing ? `<span class="on" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>` : ''}</span>
-      <span class="txt"><b>${esc(name(i.name))}</b><span class="meta"><span>${i.author ? `by ${esc(i.author)}` : ''}</span>${i.date ? `<span>${esc(i.date.slice(5))}</span>` : ''}</span></span></button></div>`;
+      <span class="txt"><b>${esc(name(i.name))}</b><span class="meta"><span>${i.author ? `by ${esc(i.author)}` : ''}</span>${corner(i, 'items')}</span></span></button></div>`;
   }).join('');
 }
 function renderItems() {
   if ($('items').hidden) return;
-  $('itemGrid').innerHTML = itemCards(LIB.filter(i => !i.imported), i => i.id === pick ? 'on' : '');
+  $('itemGrid').innerHTML = itemCards(inOrder(carrying(LIB.filter(i => !i.imported), 'items'), 'items'), i => i.id === pick ? 'on' : '') || `<p class="none">${T.none}</p>`;
 }
 $('itemGrid').addEventListener('click', e => {
   const b = e.target.closest('.card');
@@ -1495,6 +1557,7 @@ PerchBench.start({toast, noCopy: T.noCopy, changed: () => { syncUndo(); if (perc
   if (location.hash === '#perches') tab = 'perches';
   renderItemFilters(); renderCatFilters();
   [CATS] = await Promise.all([loadCats(), loadItems(), loadPerches()]);
+  loadCounts();
   await Promise.all(CATS.map(c => rawOf(c).then(raw => { c.body = raw.body; if (!c.name) c.name = raw.name; }).catch(() => {})));
   await chooseCat(openingCat(CATS));
   showMode();
