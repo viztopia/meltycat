@@ -49,6 +49,22 @@ func encounterFileTests(_ encounters: URL) {
         check("\(error)".hasPrefix("id:"), "built-in: importing paper-ball names id, got \(error)")
     }
 
+    // The first that listens plays an event: an imported one before the Paper Ball, which plays once that is off.
+    if let ball, let jump = try? EncounterSpec.parse(read(files.appendingPathComponent("accept/jump.meltyencounter"))) {
+        let saved = UserDefaults.standard.dictionary(forKey: "encounterEnabled")
+        func first() -> String? { BuiltInEncounters.enabled(imported: [jump], builtIn: [ball]).first?.id }
+        UserDefaults.standard.removeObject(forKey: "encounterEnabled")
+        Settings.setEncounterEnabled(jump.id, true)
+        check(first() == jump.id, "order: an imported guest goes before the Paper Ball, got \(first() ?? "none")")
+        Settings.setEncounterEnabled(jump.id, false)
+        check(first() == ball.id, "order: the Paper Ball plays while the imported one is off, got \(first() ?? "none")")
+        Settings.setEncounterEnabled(ball.id, false)
+        check(first() == nil, "order: nobody plays with both off")
+        UserDefaults.standard.set(saved, forKey: "encounterEnabled")
+    } else {
+        check(false, "order: the files load")
+    }
+
     let crabURL = encounters.appendingPathComponent("crab/crab.meltyencounter")
     let crab = try? SneakSpec.parse(read(crabURL))
     check(crab?.metadata.id == "crab" && crab?.look == "crab", "built-in: the Crab loads")
