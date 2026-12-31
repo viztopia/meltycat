@@ -64,7 +64,7 @@ and in `llms.txt` if the facts there changed.
 
 ## Languages
 
-`index.html` (English) and `zh/index.html` (简体中文) hold the words; both load the shared `site.css` and `site.js`.
+`index.html` (English) and `zh/index.html` (简体中文) hold the words; both load the shared `site.css` and `site.js`. Browsers keep `site.css` for four hours, so raise its `?v=` in both when it changes.
 The few words the script writes itself (hints, terminal lines, cat names) are in the `TEXT` table at the top of
 `site.js`, keyed by the page's `lang`. A change to the page's wording goes into both files; a new language is a
 new folder, a `TEXT` entry, a menu item in every page, and a `sitemap.xml` entry with its `hreflang` links.

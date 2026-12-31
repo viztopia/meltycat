@@ -57,13 +57,18 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const paneAt = name => panes.findIndex(p => p.classList.contains(name));
 const NAP = paneAt('photos'), SKETCH = paneAt('sketch'), MUSIC = paneAt('player'), DRESS = paneAt('dress'), SNOW = paneAt('weather'), FULL = paneAt('full');
 const NIGHT = acts.findIndex(a => a.classList.contains('n'));
-// The page's height in px. On a phone it's measured when the page loads or its width changes (a rotation), never
-// as toolbars slide; a desktop window is measured whenever it's resized.
-let screenWidth = 0, screenHeight = 0;
+// The page's height in px. While it loads, Chrome on iPhone can still give the size of the unscaled page, and says nothing
+// once that's right, so a phone keeps to CSS's own svh until the first touch. From then on the height holds as toolbars
+// slide, until the width changes (a rotation). A desktop window is measured whenever it's resized.
+let screenWidth = 0, screenHeight = 0, touched = false;
+const ruler = document.body.appendChild(document.createElement('i'));
+ruler.style.cssText = 'position:absolute;top:0;width:0;height:100svh;visibility:hidden';
 function measureScreen() {
-  if (innerWidth === screenWidth && screenHeight && matchMedia('(pointer: coarse)').matches) return;
-  screenWidth = innerWidth; screenHeight = innerHeight;
-  document.documentElement.style.setProperty('--vh', `${screenHeight / 100}px`);
+  const phone = matchMedia('(pointer: coarse)').matches, svh = ruler.offsetHeight;
+  if (phone && touched && innerWidth === screenWidth) return;
+  screenWidth = innerWidth; screenHeight = phone && svh || innerHeight;
+  if (phone && svh && !touched) document.documentElement.style.removeProperty('--vh');
+  else document.documentElement.style.setProperty('--vh', `${screenHeight / 100}px`);
 }
 measureScreen();
 
@@ -211,7 +216,9 @@ addEventListener('scroll', () => {
   nav.classList.toggle('away', delta > 0);
   barY = y;
 }, {passive: true});
-addEventListener('resize', () => { measureScreen(); k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k')) || 1; sizeCat(); onScroll(); sizePad(); });
+function refit() { measureScreen(); k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k')) || 1; sizeCat(); onScroll(); sizePad(); }
+for (const e of ['resize', 'load']) addEventListener(e, refit);
+addEventListener('touchstart', () => { screenWidth = 0; touched = true; refit(); }, {once: true, passive: true});
 
 const ring = $('ring'), waitText = $('waitText');
 function drawRing(now) {

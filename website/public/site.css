@@ -4,7 +4,7 @@
    COLOUR five skies pushed past pastel with grain; ink #1d1b2e by day, #f4f0ff at night; Uni's eye yellow as accent
    TYPE Fraunces at full SOFT for headlines + Nunito text, monospace only inside the terminal
    LAYOUT laptop: story left, the window pinned right; phone: window pinned on top, story underneath */
-/* --vh is one hundredth of the screen's height, measured once by site.js: Chrome on iPhone resizes the page as
+/* --vh is one hundredth of the screen's height, held by site.js from the first touch: Chrome on iPhone resizes the page as
    its toolbars slide, which moves even svh and makes the page jump while scrolling. */
 :root{color-scheme:light;--ink:#1d1b2e;--night:#f4f0ff;--eye:#F3C744;--k:1}
 *{box-sizing:border-box;min-width:0}
