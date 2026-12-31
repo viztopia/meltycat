@@ -22,12 +22,20 @@ a{color:inherit}
 .nav.away:not(:focus-within){transform:translateY(-100%)}
 @media(prefers-reduced-motion:reduce){.nav{transition:color .4s}}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto;text-decoration:none;font:850 22px Fraunces,Georgia,serif;font-variation-settings:"SOFT" 100,"WONK" 1}
-.brand img{width:30px;height:30px}
+.brand img{flex:none;width:30px;height:30px}
+@media(max-width:340px){.brand{font-size:19px;gap:8px}}
 .nav .lnk{font-weight:800;text-decoration:none;opacity:.75}
 .nav .lnk:hover{opacity:1}
 /* The other language, named in itself, so a reader of either page sees at a glance where to switch. */
 .lang{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:800;text-decoration:none;background:rgba(255,255,255,.28);box-shadow:inset 0 0 0 1.5px rgba(29,27,46,.14)}
 .lang:hover{background:rgba(255,255,255,.42)}
+.nav :is(.lnk,.lang,.pill){white-space:nowrap}
+/* Nothing installs on a phone, and the first screen has its own Get a cat: the corner leads to the skins. */
+@media(max-width:520px){
+  .nav{gap:10px}
+  .nav .pill{display:none}
+  .nav .skins{order:1;display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--eye);color:var(--ink);opacity:1}
+}
 .nav.dark .lang{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1.5px rgba(244,240,255,.25)}
 .flang{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:800}
 .flang svg{opacity:.7}.flang a{text-decoration:none;opacity:.6}.flang a:hover{opacity:1}
@@ -176,7 +184,7 @@ footer nav a:hover{text-decoration:underline}
   .act{justify-content:flex-end;padding:calc(55*var(--vh,1svh)) 0 calc(9*var(--vh,1svh))}
   .act p{font-size:17px}
   .faq{grid-template-columns:minmax(0,1fr)}
-  .nav .lnk{display:none}
+  .nav .lnk:not(.skins){display:none}
   .lang{padding:0 12px}
   /* The phone's window is short: keep the picker on one row and everything above the fold of the pane. */
   .player{gap:8px;padding:2px 16px 12px}
