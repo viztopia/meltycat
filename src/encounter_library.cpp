@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 
 namespace encounters {
@@ -30,6 +31,9 @@ std::filesystem::path LiteralPath(const std::filesystem::path& path) {
 bool BuiltInId(std::wstring_view id) {
     return id == L"cardboard" || id == L"crab" || id == L"paper-ball";
 }
+
+// Guests in this list are on until switched off, which is saved as their id after a '-'.
+constexpr std::array<std::wstring_view, 2> startOn{L"cardboard", L"paper-ball"};
 
 } // namespace
 
@@ -84,13 +88,13 @@ Library::Library(std::filesystem::path directory, Preferences& settings)
         {L"en", L"A box turns up and the cat bites it. Grab the box while it bites and feed it to its mouth."},
         {L"zh-CN", L"有个纸箱送上门，小猫会咬上几口。趁它咬的时候抓住纸箱，左右喂到它嘴边。"}};
     builtIns_.push_back(box);
-    // Older lists contain only opt-in guests. A leading '-' cannot be an imported id.
-    enabled_.insert(L"cardboard");
+    for (const auto id : startOn) enabled_.emplace(id);
     std::istringstream input(settings_.Read("encounters-enabled"));
     for (std::string line; std::getline(input, line, ',');) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const std::wstring id(line.begin(), line.end());
-        if (id == L"-cardboard") enabled_.erase(L"cardboard");
+        // No imported id can start with a '-'.
+        if (!id.empty() && id.front() == L'-') enabled_.erase(id.substr(1));
         else if (id != L"crab" && IsEncounterId(id)) enabled_.insert(id);
     }
     Reload();
@@ -133,18 +137,26 @@ InstalledEncounter Library::Find(std::wstring_view id) const {
 }
 
 void Library::RefreshTrashListener() {
-    const auto it = std::find_if(entries_.begin(), entries_.end(), [&](const auto& entry) {
-        return entry->scripted && Enabled(entry->metadata.id);
-    });
-    trashListener_ = it == entries_.end() ? nullptr : *it;
+    const auto first = [&](auto from, auto to) {
+        const auto it = std::find_if(from, to, [&](const auto& entry) {
+            return entry->scripted && Enabled(entry->metadata.id);
+        });
+        return it == to ? InstalledEncounter{} : *it;
+    };
+    // Imported ones by id, then the built-in ones (CONTRACT.md 5.5).
+    const auto imported = entries_.begin() + builtIns_.size();
+    trashListener_ = first(imported, entries_.end());
+    if (!trashListener_) trashListener_ = first(entries_.begin(), imported);
 }
 
 bool Library::WriteEnabled(const EnabledIds& ids) const {
-    std::string bytes = ids.count(L"cardboard") ? "" : "-cardboard";
-    for (const auto& id : ids) {
+    std::string bytes;
+    const auto add = [&](const std::wstring& id) {
         if (!bytes.empty()) bytes.push_back(',');
         bytes += winrt::to_string(winrt::hstring(id));
-    }
+    };
+    for (const auto id : startOn) if (!ids.count(id)) add(L"-" + std::wstring(id));
+    for (const auto& id : ids) add(id);
     return settings_.Save("encounters-enabled", bytes);
 }
 

@@ -585,7 +585,7 @@ TrayMenu::TrayMenu(const SkinLibrary& library, Preferences& settings)
             break;
         }
     }
-    encountersEnabled_ = settings_.Read("encounters") == "on";
+    encountersEnabled_ = settings_.Read("encounters") != "off";
     snowEnabled_ = settings_.Read("atmosphere") == "snow";
     musicEnabled_ = music::Supported() && settings_.Read("music") == "on";
     autoCheckUpdates_ = settings_.Read("update-check") != "off";
