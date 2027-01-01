@@ -82,8 +82,8 @@ You can also import Encounters or ask your AI to make one. See the [Encounters g
 
 ### Snow
 
-Turn on **Ambience ▸ Snow** in the menu. Once the cat falls asleep, snow starts to fall. In about a minute it covers
-the window ledge, the cat’s back and even its hat.
+Turn on snow under **Ambience** in the menu: only while the cat is asleep, or always. In about a minute it covers the
+window ledge, the sleeping cat’s back and even its hat. A cat that is up gathers just a little.
 
 A quick pass with the pointer leaves a trail. A slow stroke clears a patch. Wake the cat and it shakes off the rest.
 

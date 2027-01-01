@@ -745,7 +745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         guard let perch else {
-            snowWindow.clear()
+            if Settings.ambience == .snow && Settings.snowsAlways && !reduceMotion { snowWindow.wait(now: now) } else { snowWindow.clear() }
             snowPointer = nil
             if displayed != nil { overlay.orderOut(nil) }
             displayed = nil
@@ -755,15 +755,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let placement = perch.placement
-        animation.holdsStill = displayed?.snow?.onCat == true || reduceMotion
+        animation.holdsStill = displayed?.snow?.burdens == true || reduceMotion
         var pose = animation.sample(now: now, cursor: placement.localCursor(cursor),
                                     tailDirection: placement.tailDirection, newPerch: newPerch, huntTail: spec.huntTail)
         if pose.squint > 0 && reduceMotion {
             pose.purr = 0
             pose.nuzzle = 0
         }
-        let snowScene = advanceSnow(now: now, placement: placement, alert: pose.alert, ear: pose.earTwitch,
-                                    room: boardRoom ?? 0, newPerch: newPerch, pointer: placement.localCursor(cursor))
+        let snowScene = advanceSnow(now: now, placement: placement, pose: pose, room: boardRoom ?? 0, newPerch: newPerch,
+                                    pointer: placement.localCursor(cursor))
         if let shed = snow.shed, shed.shakes { pose = ShakeOff.pose(pose, age: shed.age, lying: shed.lying) }
         if let board { pose = CardboardStage.blend(pose, board.scene, board.weight) }
         let resting = pose.alert == 0 && pose.tailMotion == 0 && pose.dreamCount == 0 && pose.earTwitch == 0

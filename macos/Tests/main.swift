@@ -1047,9 +1047,12 @@ do {
     check(Ambience(rawValue: "none") == Ambience.none && Ambience(rawValue: "snow") == .snow, "ambience: the names the settings keep")
     check(Language(setting: "zh-CN")!.ambienceText.title == "氛围" && Language(setting: "en")!.ambienceText.title == "Ambience",
           "ambience: called what it is called")
+    let zh = Language(setting: "zh-CN")!.ambienceText, en = Language(setting: "en")!.ambienceText
+    check(zh.named(zh.snow, zh.always) == "下雪（一直）" && en.named(en.snow, en.always) == "Snow (Always)", "ambience: what, and when in brackets")
     for language in Language.all {
         let text = language.ambienceText
         check(!text.title.isEmpty && !text.snow.isEmpty, "\(language.setting) has every ambience string")
+        check(!text.asleep.isEmpty && !text.always.isEmpty && text.asleep != text.always, "\(language.setting) says when")
         check(language.setting == "en" || text.snow != Language(setting: "en")!.ambienceText.snow,
               "\(language.setting) has its own ambience strings")
     }
@@ -1173,6 +1176,14 @@ wardrobeChoicesTests()
 cardboardTests(URL(fileURLWithPath: CommandLine.arguments[3]))
 stageOpeningTests()
 snowTests()
+alwaysSnowTests()
+carriedSnowTests(URL(fileURLWithPath: CommandLine.arguments[1]))
+seamSnowTests(URL(fileURLWithPath: CommandLine.arguments[1]))
+cheekSnowTests(URL(fileURLWithPath: CommandLine.arguments[1]))
+snowPictureTests(URL(fileURLWithPath: CommandLine.arguments[1]))
+farReachingSnowTests()
+smallHeapSnowTests()
+hoodSnowTests()
 heldGuestTests(URL(fileURLWithPath: CommandLine.arguments[3]))
 shakeOffTests()
 snowPileTests()
@@ -1188,6 +1199,7 @@ flakeTests()
 brushTests()
 brushReplayTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("ambience"))
 shelfFileTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("perches"))
+shelfSnowTests(URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent().appendingPathComponent("perches"))
 shelfPlaceTests()
 shelfLibraryTests()
 

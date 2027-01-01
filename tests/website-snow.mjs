@@ -61,7 +61,7 @@ const order = read('macos/Sources/Shelf.swift').match(/static let order = \[(.*?
 check(read('website/public/site.js').includes(`const PERCHES = [${order}]`), 'in the app\'s order');
 
 // The pages call the snow what the app's menu calls it, and the full-screen picture carries nothing that looks clickable.
-const words = lang => read('macos/Sources/Localization.swift').match(new RegExp(`"${lang}": AmbienceText\\(title: "(.*?)", snow: "(.*?)"\\)`)).slice(1);
+const words = lang => read('macos/Sources/Localization.swift').match(new RegExp(`"${lang}": AmbienceText\\(title: "(.*?)", snow: "(.*?)"`)).slice(1);
 for (const [page, lang] of [['website/public/index.html', 'en'], ['website/public/zh/index.html', 'zh-CN']]) {
   const html = read(page), act = html.match(/<section class="act" data-title="(?:weather|天气)">([\s\S]*?)<\/section>/)[1];
   for (const word of words(lang)) check(act.includes(word), `${page}: the snow act names ${word}`);

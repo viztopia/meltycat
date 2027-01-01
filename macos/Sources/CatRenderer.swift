@@ -291,10 +291,7 @@ enum CatRenderer {
                         headroom: headroom, paintBody)
             overBody?(g)
             // Music and a guest's nudge only move and turn the head as a whole: keep one image of it and move that.
-            var still = pose
-            still.grooveNod = 0
-            still.grooveTilt = 0
-            still.headNudge = HeadNudge()
+            let still = steady(pose)
             layers.draw(.head, in: g, key: Layers.Key(pose: Layers.headPose(still), values: [lift]), headroom: headroom,
                         moved: grooveMove(pose, still: still, spec: spec, lift: lift)) { drawHead($0, still, spec, lift: lift) }
         } else {
@@ -305,6 +302,14 @@ enum CatRenderer {
         overHead?(g)
         drawDreams(g, pose, spec)
         drawPetSymbols(g, pose, spec)
+    }
+
+    static func steady(_ pose: Pose) -> Pose {
+        var still = pose
+        still.grooveNod = 0
+        still.grooveTilt = 0
+        still.headNudge = HeadNudge()
+        return still
     }
 
     private static func grooveMove(_ pose: Pose, still: Pose, spec: SkinSpec, lift: CGFloat) -> CGAffineTransform {
@@ -320,11 +325,14 @@ enum CatRenderer {
     // far less often, so each is kept as an image on the screen's pixel grid and redrawn only when what it shows
     // changes. Each image is rendered at the cat's sub-pixel phase, so it lands on whole pixels without resampling.
     final class Layers {
-        enum Part { case body, head }
+        enum Part { case body, head, snowOnLedge, snowOnBack, snowOnHead }
 
         struct Key: Equatable {
             var pose: Pose?
             var values: [CGFloat]
+            var shelf: SnowShelf?
+
+            static func == (a: Key, b: Key) -> Bool { a.pose == b.pose && a.values == b.values && a.shelf === b.shelf }
         }
 
         let pixelScale: CGFloat
@@ -334,12 +342,14 @@ enum CatRenderer {
         private(set) var renders = (body: 0, head: 0)
         // Frames in which a part was painted straight onto the screen instead of from a kept picture.
         private(set) var direct = (body: 0, head: 0)
+        // How often snow was painted, either way.
+        private(set) var snowPaints = 0
         // What each part showed when it was last painted directly: a picture is made only when it shows it again.
         private var missed: [Part: (key: Key, headroom: CGFloat)] = [:]
         // Pixels resampled for the last moved part, and the size of a whole part image.
         private(set) var movedArea = 0
         private(set) var layerArea = 0
-        private var kept: [Part: (key: Key, headroom: CGFloat, image: CGImage)] = [:]
+        private var kept: [Part: (key: Key, headroom: CGFloat, image: CGImage, base: CGPoint)] = [:]
         // A part's painted pixels, cut out once, so moving it resamples no empty margin.
         private var trimmed: [Part: (image: CGImage, rect: CGRect)] = [:]
 
@@ -374,24 +384,27 @@ enum CatRenderer {
                    height: CGFloat(CatGeometry.height) + headroom + 60)
         }
 
-        fileprivate func draw(_ part: Part, in g: CGContext, key: Key, headroom: CGFloat,
-                              moved: CGAffineTransform = .identity, _ paint: (CGContext) -> Void) {
-            let rect = bounds(headroom)
-            let corner = CGPoint(x: offset.x + rect.minX * pixelScale, y: offset.y + rect.minY * pixelScale)
-            let base = CGPoint(x: corner.x.rounded(.down), y: corner.y.rounded(.down))
-            let width = Int((rect.width * pixelScale + 2).rounded(.up))
-            let height = Int((rect.height * pixelScale + 2).rounded(.up))
-            let image: CGImage
+        // `area` is what the part covers, where that is less than the cat's whole box.
+        func draw(_ part: Part, in g: CGContext, key: Key, headroom: CGFloat, moved: CGAffineTransform = .identity,
+                  area: @autoclosure () -> CGRect? = nil, _ paint: (CGContext) -> Void) {
+            let image: CGImage, base: CGPoint
+            func count(_ counts: inout (body: Int, head: Int)) {
+                switch part {
+                case .body: counts.body += 1
+                case .head: counts.head += 1
+                default: snowPaints += 1
+                }
+            }
             // Painted straight onto the screen, moved as a kept picture would be.
             func paintDirectly() {
                 g.saveGState()
                 g.concatenate(moved)
                 paint(g)
                 g.restoreGState()
-                if part == .body { direct.body += 1 } else { direct.head += 1 }
+                count(&direct)
             }
             if let kept = kept[part], kept.key == key, kept.headroom == headroom {
-                image = kept.image
+                (image, base) = (kept.image, kept.base)
             } else {
                 // While a part changes every frame (rising, following the pointer) a picture of it would be used
                 // once, and making one costs more than painting directly; it is made when the part holds still.
@@ -400,6 +413,11 @@ enum CatRenderer {
                     paintDirectly()
                     return
                 }
+                let rect = area() ?? bounds(headroom)
+                let corner = CGPoint(x: offset.x + rect.minX * pixelScale, y: offset.y + rect.minY * pixelScale)
+                base = CGPoint(x: corner.x.rounded(.down), y: corner.y.rounded(.down))
+                let width = Int((rect.width * pixelScale + 2).rounded(.up))
+                let height = Int((rect.height * pixelScale + 2).rounded(.up))
                 guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                         space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                             | CGBitmapInfo.byteOrder32Little.rawValue) else {
@@ -418,13 +436,13 @@ enum CatRenderer {
                     return
                 }
                 image = made
-                kept[part] = (key, headroom, made)
+                kept[part] = (key, headroom, made, base)
                 trimmed[part] = nil
-                if part == .body { renders.body += 1 } else { renders.head += 1 }
+                count(&renders)
             }
             let origin = CGPoint(x: (base.x - offset.x) / pixelScale, y: (base.y - offset.y) / pixelScale)
-            let size = CGSize(width: CGFloat(width) / pixelScale, height: CGFloat(height) / pixelScale)
-            layerArea = width * height
+            let size = CGSize(width: CGFloat(image.width) / pixelScale, height: CGFloat(image.height) / pixelScale)
+            if part == .head { layerArea = image.width * image.height }
             g.saveGState()
             g.translateBy(x: origin.x, y: origin.y + size.height)
             g.scaleBy(x: 1, y: -1)
@@ -434,7 +452,7 @@ enum CatRenderer {
             } else {
                 let cut = trimmed[part] ?? Self.trim(image)
                 trimmed[part] = cut
-                movedArea = Int(cut.rect.width * cut.rect.height)
+                if part == .head { movedArea = Int(cut.rect.width * cut.rect.height) }
                 // `moved` is in cat units, y down; undo the flip to apply it, then flip back.
                 g.scaleBy(x: 1, y: -1)
                 g.translateBy(x: -origin.x, y: -origin.y - size.height)
@@ -744,6 +762,27 @@ enum CatRenderer {
         still.headNudge = HeadNudge()
         let head = positionHead(still, lift: lift, longhair: longhair)
         return StockHead(center: head.center, angle: head.angle) { head.gaze.project($0, $1, $2) }
+    }
+
+    // Where the head has gone since `rest`, for what lies on it.
+    static func headMove(_ pose: Pose, from rest: Pose, headroom: CGFloat, longhair: Bool) -> CGAffineTransform {
+        let from = positionHead(rest, lift: 0, longhair: longhair)
+        let to = positionHead(pose, lift: upperBodyBrace(pose, headroom) * fullHeadLift, longhair: longhair)
+        guard hypot(to.center.x - from.center.x, to.center.y - from.center.y) + abs(to.angle - from.angle) > 0.01 else { return .identity }
+        return CGAffineTransform(translationX: -from.center.x, y: -from.center.y)
+            .concatenating(CGAffineTransform(rotationAngle: degrees(to.angle - from.angle)))
+            .concatenating(CGAffineTransform(translationX: to.center.x, y: to.center.y))
+    }
+
+    // What music and a guest's nudge add to that.
+    static func headSway(_ pose: Pose, headroom: CGFloat, spec: SkinSpec) -> CGAffineTransform {
+        grooveMove(pose, still: steady(pose), spec: spec, lift: upperBodyBrace(pose, headroom) * fullHeadLift)
+    }
+
+    // Where it looks, from -1 to 1 across and down.
+    static func headGaze(_ pose: Pose, headroom: CGFloat, longhair: Bool) -> CGPoint {
+        let gaze = positionHead(pose, lift: upperBodyBrace(pose, headroom) * fullHeadLift, longhair: longhair).gaze
+        return CGPoint(x: gaze.x, y: gaze.y)
     }
 
     private static func positionHead(_ pose: Pose, lift: CGFloat, longhair: Bool) -> HeadPosition {
