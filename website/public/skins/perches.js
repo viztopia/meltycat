@@ -95,8 +95,20 @@ function picture(shapes, {left, top, width, height}) {
   drawShapes(g, pathed(shapes));
   return c.toDataURL();
 }
-// What a tile shows: a whole perch, the board alone, one cup as large as it goes, or a cord's hold on the board.
-const FRAME = {shelf: {left: -72, top: -52, width: 242, height: 169.4}, board: {left: -72, top: 4.3, width: 242, height: 169.4}, cup: {left: -62, top: -42, width: 36, height: 36}, cord: {left: -67, top: 37, width: 62, height: 62}};
+function pixels(shapes) {
+  const c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true});
+  c.width = AREA.width; c.height = AREA.height;
+  g.translate(-AREA.left, -AREA.top);
+  drawShapes(g, pathed(shapes));
+  return g.getImageData(0, 0, c.width, c.height).data;
+}
+// Halfway down what is drawn of a perch: some have no cords, some have legs.
+function middle(shapes) {
+  const px = new Uint32Array(pixels(shapes).buffer), row = i => Math.floor(i / AREA.width);
+  return AREA.top + (row(px.findIndex(Boolean)) + row(px.findLastIndex(Boolean)) + 1) / 2;
+}
+// What a tile shows: a whole perch in the middle, with room for all it may cover, the board alone, one cup as large as it goes, or a cord's hold on the board.
+const FRAME = {shelf: {left: -82, width: 262, height: 183.4}, board: {left: -72, top: 4.3, width: 242, height: 169.4}, cup: {left: -62, top: -42, width: 36, height: 36}, cord: {left: -67, top: 37, width: 62, height: 62}};
 const pictures = new Map();
 function tilePicture(kind, id) {
   const key = `${kind} ${id}`;
@@ -106,7 +118,7 @@ function tilePicture(kind, id) {
     if (kind === 'cup' || kind === 'cord') Perches.put(d, kind, id);
     let shapes = Perches.bake(d);
     if (kind === 'cup') { const n = Perches.part('cord', d.cord).shapes.length; shapes = shapes.slice(n, n + Perches.part('cup', id).shapes.length); }
-    pictures.set(key, picture(shapes, FRAME[kind]));
+    pictures.set(key, picture(shapes, kind === 'shelf' ? {...FRAME.shelf, top: middle(shapes) - FRAME.shelf.height / 2} : FRAME[kind]));
   }
   return pictures.get(key);
 }
@@ -134,11 +146,7 @@ const dots = new Map();
 function dot(shapes) {
   const key = JSON.stringify(shapes);
   if (!dots.has(key)) {
-    const c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true}), seen = new Map();
-    c.width = AREA.width; c.height = AREA.height;
-    g.translate(-AREA.left, -AREA.top);
-    drawShapes(g, pathed(shapes));
-    const px = g.getImageData(0, 0, c.width, c.height).data;
+    const px = pixels(shapes), seen = new Map();
     for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) { const k = px[i] << 16 | px[i + 1] << 8 | px[i + 2]; seen.set(k, (seen.get(k) ?? 0) + 1); }
     const main = [], rgb = k => [k >> 16, k >> 8 & 255, k & 255], far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) > 70;
     for (const [k] of [...seen].sort((a, b) => b[1] - a[1])) if (main.length < 3 && main.every(m => far(k, m))) main.push(k);
