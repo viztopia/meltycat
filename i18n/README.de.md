@@ -76,7 +76,7 @@ Du kannst auch Begegnungen importieren oder deine KI bitten, eine zu erstellen. 
 
 ### Schnee
 
-Schalte im Menü **Atmosphäre ▸ Schnee** ein. Sobald die Katze schläft, fängt es an zu schneien. Nach etwa einer Minute liegt Schnee auf dem Fensterrand, dem Rücken der Katze und sogar auf ihrer Mütze.
+Schalte den Schnee im Menü unter **Atmosphäre** ein: nur wenn die Katze schläft, oder immer. Nach etwa einer Minute liegt er auf dem Fensterrand, dem Rücken der schlafenden Katze und sogar auf ihrer Mütze. Ist sie wach, bleibt nur ein wenig auf ihr liegen.
 
 Fährst du schnell mit dem Mauszeiger über den Schnee, bleibt eine Spur zurück. Mit einer langsamen Bewegung wischst du eine Stelle frei. Weckst du die Katze, schüttelt sie den Rest ab.
 
