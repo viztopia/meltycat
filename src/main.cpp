@@ -446,7 +446,7 @@ public:
             g.TranslateTransform(240,102);
             for (const auto& grain : weather.grains) {
                 double t=now-grain.born;
-                snow::DrawGrain(g,grain.X(t),grain.Y(t),grain.r);
+                snow::DrawGrain(g,grain.X(t),grain.Y(t),grain.r,grain.Opacity(t));
             }
         }
         POINT pos{p.origin.x-lround(240*scale_),p.origin.y+p.topPadding-lround(102*scale_)};
@@ -490,8 +490,9 @@ struct DisplayedFrame {
         const float extent = box ? 300.0f : scripted ? scripted->scripted->left : guest.visible ? guest.leftExtent : 0;
         // A scripted path needs room for its keys even when the foreground window is narrow.
         const LONG edge = scripted ? placement.work.left : placement.leftEdge;
+        const LONG snowEdge = placement.shelf ? placement.work.left : placement.leftEdge;
         const LONG extra = snowScene && !snowScene->ledge.empty ?
-            std::clamp(Pixels(230), 0L, std::max(0L, placement.origin.x - placement.leftEdge)) : 0;
+            std::clamp(Pixels(placement.shelf ? 64.f : 230.f), 0L, std::max(0L, placement.origin.x - snowEdge)) : 0;
         return std::max(extra, std::clamp(Pixels(extent), 0L, std::max(0L, placement.origin.x - edge)));
     }
 
@@ -907,8 +908,11 @@ struct App {
         if (!hasPerch) {
             brushCursor.reset();
             sky.Hide();
-            weather.Leave();
-            if (opening.holding) weather.Stop();
+            if (snowOn && trayMenu.SnowAlways() && !opening.holding) weather.waiting=true;
+            else {
+                weather.Leave();
+                if (opening.holding) weather.Stop();
+            }
             const bool wasShown = displayed.has_value();
             displayed.reset();
             arrival.reset();
@@ -920,10 +924,9 @@ struct App {
 
         const auto& skin = trayMenu.ActiveSkin();
         auto pose = animation.Sample(now, localCursor, placement.tailDirection, newPerch, groovePose, skin->huntTail,
-                                     reduceMotion || !weather.Ready());
+                                     reduceMotion || weather.Burdens());
         if (reduceMotion) pose.purr = pose.nuzzle = 0;
         const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
-        if (newPerch) weather.Leave();
         if (!snowOn || !hasCursor || opening.taken || newPerch)
             brushCursor.reset();
         if (snowOn) {
@@ -939,7 +942,8 @@ struct App {
             }
             const float top = (placement.work.top - placement.origin.y - placement.topPadding) / placement.scale;
             weather.Advance(seconds, animation.AsleepFromInput(), pose, opening, skin, placement.BoxRoom(),
-                            std::max(-98.f, top), stroke, placement.shelf != nullptr);
+                            std::max(-98.f, top), stroke, trayMenu.SnowAlways(), placement.topPadding / placement.scale,
+                            placement.shelf ? trayMenu.ActivePerch() : nullptr, newPerch);
         }
         auto scene = opening.holding ? std::nullopt :
             box.Render(now, pose, skin->longhair, placement.origin, placement.topPadding, placement.scale);
@@ -1145,7 +1149,14 @@ struct App {
             }
         }
         frame.skin = previewSkin ? previewSkin : trayMenu.ActiveSkin();
-        if (previewPerch) frame.shelfArt = previewPerch;
+        if (previewPerch && previewPerch!=frame.shelfArt) {
+            frame.shelfArt = previewPerch;
+            if (frame.snowScene && !frame.snowScene->ledge.empty) {
+                auto preview = std::make_shared<snow::Scene>(*frame.snowScene);
+                preview->ledge = {};
+                frame.snowScene = preview;
+            }
+        }
         if (displayed && frame.skin != displayed->skin) frame.snowScene.reset();
         if (!dreams.Render(surface, frame) ||
             !Present(overlay, surface, frame.OverlayOrigin(), frame.opacity, raise)) return false;
