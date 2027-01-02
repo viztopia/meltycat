@@ -55,6 +55,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "ambience") }
     }
 
+    // All the time, or only while the cat sleeps.
+    static var snowsAlways: Bool {
+        get { UserDefaults.standard.string(forKey: "ambienceWhen") == "always" }
+        set { UserDefaults.standard.set(newValue ? "always" : "asleep", forKey: "ambienceWhen") }
+    }
+
     // The perch the cat brings along: when it shows, which one, and where it hangs.
     static var shelfMode: ShelfMode {
         get { UserDefaults.standard.string(forKey: "perchShows").flatMap(ShelfMode.init) ?? .off }

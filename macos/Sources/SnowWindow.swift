@@ -12,6 +12,7 @@ final class SnowWindow: NSPanel {
     private var placement: Placement?
     private var idle: [CALayer] = []
     private var inAir = 0
+    private var waitsSince: TimeInterval?
     private let host = NSView()
 
     init() {
@@ -49,13 +50,15 @@ final class SnowWindow: NSPanel {
 
     // `screenTop` is the top of the screen's usable area in top-left coordinates. Returns the flakes that just came down.
     func update(now: TimeInterval, perSecond: CGFloat, fall: Snowfall, placement: Placement, screenTop: CGFloat, raise: Bool,
+                inFront: CGFloat = Flake.inFront,
                 surface: (CGFloat) -> (y: CGFloat, ground: Flake.Ground)) -> [Flake] {
         let scale = placement.scale
         let origin = CGPoint(x: placement.origin.x, y: placement.origin.y + placement.topPadding)
         if placement.scale != self.placement?.scale { clear() }
         self.placement = placement
         let top = max(CGFloat(CatGeometry.cornerY) - Self.height, (screenTop - origin.y) / scale)
-        let born = sky.advance(now: now, perSecond: perSecond, top: top, fall: fall, surface: surface)
+        goOn(now: now)
+        let born = sky.advance(now: now, perSecond: perSecond, top: top, fall: fall, inFront: inFront, surface: surface)
         let landed = sky.landed(now: now)
         guard inAir > 0 || !born.isEmpty else {
             if isVisible { orderOut(nil) }
@@ -70,7 +73,31 @@ final class SnowWindow: NSPanel {
         return landed
     }
 
+    // The cat is off somewhere: the snow stands still, out of sight, and goes on falling where the cat comes back.
+    func wait(now: TimeInterval) {
+        guard waitsSince == nil, isVisible, let layer = host.layer else { return }
+        waitsSince = now
+        layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
+        layer.speed = 0
+        orderOut(nil)
+    }
+
+    private func goOn(now: TimeInterval) {
+        guard let since = waitsSince, let layer = host.layer else { return }
+        waitsSince = nil
+        sky.shift(by: now - since)
+        let stood = layer.timeOffset
+        layer.speed = 1
+        layer.timeOffset = 0
+        layer.beginTime = 0
+        layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - stood
+    }
+
     func clear() {
+        waitsSince = nil
+        host.layer?.speed = 1
+        host.layer?.timeOffset = 0
+        host.layer?.beginTime = 0
         host.layer?.sublayers?.forEach { $0.removeAllAnimations(); $0.removeFromSuperlayer() }
         idle = []
         inAir = 0

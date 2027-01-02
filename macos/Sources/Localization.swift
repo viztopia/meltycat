@@ -527,27 +527,35 @@ extension Language {
 struct AmbienceText {
     var title: String
     var snow: String
+    // When there is any, added to what it is.
+    var asleep: String
+    var always: String
+
+    func named(_ what: String, _ when: String) -> String {
+        let wide = when.unicodeScalars.allSatisfy { $0.value > 0x2E7F && !(0xAC00...0xD7AF).contains($0.value) }
+        return wide ? "\(what)（\(when)）" : "\(what) (\(when))"
+    }
 }
 
 extension Language {
     var ambienceText: AmbienceText { Self.ambienceTexts[setting] ?? Self.ambienceTexts["en"]! }
 
     private static let ambienceTexts: [String: AmbienceText] = [
-        "zh-CN": AmbienceText(title: "氛围", snow: "下雪"),
-        "zh-TW": AmbienceText(title: "氛圍", snow: "下雪"),
-        "en": AmbienceText(title: "Ambience", snow: "Snow"),
-        "ja": AmbienceText(title: "雰囲気", snow: "雪"),
-        "ko": AmbienceText(title: "분위기", snow: "눈"),
-        "es": AmbienceText(title: "Ambiente", snow: "Nieve"),
-        "fr": AmbienceText(title: "Ambiance", snow: "Neige"),
-        "ru": AmbienceText(title: "Атмосфера", snow: "Снег"),
-        "th": AmbienceText(title: "บรรยากาศ", snow: "หิมะ"),
-        "vi": AmbienceText(title: "Bầu không khí", snow: "Tuyết"),
-        "de": AmbienceText(title: "Atmosphäre", snow: "Schnee"),
-        "id": AmbienceText(title: "Suasana", snow: "Salju"),
-        "pt": AmbienceText(title: "Ambiente", snow: "Neve"),
-        "tr": AmbienceText(title: "Atmosfer", snow: "Kar"),
-        "it": AmbienceText(title: "Atmosfera", snow: "Neve"),
+        "zh-CN": AmbienceText(title: "氛围", snow: "下雪", asleep: "睡着时", always: "一直"),
+        "zh-TW": AmbienceText(title: "氛圍", snow: "下雪", asleep: "睡著時", always: "一直"),
+        "en": AmbienceText(title: "Ambience", snow: "Snow", asleep: "While Asleep", always: "Always"),
+        "ja": AmbienceText(title: "雰囲気", snow: "雪", asleep: "寝ているとき", always: "いつも"),
+        "ko": AmbienceText(title: "분위기", snow: "눈", asleep: "잠잘 때", always: "항상"),
+        "es": AmbienceText(title: "Ambiente", snow: "Nieve", asleep: "Mientras duerme", always: "Siempre"),
+        "fr": AmbienceText(title: "Ambiance", snow: "Neige", asleep: "Pendant son sommeil", always: "Toujours"),
+        "ru": AmbienceText(title: "Атмосфера", snow: "Снег", asleep: "Пока спит", always: "Всегда"),
+        "th": AmbienceText(title: "บรรยากาศ", snow: "หิมะ", asleep: "ตอนหลับ", always: "ตลอดเวลา"),
+        "vi": AmbienceText(title: "Bầu không khí", snow: "Tuyết", asleep: "Khi ngủ", always: "Luôn luôn"),
+        "de": AmbienceText(title: "Atmosphäre", snow: "Schnee", asleep: "Wenn sie schläft", always: "Immer"),
+        "id": AmbienceText(title: "Suasana", snow: "Salju", asleep: "Saat tidur", always: "Selalu"),
+        "pt": AmbienceText(title: "Ambiente", snow: "Neve", asleep: "Enquanto dorme", always: "Sempre"),
+        "tr": AmbienceText(title: "Atmosfer", snow: "Kar", asleep: "Uyurken", always: "Her zaman"),
+        "it": AmbienceText(title: "Atmosfera", snow: "Neve", asleep: "Mentre dorme", always: "Sempre"),
     ]
 }
 
