@@ -1071,9 +1071,9 @@ Pose HeadKey(Pose pose) {
 
 } // namespace
 
-HeadTransform StockHead(const Pose& pose, bool longhair) {
-    const auto head = PositionHead(pose, 0, longhair);
-    return {head.center, head.angle};
+HeadTransform StockHead(const Pose& pose, bool longhair, float headroom) {
+    const auto head = PositionHead(pose, UpperBodyBrace(pose, headroom) * fullHeadLift, longhair);
+    return {head.center, head.angle, {head.gaze.x, head.gaze.y}};
 }
 
 void Draw(Graphics& g, const Pose& pose, const SkinSpec& skin, float headroom,

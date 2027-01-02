@@ -83,8 +83,8 @@ private:
 
 bool HitsPettingArea(Gdiplus::PointF cursor, const Pose& pose, const SkinSpec& skin, float headroom);
 std::array<Gdiplus::PointF, tailSegments + 1> TailSpine(const Pose& pose, bool longhair, bool gentle);
-struct HeadTransform { Gdiplus::PointF center; float angle; };
-HeadTransform StockHead(const Pose& pose, bool longhair);
+struct HeadTransform { Gdiplus::PointF center; float angle; Gdiplus::PointF gaze; };
+HeadTransform StockHead(const Pose& pose, bool longhair, float headroom = topPadding);
 using PaintLayer = std::function<void(Gdiplus::Graphics&)>;
 void Draw(Gdiplus::Graphics& graphics, const Pose& pose, const SkinSpec& skin, float headroom,
           const PaintLayer& overBody = {}, const PaintLayer& overHead = {});
