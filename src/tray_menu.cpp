@@ -103,7 +103,7 @@ const wchar_t* SkinTitle(std::string_view code) {
     return L"Skin";
 }
 
-constexpr UINT snowCommand = 80;
+constexpr UINT snowCommand = 80, alwaysSnowCommand = 81;
 constexpr UINT firstCustomCommand = 1000;
 
 constexpr wchar_t startupKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -169,23 +169,24 @@ constexpr LanguageChoice languageChoices[]{
 
 constexpr struct {
     const wchar_t* title;
-    const wchar_t* snow;
+    const wchar_t* asleep;
+    const wchar_t* always;
 } ambienceTexts[]{
-    {L"氛围", L"下雪"},
-    {L"氛圍", L"下雪"},
-    {L"Ambience", L"Snow"},
-    {L"雰囲気", L"雪"},
-    {L"분위기", L"눈"},
-    {L"Ambiente", L"Nieve"},
-    {L"Ambiance", L"Neige"},
-    {L"Атмосфера", L"Снег"},
-    {L"บรรยากาศ", L"หิมะ"},
-    {L"Bầu không khí", L"Tuyết"},
-    {L"Atmosphäre", L"Schnee"},
-    {L"Suasana", L"Salju"},
-    {L"Ambiente", L"Neve"},
-    {L"Atmosfer", L"Kar"},
-    {L"Atmosfera", L"Neve"},
+    {L"氛围", L"下雪（睡着时）", L"下雪（一直）"},
+    {L"氛圍", L"下雪（睡著時）", L"下雪（一直）"},
+    {L"Ambience", L"Snow (While Asleep)", L"Snow (Always)"},
+    {L"雰囲気", L"雪（寝ているとき）", L"雪（いつも）"},
+    {L"분위기", L"눈 (잠잘 때)", L"눈 (항상)"},
+    {L"Ambiente", L"Nieve (Mientras duerme)", L"Nieve (Siempre)"},
+    {L"Ambiance", L"Neige (Pendant son sommeil)", L"Neige (Toujours)"},
+    {L"Атмосфера", L"Снег (Пока спит)", L"Снег (Всегда)"},
+    {L"บรรยากาศ", L"หิมะ (ตอนหลับ)", L"หิมะ (ตลอดเวลา)"},
+    {L"Bầu không khí", L"Tuyết (Khi ngủ)", L"Tuyết (Luôn luôn)"},
+    {L"Atmosphäre", L"Schnee (Wenn sie schläft)", L"Schnee (Immer)"},
+    {L"Suasana", L"Salju (Saat tidur)", L"Salju (Selalu)"},
+    {L"Ambiente", L"Neve (Enquanto dorme)", L"Neve (Sempre)"},
+    {L"Atmosfer", L"Kar (Uyurken)", L"Kar (Her zaman)"},
+    {L"Atmosfera", L"Neve (Mentre dorme)", L"Neve (Sempre)"},
 };
 static_assert(std::size(perchTexts) == std::size(languageChoices));
 static_assert(std::size(ambienceTexts) == std::size(languageChoices));
@@ -586,6 +587,7 @@ TrayMenu::TrayMenu(const SkinLibrary& library, Preferences& settings)
         }
     }
     encountersEnabled_ = settings_.Read("encounters") != "off";
+    snowAlways_ = settings_.Read("snow-when") == "always";
     snowEnabled_ = settings_.Read("atmosphere") == "snow";
     musicEnabled_ = music::Supported() && settings_.Read("music") == "on";
     autoCheckUpdates_ = settings_.Read("update-check") != "off";
@@ -784,7 +786,8 @@ HMENU TrayMenu::Create(std::wstring_view availableUpdate, music::CaptureStatus m
     AppendMenuW(shelf, spot_.Default() ? MF_GRAYED : MF_STRING, resetPosition, labels.reset);
     if (auto ambience = CreatePopupMenu()) {
         const auto& ambienceLabels = ambienceTexts[languageIndex_];
-        AppendMenuW(ambience, snowEnabled_ ? MF_CHECKED : MF_STRING, snowCommand, ambienceLabels.snow);
+        AppendMenuW(ambience, snowEnabled_ && !snowAlways_ ? MF_CHECKED : MF_STRING, snowCommand, ambienceLabels.asleep);
+        AppendMenuW(ambience, snowEnabled_ && snowAlways_ ? MF_CHECKED : MF_STRING, alwaysSnowCommand, ambienceLabels.always);
         AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ambience), ambienceLabels.title);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
@@ -833,8 +836,14 @@ TrayMenu::Action TrayMenu::Select(UINT command) {
     if (command == changeSkinCommand) return Action::ChangeSkin;
     if (command == checkForUpdatesCommand) return Action::CheckForUpdates;
     if (command == encountersCommand) return Action::OpenEncounters;
-    if (command == snowCommand) {
-        if (settings_.Save("atmosphere", snowEnabled_ ? "none" : "snow")) snowEnabled_ = !snowEnabled_;
+    if (command == snowCommand || command == alwaysSnowCommand) {
+        const bool always = command == alwaysSnowCommand;
+        if (snowEnabled_ && always == snowAlways_) {
+            if (settings_.Save("atmosphere", "none")) snowEnabled_ = false;
+        } else if (settings_.Save("snow-when", always ? "always" : "asleep")) {
+            snowAlways_ = always;
+            if (!snowEnabled_) snowEnabled_ = settings_.Save("atmosphere", "snow");
+        }
         return Action::None;
     }
     if (command == settingsCommand) return Action::OpenSettings;

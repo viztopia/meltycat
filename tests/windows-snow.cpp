@@ -96,6 +96,9 @@ void CheckSnowMenu(const SkinLibrary& skins) {
     Preferences settings(root,{});
     TrayMenu tray(skins,settings);
     assert(!tray.SnowEnabled());
+    assert(settings.Save("atmosphere","snow"));
+    TrayMenu legacy(skins,settings);
+    assert(legacy.SnowEnabled() && !legacy.SnowAlways());
     assert(settings.Save("atmosphere","unknown"));
     assert(!TrayMenu(skins,settings).SnowEnabled());
     for (size_t i=0;i<TrayMenu::LanguageCount();++i) {
@@ -119,12 +122,23 @@ void CheckSnowMenu(const SkinLibrary& skins) {
                 if (zh || en) assert(std::wstring_view(text)==(tw ? L"氛圍" : zh ? L"氛围" : L"Ambience"));
                 ++matches;
                 HMENU sub=GetSubMenu(menu,j);
-                assert(sub && GetMenuItemCount(sub)==1);
+                assert(sub && GetMenuItemCount(sub)==2);
                 GetMenuStringW(sub,0,text,64,MF_BYPOSITION);
                 assert(*text);
-                if (zh || en) assert(std::wstring_view(text)==(zh ? L"下雪" : L"Snow"));
+                if (zh || en) assert(std::wstring_view(text)==(zh ? (tw ? L"下雪（睡著時）" : L"下雪（睡着时）") : L"Snow (While Asleep)"));
                 assert(((GetMenuState(sub,0,MF_BYPOSITION)&MF_CHECKED)!=0)==enabled);
+                GetMenuStringW(sub,1,text,64,MF_BYPOSITION);
+                assert(*text && !(GetMenuState(sub,1,MF_BYPOSITION)&MF_CHECKED));
+                if (zh || en) assert(std::wstring_view(text)==(zh ? L"下雪（一直）" : L"Snow (Always)"));
+                if (!enabled) {
+                    tray.Select(GetMenuItemID(sub,1));
+                    assert(tray.SnowEnabled() && TrayMenu(skins,settings).SnowAlways());
+                    tray.Select(GetMenuItemID(sub,1));
+                    assert(!tray.SnowEnabled());
+                    tray.Select(GetMenuItemID(sub,1));
+                }
                 tray.Select(GetMenuItemID(sub,0));
+                assert(!tray.SnowAlways());
                 assert(tray.SnowEnabled()!=enabled);
                 Preferences reopened(root,{});
                 assert(reopened.Read("atmosphere")== (enabled ? "none" : "snow"));
@@ -137,7 +151,7 @@ void CheckSnowMenu(const SkinLibrary& skins) {
     fs::remove(root/"meltycat"/"settings.txt");
     fs::remove(root/"meltycat");
     fs::remove(root);
-    puts("PASS default off, unknown value, persistent single snow toggle in every tray language");
+    puts("PASS default off, unknown value, persistent exclusive snow modes in every tray language");
 }
 
 void CheckPerches(const SkinLibrary& skins) {
@@ -185,6 +199,12 @@ void CheckPerches(const SkinLibrary& skins) {
         assert(tray.PerchChoice(command) == &entry);
         tray.Select(command);
         assert(tray.Mode() == PerchMode::FullScreen && tray.ActivePerch() == entry.skin);
+        const snow::Shelf profile(*entry.skin);
+        for (int x=-42;x<126;++x) {
+            assert(abs(profile.top[profile.Index(x)]-72)<3);
+            assert(profile.Hold(x)>.9);
+        }
+        for (double y:profile.top) assert(!y || y>60);
         assert(RenderShelf(surface, *entry.skin, 1, true));
         auto alpha = [&](int x, int y) { return surface.Pixels()[4*((y+44)*226+x+64)+3]; };
         assert(alpha(36, 79) > 0 && !alpha(-62, -43));
@@ -269,15 +289,178 @@ void CheckSnowAtBobble(const SkinLibrary& skins) {
     const auto capped=snow::Pile(uni).Heights(coat);
     assert(*std::max_element(capped.begin(),capped.end())<13);
     puts("PASS snow stays below the bobble on the back");
+
+    const auto zither=cat::ParseSkin(R"({
+        "format":"meltycat-skin","formatVersion":1,"name":"Zither","body":"shorthair",
+        "palette":{"coat":"#303040","iris":"#CFF54F","pupil":"#19191D","eyelid":"#9AAB4F",
+                   "whisker":"#9FA2A5","crease":"#838A8C","mouth":"#702A36"},
+        "marks":[],"accessories":[{"part":"body","space":"body","color":"#303040",
+            "path":"M 90 24 L 200 4 L 200 24 L 90 50 Z"}]
+    })",error);
+    assert(zither);
+    const auto along=snow::Pile(*zither).Heights(coat);
+    assert(along[snow::N-40]>5 && along[snow::N-1]<.5);
+    puts("PASS snow thins out where what is worn goes on past its right end");
+}
+
+void CheckSnowAtNeck(const Skin& skin) {
+    auto scene=std::make_shared<snow::Scene>();
+    scene->pile=std::make_shared<snow::Pile>(*skin);
+    scene->coated=true;
+    snow::Coat coat;
+    coat.empty=false;
+    coat.h.fill(10);
+    scene->heights=scene->pile->Heights(coat);
+    // In a closed-eye sway, the ear may mask the drift but must never
+    // pull a white spike up out of the back into the space above it.
+    Gdiplus::Bitmap bmp(150,90);
+    Gdiplus::Graphics g(&bmp);
+    int visible=0;
+    for (int frame=0;frame<60;++frame) {
+        double t=frame*6.283185307/60;
+        cat::Pose pose{};
+        pose.tailDirection=1;
+        pose.grooveTilt=float(sin(t));
+        pose.grooveNod=float(sin(2*t));
+        g.Clear(Gdiplus::Color(255,40,44,49));
+        snow::DrawCat(g,pose,*skin,24,scene);
+        g.Flush(Gdiplus::FlushIntentionSync);
+        auto bright=[&](int x,int y) {
+            Gdiplus::Color color;
+            assert(bmp.GetPixel(x,y,&color)==Gdiplus::Ok);
+            return color.GetRed()>150;
+        };
+        for (int x=86;x<=92;++x)
+            for (int y=23;y<=29;++y) assert(!bright(x,y));
+        if (bright(92,35)) ++visible;
+    }
+    assert(visible>0);
+    puts("PASS stable snow behind the ear during 60 closed-eye groove frames");
+}
+
+void CheckAlways(const Skin& skin) {
+    snow::Weather w;
+    w.random.seed(33);
+    double now=0;
+    auto tick=[&](bool up,float hunt=0,snow::Opening opening={}) {
+        cat::Pose pose{};
+        pose.alert=up ? 1.f : 0.f;
+        pose.hunt=hunt;
+        now+=1./30;
+        w.Advance(now,!up,pose,opening,skin,230,-98,{},true);
+    };
+    for (int i=0;i<3600;++i) tick(true);
+    assert(w.falling && w.Depth()>2.8 && w.Depth()<=3 && !w.Burdens());
+    assert(!w.ledge.empty && !w.air.empty());
+    {
+        auto trial=w;
+        assert(!trial.cheek.empty && trial.shown);
+        int peak=0;
+        auto height=[&](int i){ return trial.pile->CheekHeight(i,trial.shown->cheek); };
+        for (int i=1;i<snow::Cheek::count;++i) if (height(i)>height(peak)) peak=i;
+        assert(height(peak)>.5);
+        auto point=trial.cheekMove.At(snow::Cheek::X(peak),trial.pile->uprightCheek[peak]-height(peak));
+        assert(trial.Place(point.x).cheek);
+        auto depth=trial.cheek.h[peak];
+        assert(trial.Brush({{point.x-5,point.y},{point.x+5,point.y}},now,230,.1));
+        assert(trial.cheek.h[peak]<depth);
+    }
+    {
+        auto trial=w;
+        double time=now;
+        auto step=[&](float alert) {
+            cat::Pose pose{};
+            pose.alert=alert;
+            time+=1./30;
+            trial.Advance(time,alert==0,pose,{},skin,230,-98,{},true);
+        };
+        for (int i=14;i>=0;--i) {
+            double previous=trial.cheekVisibility;
+            step(i/14.f);
+            assert(trial.cheekVisibility<=previous);
+            if (i<=7) for (int x=0;x<100;++x) assert(!trial.Place(x*.5).cheek);
+        }
+        assert(trial.grains.size()>=2);
+        for (const auto& grain:trial.grains) {
+            assert(grain.sliding && grain.Y(.3)>grain.y+12 && grain.X(.3)<grain.x);
+            assert(grain.Opacity(.2)>grain.Opacity(.4) && grain.Opacity(.52)==0);
+        }
+        for (int i=0;i<30;++i) step(0);
+        assert(trial.grains.empty());
+        assert(trial.cheek.empty && trial.shown->cheek.empty && trial.Depth()>2);
+        step(1);
+        assert(trial.shown->cheek.empty && trial.cheekVisibility==1);
+        for (int i=0;i<3600;++i) step(1);
+        assert(!trial.cheek.empty && !trial.shown->cheek.empty);
+        puts("PASS cheek slides off halfway down, melts asleep and refills after waking");
+    }
+    double age=now-w.air.front().born;
+    w.waiting=true;
+    now+=100;
+    tick(true);
+    assert(abs(now-w.air.front().born-age)<1e-6 && w.fallingFor>100);
+    double kept=w.ledge.Height(-30);
+    w.MoveLedge(60);
+    assert(kept>0 && w.ledge.Height(-30)==kept && !w.ledge.Height(-90));
+    auto light=w;
+    tick(true,1);
+    assert(w.shed && !w.shed->shake);
+    for (int i=0;i<60;++i) tick(true,1);
+    assert(w.Ready() && !w.settles);
+    w=light;
+    tick(true,0,{true,true});
+    assert(w.shed && !w.shed->shake && w.Burdens());
+    w=light;
+    for (int i=0;i<150;++i) tick(false);
+    assert(w.Depth()>3 && w.Depth()<6 && w.pace<1);
+    for (int i=0;i<60;++i) tick(true);
+    assert(!w.shed && w.Depth()<=3);
+    for (int i=0;i<1200;++i) tick(false);
+    assert(w.Depth()>=6 && w.Burdens() && w.pace==1);
+    tick(true);
+    assert(w.shed && w.shed->shake && w.coat.empty);
+
+    cat::Pose pose{};
+    pose.alert=pose.brace=1;
+    pose.grooveTilt=5;
+    light.Advance(now,false,pose,{},skin,230,-98,{},true);
+    assert(abs(light.move.s)>.1);
+    int i=snow::Coat::Index(55);
+    assert(light.pile->head[i]);
+    auto p=light.move.At(snow::Coat::X(i),light.pile->base[i]-light.shown->heights[i]);
+    auto hit=light.Place(p.x);
+    assert(abs(hit.y-p.y)<1 && abs(hit.column-55)<1);
+    auto before=light.coat.h[i];
+    assert(light.Brush({{p.x-5,p.y},{p.x+5,p.y}},now,230,.1));
+    assert(light.coat.h[i]<before);
+    puts("PASS continuous snow, pause, transfer, hunt, guests, wake thresholds and moving head");
+}
+
+void CheckCurvedShelf() {
+    std::wstring error;
+    auto spec=cat::ParsePerch(R"({"format":"meltycat-perch","formatVersion":1,"name":"Sag","shapes":[
+        {"color":"#aa8866","path":"M -48 -20 L -45 -20 L -45 50 L -48 50 Z"},
+        {"color":"#4488cc","path":"M -46 48 Q 50 88 146 48 Q 50 150 -46 48 Z"}]})",error);
+    assert(spec);
+    snow::Weather w;
+    w.shelf=std::make_shared<snow::Shelf>(*spec);
+    double y=w.shelf->top[snow::Shelf::Index(-30)];
+    assert(y>45 && w.shelf->top[snow::Shelf::Index(50)]>y+10);
+    for (int i=0;i<20;++i) w.Land({-30,0,0,2,0,0,0,0,snow::Ground::Edge},54);
+    assert(!w.Sweep(w.ledge,{{-34,72},{-26,72}},0,54,.1));
+    assert(w.Sweep(w.ledge,{{-34,y},{-26,y}},0,54,.1));
 }
 
 void CheckSnow() {
+    CheckCurvedShelf();
     CheckSweep();
     SkinLibrary skins(std::filesystem::path{});
     CheckSnowAtBobble(skins);
     CheckSnowMenu(skins);
     CheckPerches(skins);
     auto black = skins.Find("black");
+    CheckAlways(black);
+    CheckSnowAtNeck(black);
     snow::Weather w;
     w.random.seed(33);
     w.settles = true;

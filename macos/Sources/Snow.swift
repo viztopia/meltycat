@@ -32,12 +32,14 @@ struct Snowfall {
     func density(_ x: CGFloat) -> CGFloat { Self.density(x, left, fade) }
 }
 
-// Weather, not a guest: it takes no stage and asks nothing of whoever is on it. It falls while the cat sleeps and lies
-// on the cat only while the stage is empty; the cat clears itself whenever it gets up or the stage opens.
+// Weather, not a guest: it takes no stage and asks nothing of whoever is on it. It falls while the cat sleeps, or all
+// the time, and lies on the cat only while the stage is empty; the cat clears itself whenever the stage opens, and when
+// it gets up: of everything, or where it always snows, of a thick coat only.
 struct Snow: Equatable {
     // How a coat comes off: a thick one is shaken off, a thin one just slides.
     struct Shed: Equatable {
         var coat: SnowBed
+        var cheek = SnowBed.coat
         var shakes: Bool
         var lying: Bool
         var age: CGFloat = 0
@@ -45,13 +47,20 @@ struct Snow: Equatable {
     }
 
     static let full: CGFloat = 10
-    private static let ledgeFull: CGFloat = 6
+    static let ledgeFull: CGFloat = 6
     // Flakes a second at its thickest, and how long they take to fill the coat and the ledge.
     private static let most: CGFloat = 18
     private static let fillSeconds: CGFloat = 48
     private static let ledgeSeconds: CGFloat = 40
     private static let meltSeconds: CGFloat = 25
     private static let thin: CGFloat = 2
+    // Where it always snows: what may lie on a cat that is up, how much is worth a shake, how much slower it heaps up
+    // while the cat is up, and how long after it has lain down it does so at full pace.
+    static let light: CGFloat = 3
+    static let deep: CGFloat = 6
+    static let cheekFull: CGFloat = 2.25
+    private static let slow: CGFloat = 1.0 / 3
+    private static let settling: CGFloat = 20
     // Where on the cat its depth is taken.
     private static let back: ClosedRange<CGFloat> = 30...140
 
@@ -60,9 +69,10 @@ struct Snow: Equatable {
         var x, y, vx, vy, r: CGFloat
         // Small bits are gone before they are down.
         var life: CGFloat = .infinity
+        var going: CGFloat = 0.18
         var age: CGFloat = 0
 
-        var size: CGFloat { r * min(1, max(0, (life - age) / 0.18)) }
+        var size: CGFloat { r * min(1, max(0, (life - age) / going)) }
     }
     // How much snow makes one.
     private static let crumb: CGFloat = 5
@@ -72,42 +82,62 @@ struct Snow: Equatable {
     struct Shown: Equatable {
         var coat = SnowBed.coat
         var ledge = SnowBed.ledge
+        var cheek = SnowBed.coat
     }
 
     private(set) var falling = false
     private(set) var coat = SnowBed.coat
     private(set) var ledge = SnowBed.ledge
+    // On the cheek of a cat that is up, in the cheek's own columns.
+    private(set) var cheek = SnowBed.coat
     private(set) var shown = Shown()
     private(set) var shed: Shed?
     private(set) var crumbs: [Crumb] = []
-    private var brushed: CGFloat = 0
+    private var loosened: CGFloat = 0
     private var thrown = 0
     // Which ear is in the middle of a flick.
     private var flicked: CGFloat = 0
+    // How much of the cheek's snow still held a moment ago.
+    private var held: CGFloat = 0
     // Whether snow stays on the cat: not while it is up, clearing itself, or has a guest.
     private var settles = false
     private var shownFor: CGFloat = 0
     private var fallingFor: CGFloat = 0
+    private var always = false
+    private var up = false
+    private var lyingFor: CGFloat = 0
+    private var pace: CGFloat { !always ? 1 : up ? Self.slow : Self.slow + (1 - Self.slow) * min(1, lyingFor / Self.settling) }
 
     // It starts with a few flakes and thickens.
     var flakesPerSecond: CGFloat { fallingFor > 0 ? Self.most * min(1, max(0.12, fallingFor / 12)) : 0 }
 
     var depth: CGFloat { coat.mean(Self.back) }
-    var ready: Bool { coat.isEmpty && shed == nil }
+    var ready: Bool { coat.isEmpty && cheek.isEmpty && shed == nil }
+    // More than the cat can get up with: it clears itself before anything else.
+    var burdens: Bool { shed != nil || (always ? depth >= Self.deep : !shown.coat.isEmpty) }
 
-    mutating func advance(dt: CGFloat, asleep: Bool, alert: CGFloat, stageTaken: Bool, opening: Bool) {
-        falling = asleep || (falling && stageTaken)
+    mutating func advance(dt: CGFloat, asleep: Bool, alert: CGFloat, hunt: CGFloat = 0, stageTaken: Bool, opening: Bool,
+                          always: Bool = false) {
+        self.always = always
+        falling = always || asleep || (falling && stageTaken)
         fallingFor = falling ? fallingFor + dt : 0
+        up = alert > 0.02
+        lyingFor = up ? 0 : lyingFor + dt
         if var s = shed {
             s.age += dt
             // Woken while clearing itself lying down: it is getting up, not settling back.
             if alert > 0.02 { s.lying = false }
             shed = s.age < s.seconds ? s : nil
-        } else if opening || alert > 0.02 {
-            if !coat.isEmpty { shed = Shed(coat: coat, shakes: depth >= Self.thin, lying: alert <= 0.02) }
+        } else if opening || up && (!always || hunt > 0.02 || depth >= Self.deep) {
+            if !coat.isEmpty || !cheek.isEmpty { shed = Shed(coat: coat, cheek: cheek, shakes: depth >= (always ? Self.deep : Self.thin), lying: !up) }
             coat = .coat
+            cheek = .coat
             shown.coat = coat
+            shown.cheek = cheek
+        } else if up {
+            coat.lower(to: Self.light, by: dt * 4)
         }
+        if !up { cheek.melt(dt * 4) }
         if !crumbs.isEmpty {
             crumbs = crumbs.compactMap { c in
                 var c = c
@@ -115,51 +145,84 @@ struct Snow: Equatable {
                 return c.size > 0 && Flight.fade(Flight.at(c.age, x: c.x, y: c.y, vx: c.vx, vy: c.vy).y) > 0 ? c : nil
             }
         }
-        settles = falling && shed == nil && !stageTaken && alert <= 0.02
+        settles = falling && shed == nil && !stageTaken && (!up || always && hunt <= 0.02)
         if !falling { ledge.melt(dt * Self.ledgeFull / Self.meltSeconds) }
         shownFor += dt
         if shownFor >= 0.25 {
             shownFor = 0
-            shown = Shown(coat: coat, ledge: ledge)
+            shown = Shown(coat: coat, ledge: ledge, cheek: cheek)
         }
     }
 
-    // A flake is down: whatever it fell on grows by just that much. `room` is how far the window reaches left of the cat.
-    mutating func land(_ flake: Flake, room: CGFloat) {
+    // A flake is down: whatever it fell on grows by just that much. `room` is how far the window reaches left of the cat,
+    // `place` what of the cat is now at x, where its head may have carried it.
+    mutating func land(_ flake: Flake, room: CGFloat, shelf: SnowShelf? = nil,
+                       place: (CGFloat) -> SnowPile.Spot? = { SnowPile.Spot(y: 0, column: $0) }) {
         let x = flake.position(flake.life).x
         // What one flake brings for snow `deep` units deep after `seconds` of it.
+        let pace = pace, most = up ? Self.light : Self.full
         let share = { (deep: CGFloat, seconds: CGFloat) in
-            deep * Snowfall.window.width / (Self.most * seconds) * flake.radius * flake.radius / Flake.meanSquare
+            pace * deep * Snowfall.window.width / (Self.most * seconds) * flake.radius * flake.radius / Flake.meanSquare
         }
         switch flake.ground {
         case .cat where settles:
-            coat.land(x, share(Self.full, Self.fillSeconds * (1 - Flake.inFront))) { _ in Self.full }
+            guard let spot = place(x) else { break }
+            let more = share(Self.full, Self.fillSeconds * (1 - Flake.inFront))
+            if spot.cheek { cheek.land(spot.column, more) { _ in Self.cheekFull } } else { coat.land(spot.column, more) { _ in most } }
         case .ledge:
-            ledge.land(x, share(Self.ledgeFull, Self.ledgeSeconds)) { x in
-                // Uneven, thinner where less falls, and rounded off at the window's edges.
-                Self.ledgeFull * Snowfall.window.density(x) * (1 + 0.13 * sin(x * 0.085 + 0.6) + 0.07 * sin(x * 0.21 + 2))
-                    * ease((x + room) / 8) * ease((CGFloat(CatGeometry.cornerX) - x) / 8)
-            }
+            ledge.land(x, share(Self.ledgeFull, Self.ledgeSeconds)) { Self.deepest($0, room, shelf) }
         default:
             break
         }
     }
 
+    // How deep it lies on the ledge at most: uneven, thinner where less falls, and rounded off at the window's edges.
+    private static func deepest(_ x: CGFloat, _ room: CGFloat, _ shelf: SnowShelf?) -> CGFloat {
+        ledgeFull * Snowfall.window.density(x) * (1 + 0.13 * sin(x * 0.085 + 0.6) + 0.07 * sin(x * 0.21 + 2))
+            * hold(x, room, shelf)
+    }
+
+    private static func hold(_ x: CGFloat, _ room: CGFloat, _ shelf: SnowShelf?) -> CGFloat {
+        shelf?.hold(x) ?? ease((x + room) / 8) * ease((CGFloat(CatGeometry.cornerX) - x) / 8)
+    }
+
+    // The cat is on another ledge and has brought its snow along: what has no place there is gone.
+    mutating func moveLedge(room: CGFloat, shelf: SnowShelf?) {
+        ledge.cap { Self.hold($0, room, shelf) < 1 ? Self.deepest($0, room, shelf) : .infinity }
+        shown.ledge = ledge
+    }
+
     // The pointer went from a to b, in cat units, and brushes off what it goes through. Whether it also wakes the cat is
     // the cat's affair. `cat` is the top of the snow on the cat at x and of the cat under it.
-    mutating func brush(from a: CGPoint, to b: CGPoint, seconds: CGFloat, cat: (CGFloat) -> (top: CGFloat, floor: CGFloat)?) {
-        guard !coat.isEmpty || !ledge.isEmpty, seconds > 0, hypot(b.x - a.x, b.y - a.y) > 0.2 else { return }
-        let corner = CGFloat(CatGeometry.cornerY), lying = ledge
-        let off = coat.brush(from: a, to: b, seconds: seconds, surface: cat)
-            + ledge.brush(from: a, to: b, seconds: seconds) { (corner - lying.height($0), corner) }
+    // `carried` says which columns the head has taken along, and where; `face` is the cheek's own snow.
+    mutating func brush(from a: CGPoint, to b: CGPoint, seconds: CGFloat, shelf: SnowShelf? = nil,
+                        carried: (moved: SnowPile.Carried, head: (CGFloat) -> Bool, face: (CGFloat) -> (top: CGFloat, floor: CGFloat)?)? = nil,
+                        cat: (CGFloat) -> (top: CGFloat, floor: CGFloat)?) {
+        guard !coat.isEmpty || !ledge.isEmpty || !cheek.isEmpty, seconds > 0, hypot(b.x - a.x, b.y - a.y) > 0.2 else { return }
+        let lying = ledge
+        func brushed(_ bed: inout SnowBed, _ move: CGAffineTransform, _ surface: (CGFloat) -> (top: CGFloat, floor: CGFloat)?) -> [(x: CGFloat, y: CGFloat, area: CGFloat)] {
+            let back = move.inverted()
+            return bed.brush(from: a.applying(back), to: b.applying(back), seconds: seconds, surface: surface).map {
+                let p = CGPoint(x: $0.x, y: $0.y).applying(move)
+                return (p.x, p.y, $0.area)
+            }
+        }
+        var off = coat.brush(from: a, to: b, seconds: seconds) { carried?.head($0) == true ? nil : cat($0) }
+        if let (moved, head, face) = carried {
+            off += brushed(&coat, moved.head) { head($0) ? cat($0) : nil }
+            if moved.shows > 0 { off += brushed(&cheek, moved.cheek, face) }
+        }
+        off += ledge.brush(from: a, to: b, seconds: seconds) { x in
+            (shelf == nil ? CGFloat(CatGeometry.cornerY) : shelf!.top(x)).map { ($0 - lying.height(x), $0) }
+        }
         guard !off.isEmpty else { return }
-        shown = Shown(coat: coat, ledge: ledge)
+        shown = Shown(coat: coat, ledge: ledge, cheek: cheek)
         shownFor = 0
         let push = { (v: CGFloat) in min(max(v / seconds * 0.25, -110), 110) }
         for piece in off {
-            brushed += piece.area
-            guard brushed > Self.crumb else { continue }
-            brushed = 0
+            loosened += piece.area
+            guard loosened > Self.crumb else { continue }
+            loosened = 0
             thrown += 1
             let seed = thrown * 7, r = { SnowPile.hash(seed + $0) }
             throwUp(Crumb(x: piece.x, y: piece.y, vx: push(b.x - a.x) + 50 * (r(1) - 0.5),
@@ -168,14 +231,14 @@ struct Snow: Equatable {
     }
 
     // An ear flicks in its sleep: some of the snow around it jumps off, the rest goes along with the ear.
-    mutating func twitch(_ ear: CGFloat, _ pile: () -> SnowPile) {
+    mutating func twitch(_ ear: CGFloat, move: CGAffineTransform = .identity, _ pile: () -> SnowPile) {
         let side: CGFloat = abs(ear) <= 0.2 ? 0 : ear > 0 ? 1 : -1
         defer { flicked = side }
         guard side != 0, side != flicked, settles, !coat.isEmpty else { return }
         let pile = pile(), shows = pile.heights(coat), loose = pile.ear(side).loose
         let off = coat.loosen(loose.indices.map { shows[$0] >= 0.35 ? loose[$0] : 0 })
         guard off > 0 else { return }
-        shown = Shown(coat: coat, ledge: ledge)
+        shown = Shown(coat: coat, ledge: ledge, cheek: cheek)
         shownFor = 0
         let from = loose.indices.filter { loose[$0] > 0.28 && shows[$0] >= 0.35 }, count = min(5, max(1, Int(off / 6)))
         guard !from.isEmpty else { return }
@@ -183,8 +246,25 @@ struct Snow: Equatable {
             thrown += 1
             let seed = thrown * 7, u = { SnowPile.hash(seed + $0) }
             let i = from[Int((CGFloat(n) + u(0)) / CGFloat(count) * CGFloat(from.count))]
-            throwUp(Crumb(x: SnowPile.x(i), y: pile.floor[i]! - shows[i] * (0.55 + 0.45 * u(1)), vx: side * (24 + 55 * u(2)),
+            let p = CGPoint(x: SnowPile.x(i), y: pile.floor[i]! - shows[i] * (0.55 + 0.45 * u(1))).applying(move)
+            throwUp(Crumb(x: p.x, y: p.y, vx: side * (24 + 55 * u(2)),
                           vy: -25 - 45 * u(3), r: 0.9 + min(1.1, off / 20) * u(4), life: 0.42 + 0.22 * u(5)))
+        }
+    }
+
+    // The head goes down and the cheek's snow slides off it: bit by bit, the lowest first.
+    mutating func slide(_ moved: SnowPile.Carried, _ pile: () -> SnowPile) {
+        let was = held
+        held = moved.shows
+        guard held < was, !cheek.isEmpty, shed == nil else { return }
+        let bits = pile().cheekBits(cheek, moved)
+        for (n, bit) in bits.enumerated() {
+            let level = 1 - (CGFloat(n) + 0.5) / CGFloat(bits.count)
+            guard let bit, held <= level, level < was else { continue }
+            thrown += 1
+            let seed = thrown * 7, u = { SnowPile.hash(seed + $0) }
+            throwUp(Crumb(x: bit.at.x, y: bit.at.y, vx: -10 - 16 * u(1), vy: 14 + 24 * u(2), r: min(1.8, 0.6 + 0.4 * bit.depth) * (0.65 + 0.6 * u(3)),
+                          life: 0.51, going: 0.32))
         }
     }
 
@@ -308,6 +388,18 @@ struct SnowBed: Equatable {
         return off
     }
 
+    mutating func cap(_ most: (CGFloat) -> CGFloat) {
+        guard !isEmpty else { return }
+        for i in heights.indices { heights[i] = min(heights[i], most(x(i))) }
+        isEmpty = heights.allSatisfy { $0 == 0 }
+    }
+
+    // What is deeper than `to` sinks.
+    mutating func lower(to: CGFloat, by: CGFloat) {
+        guard !isEmpty else { return }
+        for i in heights.indices where heights[i] > to { heights[i] = max(to, heights[i] - by) }
+    }
+
     mutating func melt(_ by: CGFloat) {
         guard !isEmpty else { return }
         heights = heights.map { max(0, $0 - by) }
@@ -324,6 +416,114 @@ enum Flight {
     static func fade(_ y: CGFloat) -> CGFloat { min(1, max(0, (118 - y) / 30)) }
 }
 
+// Where snow lies on the cat's own perch, read from its drawing, so any perch works: on whatever has open sky above it,
+// every level a heap of its own. What hangs there, cups, cords, knots and leaves, is passed over.
+final class SnowShelf {
+    private static let left = Int(ShelfSpec.area.minX), high: CGFloat = 20, scale: CGFloat = 4
+    // A step between two levels, the widest thing that is passed over, and the least level stretch that bears snow.
+    private static let step: CGFloat = 4, paw = 22, least = 12
+    private let tops: [CGFloat?]
+    private let holds: [CGFloat]
+    private let pieces: [Int]
+
+    init(_ spec: ShelfSpec) {
+        // nil where there is nothing, 0 where it is painted from higher up.
+        var top = Self.read(spec)
+        let count = top.count
+        func runs() -> [Range<Int>] {
+            var all: [Range<Int>] = [], from = 0
+            for i in 1...count {
+                if i < count, let a = top[i - 1], let b = top[i], (a == 0) == (b == 0), abs(a - b) <= Self.step { continue }
+                if top[from] != nil { all.append(from..<i) }
+                from = i
+            }
+            return all
+        }
+        // A back wall has the board before it, whose top is the ledge.
+        for run in runs() where top[run.lowerBound] == 0 && run.count > Self.paw {
+            run.forEach { top[$0] = CGFloat(CatGeometry.cornerY) }
+        }
+        // A cord that comes down to something, and its knot and leaves: what it comes down to goes on behind them.
+        func bridge() -> Bool {
+            let solid = runs().filter { top[$0.lowerBound] != 0 }
+            for (n, a) in solid.enumerated() {
+                for b in solid[(n + 1)...] where b.lowerBound - a.upperBound <= Self.paw {
+                    // Its foot can be a little wider than itself: from close by, where either side is nearly level.
+                    let ends = a.suffix(4).reversed().flatMap { i in b.prefix(4).map { (i, $0) } }
+                    let apart = { (i: Int, j: Int) in abs(top[i]! - top[j]!) + CGFloat(j - i) * 0.5 }
+                    let (foot, next) = ends.min { apart($0.0, $0.1) < apart($1.0, $1.1) }!
+                    let gap = foot + 1..<next, from = top[foot]!, to = top[next]!
+                    guard a.upperBound < b.lowerBound, max(a.count, b.count) >= Self.least, abs(from - to) <= Self.step, gap.allSatisfy({ top[$0] != nil }),
+                          gap.contains(where: { top[$0]! < min(from, to) - 10 }) else { continue }
+                    for i in gap { top[i] = from + (to - from) * CGFloat(i - foot) / CGFloat(next - foot) }
+                    return true
+                }
+            }
+            return false
+        }
+        while bridge() {}
+
+        var tops = [CGFloat?](repeating: nil, count: count), holds = [CGFloat](repeating: 0, count: count)
+        var pieces = [Int](repeating: -1, count: count)
+        for (n, run) in runs().enumerated() where top[run.lowerBound] != 0 {
+            let last = run.upperBound - 1
+            func mean(_ i: Int, _ reach: Int) -> CGFloat {
+                let near = max(run.lowerBound, i - reach)...min(last, i + reach)
+                return near.reduce(0) { $0 + top[$1]! } / CGFloat(near.count)
+            }
+            let flat = run.map { i -> CGFloat in
+                let a = max(run.lowerBound, i - 3), b = min(last, i + 3)
+                return 1 - ease(abs(top[b]! - top[a]!) / CGFloat(max(1, b - a)) - 0.55)
+            }
+            guard flat.filter({ $0 > 0.5 }).count >= Self.least else { continue }
+            // Rounded off at an edge, but up against whatever rises there.
+            func round(_ beside: Int, _ end: Int) -> CGFloat {
+                guard top.indices.contains(beside), let y = top[beside] else { return 8 }
+                return y < top[end]! ? 4 : 8
+            }
+            let before = round(run.lowerBound - 1, run.lowerBound), after = round(run.upperBound, last)
+            for i in run {
+                tops[i] = mean(i, 2)
+                pieces[i] = n
+                holds[i] = flat[i - run.lowerBound] * ease(CGFloat(i - run.lowerBound) / before) * ease(CGFloat(last - i) / after)
+            }
+        }
+        self.tops = tops
+        self.holds = holds
+        self.pieces = pieces
+    }
+
+    static func read(_ spec: ShelfSpec) -> [CGFloat?] {
+        let columns = CatGeometry.cornerX - left
+        let width = columns * Int(scale), height = Int((ShelfSpec.board.maxY - high) * scale)
+        var found = [CGFloat?](repeating: nil, count: columns)
+        guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return found }
+        c.translateBy(x: 0, y: CGFloat(height))
+        c.scaleBy(x: scale, y: -scale)
+        c.translateBy(x: -CGFloat(left), y: -high)
+        ShelfRenderer.draw(in: c, spec)
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        for i in 0..<columns {
+            let column = Int((CGFloat(i) + 0.5) * scale)
+            if let row = (0..<height).first(where: { pixels[($0 * width + column) * 4 + 3] > 127 }) {
+                found[i] = row == 0 ? 0 : high + CGFloat(row) / scale
+            }
+        }
+        return found
+    }
+
+    private func index(_ x: CGFloat) -> Int? {
+        let i = Int(x.rounded(.down)) - Self.left
+        return tops.indices.contains(i) ? i : nil
+    }
+
+    func top(_ x: CGFloat) -> CGFloat? { index(x).flatMap { tops[$0] } }
+    func hold(_ x: CGFloat) -> CGFloat { index(x).map { holds[$0] } ?? 0 }
+    func piece(_ x: CGFloat) -> Int { index(x).map { pieces[$0] } ?? -1 }
+}
+
 // Where snow can lie on one sleeping cat, read from its own drawing, so any skin and any hat works.
 final class SnowPile {
     static let left: CGFloat = 0, right: CGFloat = 170, step: CGFloat = 0.5
@@ -333,23 +533,38 @@ final class SnowPile {
     // The highest painted point in each column, nil where the cat isn't or hangs below the ledge.
     let floor: [CGFloat?]
     let onHead: [Bool]
-    let rest: StockHead
+    // The body's own top, also where the head hides it.
+    private let body: [CGFloat?]
+    // For a column of the head close to where it meets the back: the nearest one of the back.
+    private let edge: [Int?]
     let longhair: Bool
+    private let cheek: (floor: [CGFloat?], hold: [CGFloat])
     private let spec: SkinSpec
     private let hold: [CGFloat]
+    // What is worn goes on past the coat's right end.
+    private let overruns: Bool
+    // The same at the very spot: none on the back of an ear.
+    private let level: [CGFloat]
+    private let facesBack: [Bool]
     // Which stretch of the outline a column is on: a new one starts where it drops sheer, as from a hat's bobble to the
     // back, and the snow on one side takes no notice of the other.
     private let part: [Int]
     private var kept: (coat: SnowBed, heights: [CGFloat])?
+    private var keptParts: (coat: SnowBed, parts: Parts)?
     private var keptClumps: (coat: SnowBed, clumps: [Clump])?
 
     init(_ spec: SkinSpec) {
         self.spec = spec
         longhair = spec.isLonghair
-        rest = CatRenderer.stockHead(Self.asleep(ear: 0), lift: 0, longhair: spec.isLonghair)
-        let (floor, onHead) = Self.outline(spec, ear: 0)
+        let (floor, onHead, body) = Self.outline(spec, ear: 0)
         self.floor = floor
         self.onHead = onHead
+        self.body = body
+        edge = onHead.indices.map { i in
+            guard onHead[i] else { return nil }
+            return (1...Self.tuck).lazy.flatMap { [i - $0, i + $0] }
+                .first { floor.indices.contains($0) && floor[$0] != nil && !onHead[$0] }
+        }
         var part = [Int](repeating: 0, count: Self.count)
         for i in 1..<Self.count {
             let sheer = floor[i].flatMap { y in floor[i - 1].map { abs(y - $0) > 9 } } ?? false
@@ -367,15 +582,27 @@ final class SnowPile {
             // The back curves away gently, so snow keeps to it further down.
             hold[i] = 1 - ease((slope - 0.55) / (Self.x(i) > 130 ? 1.75 : 1))
         }
+        level = hold
+        overruns = (hold.lastIndex { $0 > 0.5 } ?? 0) + 11 >= Self.count
         if let first = hold.firstIndex(where: { $0 > 0 }), let last = hold.lastIndex(where: { $0 > 0.5 }) {
             for i in hold.indices {
                 hold[i] *= ease(CGFloat(i - first) * Self.step / 10) * ease(CGFloat(last + 11 - i) / 28)
             }
         }
         self.hold = Self.blurred(hold.map { $0 }, radius: { _ in 4 }) { _, _ in true }
+        cheek = Self.cheek(spec, beside: floor, self.hold)
+        facesBack = edge.indices.map { [edge] i in
+            guard let edge = edge[i] else { return false }
+            let on = edge > i ? 4 : -4, a = i - on, b = on > 0 ? min(i + on, edge) : max(i + on, edge)
+            guard floor.indices.contains(a), let a = floor[a], let b = floor[b] else { return false }
+            return a < b
+        }
     }
 
-    private static func asleep(ear: CGFloat) -> Pose {
+    // How many columns of the back's snow run on under the head: enough for the way the head goes.
+    private static let tuck = 32
+
+    static func asleep(ear: CGFloat) -> Pose {
         var pose = Pose.awake
         pose.alert = 0
         pose.eyeOpen = 0
@@ -384,11 +611,13 @@ final class SnowPile {
         return pose
     }
 
-    private static func outline(_ spec: SkinSpec, ear: CGFloat) -> (floor: [CGFloat?], onHead: [Bool]) {
-        let pose = asleep(ear: ear)
-        // Past the window's edge the rump hangs free, and can be snowed on some way below the ledge.
-        let scale: CGFloat = 4, top: CGFloat = -40, ledge = CGFloat(CatGeometry.cornerY), below: CGFloat = 22
-        let width = Int((Self.right - Self.left) * scale), height = Int((ledge + below - top) * scale)
+    // Past the window's edge the rump hangs free, and can be snowed on some way below the ledge.
+    private static let below: CGFloat = 22
+
+    // The highest painted point in each column: of the body, and of the head alone. `turned` is laid over the cat first.
+    static func tops(_ spec: SkinSpec, _ pose: Pose, turned: CGAffineTransform = .identity, scale: CGFloat = 4) -> (body: [CGFloat?], head: [CGFloat?]) {
+        let top: CGFloat = -40
+        let width = Int((Self.right - Self.left) * scale), height = Int((CGFloat(CatGeometry.cornerY) + below - top) * scale)
         var body = [CGFloat?](repeating: nil, count: Self.count), head = body
         if let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -396,6 +625,7 @@ final class SnowPile {
             c.translateBy(x: 0, y: CGFloat(height))
             c.scaleBy(x: scale, y: -scale)
             c.translateBy(x: -Self.left, y: -top)
+            c.concatenate(turned)
             let pixels = data.assumingMemoryBound(to: UInt8.self)
             let read = { () -> [CGFloat?] in
                 (0..<Self.count).map { i in
@@ -407,15 +637,50 @@ final class SnowPile {
             }
             CatRenderer.draw(in: c, pose: pose, spec: spec, headroom: CGFloat(CatGeometry.topPadding), overBody: { g in
                 body = read()
-                g.clear(CGRect(x: Self.left, y: top, width: Self.right - Self.left, height: ledge + below - top))
+                g.clear(CGRect(x: -400, y: -400, width: 1000, height: 1000))
             }, overHead: { _ in head = read() })
         }
+        return (body, head)
+    }
+
+    private static func outline(_ spec: SkinSpec, ear: CGFloat) -> (floor: [CGFloat?], onHead: [Bool], body: [CGFloat?]) {
+        let (body, head) = tops(spec, asleep(ear: ear)), ledge = CGFloat(CatGeometry.cornerY)
         let floor = body.indices.map { i -> CGFloat? in
             guard let y = [body[i], head[i]].compactMap({ $0 }).min(),
                   y < (Self.x(i) > CGFloat(CatGeometry.cornerX) ? ledge + below : ledge - 2) else { return nil }
             return y
         }
-        return (floor, zip(body, head).map { b, h in (h ?? .infinity) <= (b ?? .infinity) })
+        return (floor, zip(body, head).map { b, h in (h ?? .infinity) <= (b ?? .infinity) }, body)
+    }
+
+    // The head turned until the slope of its far cheek is level.
+    private static let leveled = CGAffineTransform(translationX: -CatRenderer.faceCenter.x, y: -CatRenderer.faceCenter.y)
+        .concatenating(CGAffineTransform(rotationAngle: .pi / 4))
+        .concatenating(CGAffineTransform(translationX: (left + right) / 2, y: CatRenderer.faceCenter.y))
+
+    // Asleep the far ear lies over that cheek; with the head up it sticks out, and a little snow keeps to it. Seen turned,
+    // it is the longest stretch that is neither steep, as the side of the ear is, nor snowed on from above already; of a
+    // hood's long side only the foot.
+    private static func cheek(_ spec: SkinSpec, beside main: [CGFloat?], _ taken: [CGFloat]) -> (floor: [CGFloat?], hold: [CGFloat]) {
+        let floor = tops(spec, .awake, turned: leveled).head, reach = 6, ends: CGFloat = 10
+        let up = CatRenderer.headMove(.awake, from: asleep(ear: 0), headroom: CGFloat(CatGeometry.topPadding), longhair: spec.isLonghair)
+        let back = leveled.inverted().concatenating(up.inverted())
+        var hold = floor.indices.map { i -> CGFloat in
+            guard i >= reach, i + reach < count, let y = floor[i], let a = floor[i - reach], let b = floor[i + reach] else { return 0 }
+            let p = CGPoint(x: x(i), y: y).applying(back), j = Int((p.x - left) / step)
+            if main.indices.contains(j), taken[j] > 0.2, let own = main[j], abs(own - p.y) < 3 { return 0 }
+            return 1 - ease((abs(a - b) / (CGFloat(2 * reach) * step) - 0.25) / 0.4)
+        }
+        var longest = 0..<0, start = 0
+        for i in 0...count where i == count || hold[i] < 0.1 {
+            if i - start > longest.count { longest = start..<i }
+            start = i + 1
+        }
+        longest = longest.prefix(Int(18 / step))
+        for i in hold.indices {
+            hold[i] *= longest.contains(i) ? ease(CGFloat(i - longest.lowerBound) / ends) * ease(CGFloat(longest.upperBound - 1 - i) / ends) : 0
+        }
+        return (floor, hold)
     }
 
     private static func blurred(_ values: [CGFloat], radius: (Int) -> CGFloat, _ counts: (Int, Int) -> Bool) -> [CGFloat] {
@@ -455,6 +720,7 @@ final class SnowPile {
         for i in heights.indices where heights[i] > 0 { heights[i] = max(0, heights[i] + Self.relief[i] * min(1, heights[i] / 4)) }
         for i in 1..<Self.count { settle(i, against: i - 1) }
         for i in (0..<Self.count - 1).reversed() { settle(i, against: i + 1) }
+        if overruns { for i in heights.indices.suffix(28) { heights[i] *= ease(CGFloat(Self.count - 1 - i) / 28) } }
         kept = (coat, heights)
         return heights
     }
@@ -517,11 +783,215 @@ final class SnowPile {
         return (ground, snow)
     }
 
-    // The top of the snow, or of the cat, at x: where a flake lands.
+    // Where the head has carried its snow, and its cheek's. That slides off on the way down: first it moves, then it thins.
+    struct Carried {
+        var head: CGAffineTransform
+        var cheek: CGAffineTransform
+        var shows: CGFloat
+        // How far off that each column's spot of the outline is.
+        var headFit: [CGVector]?
+        var cheekFit: [CGVector]?
+
+        // All of it in a row, to tell whether it has changed.
+        var values: [CGFloat] {
+            let moves = [head, cheek].flatMap { [$0.a, $0.b, $0.c, $0.d, $0.tx, $0.ty] }
+            return moves + [shows] + ((headFit ?? []) + (cheekFit ?? [])).flatMap { [$0.dx, $0.dy] }
+        }
+
+        var isIdentity: Bool { head.isIdentity && shows == 0 }
+    }
+
+    func carried(_ pose: Pose, _ headroom: CGFloat) -> Carried {
+        var moved = carried(steady: CatRenderer.steady(pose), headroom)
+        let sway = CatRenderer.headSway(pose, headroom: headroom, spec: spec)
+        moved.head = moved.head.concatenating(sway)
+        moved.cheek = moved.cheek.concatenating(sway)
+        return moved
+    }
+
+    // The same but for music and a guest's nudge, which move and turn the head as a whole.
+    func carried(steady pose: Pose, _ headroom: CGFloat) -> Carried {
+        let gaze = CatRenderer.headGaze(pose, headroom: headroom, longhair: longhair)
+        var ahead = CGAffineTransform.identity, fits: (head: [CGVector], cheek: [CGVector])?
+        if pose.alert > 0, let turns {
+            let x = abs(gaze.x), y = abs(gaze.y), a = gaze.x < 0 ? turns.left : turns.right, b = gaze.y < 0 ? turns.up : turns.down
+            let straight = pose.alert - x - y
+            func mix(_ part: (Turn) -> [CGVector]) -> [CGVector] {
+                let front = part(turns.ahead), across = part(a), upright = part(b)
+                return front.indices.map { i in
+                    let dx = straight * front[i].dx + x * across[i].dx + y * upright[i].dx
+                    let dy = straight * front[i].dy + x * across[i].dy + y * upright[i].dy
+                    return CGVector(dx: dx, dy: dy)
+                }
+            }
+            ahead = CGAffineTransform(translationX: x * a.shift.dx + y * b.shift.dx, y: x * a.shift.dy + y * b.shift.dy)
+            fits = (mix { $0.head }, mix { $0.cheek })
+        }
+        let move = { (rest: Pose) in
+            CatRenderer.headMove(pose, from: rest, headroom: headroom, longhair: self.longhair).concatenating(ahead)
+        }
+        let down = min(1, max(0, (1 - pose.alert) * 2)), slid = CGAffineTransform(translationX: -3 * down * down, y: 6 * down * down)
+        return Carried(head: move(Self.asleep(ear: 0)), cheek: Self.leveled.inverted().concatenating(move(.awake)).concatenating(slid),
+                       shows: ease((pose.alert - 0.5) / 0.23), headFit: fits?.head, cheekFit: fits?.cheek)
+    }
+
+    // What a cat wears on its head may sit otherwise once it is up, and a hood goes further than the head when the cat looks
+    // round. The snow keeps to it: how far it all goes at a full look each way, and how far off that each spot still is.
+    private struct Turn {
+        var shift = CGVector.zero
+        var head: [CGVector]
+        var cheek: [CGVector]
+    }
+
+    private lazy var turns: (ahead: Turn, left: Turn, right: Turn, up: Turn, down: Turn)? = {
+        guard spec.accessories.contains(where: { $0.mark.part == .head }) else { return nil }
+        let headroom = CGFloat(CatGeometry.topPadding), scale: CGFloat = 2
+        let up = CatRenderer.headMove(.awake, from: Self.asleep(ear: 0), headroom: headroom, longhair: longhair), face = Self.leveled.inverted()
+        // Every spot that holds snow, where it is on a cat that is up and looks straight ahead.
+        func spots(_ floor: [CGFloat?], _ holds: [CGFloat], _ move: CGAffineTransform) -> [CGPoint?] {
+            floor.indices.map { i in floor[i].flatMap { holds[i] > 0.05 ? CGPoint(x: Self.x(i), y: $0).applying(move) : nil } }
+        }
+        var even = SnowBed.coat
+        for i in 0..<Self.count { even.land(Self.x(i), 40) { _ in 4 } }
+        let onTop = spots(floor, zip(heights(even), onHead).map { $1 ? $0 : 0 }, up), onCheek = spots(cheek.floor, cheek.hold, face), rest = Self.tops(spec, .awake, scale: scale).head
+
+        // From each of them to the nearest point of the outline, in the columns' own directions.
+        func fit(_ spots: [CGPoint?], _ outline: [CGFloat?], _ shift: CGVector, _ move: CGAffineTransform) -> [CGVector] {
+            let reach = 10, back = CGAffineTransform(a: move.a, b: move.b, c: move.c, d: move.d, tx: 0, ty: 0).inverted()
+            var off = spots.map { spot -> CGVector? in
+                guard let spot else { return nil }
+                let p = CGPoint(x: spot.x + shift.dx, y: spot.y + shift.dy), middle = Int((p.x - Self.left) / Self.step)
+                var best: CGVector?
+                for j in middle - reach..<middle + reach where outline.indices.contains(j) && outline.indices.contains(j + 1) {
+                    guard let a = outline[j], let b = outline[j + 1] else { continue }
+                    let dx = Self.step, dy = b - a, x = p.x - Self.x(j), y = p.y - a
+                    let t = min(1, max(0, (x * dx + y * dy) / (dx * dx + dy * dy))), way = CGVector(dx: t * dx - x, dy: t * dy - y)
+                    if hypot(way.dx, way.dy) < best.map({ hypot($0.dx, $0.dy) }) ?? 5 { best = way }
+                }
+                return best.map { let q = CGPoint(x: $0.dx, y: $0.dy).applying(back); return CGVector(dx: q.x, dy: q.y) }
+            }
+            let found = off
+            for i in off.indices.dropFirst() { off[i] = off[i] ?? off[i - 1] }
+            for i in off.indices.dropLast().reversed() { off[i] = off[i] ?? off[i + 1] }
+            let smooth = { (part: (CGVector) -> CGFloat) in Self.blurred(off.map { $0.map(part) ?? 0 }, radius: { _ in 1.5 }) { _, _ in true } }
+            var fit = zip(smooth(\.dx), smooth(\.dy)).map { CGVector(dx: $0, dy: $1) }
+            // A small heap moves as one: spot by spot it would be bent out of shape.
+            var start = 0
+            while start < spots.count {
+                let end = spots[start...].firstIndex { ($0 == nil) != (spots[start] == nil) } ?? spots.count
+                let ways = found[start..<end].compactMap { $0 }
+                if spots[start] != nil, end - start < 40, !ways.isEmpty {
+                    let dx = ways.map(\.dx).sorted()[ways.count / 2], dy = ways.map(\.dy).sorted()[ways.count / 2]
+                    for i in start..<end { fit[i] = CGVector(dx: dx, dy: dy) }
+                }
+                start = end
+            }
+            return fit
+        }
+        func turn(_ x: CGFloat, _ y: CGFloat) -> Turn {
+            var pose = Pose.awake
+            pose.cursor.x += x
+            pose.cursor.y += y
+            let gaze = CatRenderer.headGaze(pose, headroom: headroom, longhair: longhair), full = max(abs(gaze.x), abs(gaze.y))
+            let back = CatRenderer.headMove(pose, from: .awake, headroom: headroom, longhair: longhair).inverted()
+            let now = Self.tops(spec, pose, turned: back, scale: scale).head
+            var best = (shift: CGVector.zero, off: CGFloat.infinity)
+            for n in (-12...12).sorted(by: { abs($0) < abs($1) }) {
+                let apart = onTop.compactMap { spot -> CGFloat? in
+                    guard let spot, case let i = Int((spot.x - Self.left) / Self.step), rest.indices.contains(i), now.indices.contains(i + n),
+                          let a = rest[i], let b = now[i + n] else { return nil }
+                    return b - a
+                }.sorted()
+                guard !apart.isEmpty else { continue }
+                let down = apart[apart.count / 2], off = apart.map { min(4, abs($0 - down)) }.reduce(0, +) / CGFloat(apart.count)
+                if off < best.off * 0.95 { best = (CGVector(dx: CGFloat(n) * Self.step, dy: down), off) }
+            }
+            return Turn(shift: CGVector(dx: best.shift.dx / full, dy: best.shift.dy / full),
+                        head: fit(onTop, now, best.shift, up), cheek: fit(onCheek, now, best.shift, face))
+        }
+        return (Turn(head: fit(onTop, rest, .zero, up), cheek: fit(onCheek, rest, .zero, face)),
+                turn(-300, 0), turn(300, 0), turn(0, -300), turn(0, 300))
+    }()
+
+    // What lies on the back, which runs on a little way under the head, and what lies on the head.
+    struct Parts {
+        var ground: [CGFloat?]
+        var back: [CGFloat]
+        var head: [CGFloat]
+    }
+
+    // The back's goes by the back alone: the head moves in front of it, and must not have it rise and fall.
+    func parted(_ floor: [CGFloat?], _ heights: [CGFloat]) -> Parts {
+        var parts = Parts(ground: floor, back: heights, head: heights)
+        for i in heights.indices {
+            guard onHead[i] else { parts.head[i] = 0; continue }
+            guard let edge = edge[i], floor[i] != nil, let under = body[i] else { parts.back[i] = 0; continue }
+            let far = CGFloat(abs(edge - i)) * Self.step
+            parts.ground[i] = under
+            parts.back[i] = heights[edge] * (1 - ease((far - 12) / 4))
+            parts.head[i] *= ease((far - 6) / 6) * (facesBack[i] ? level[i] : 1)
+        }
+        return parts
+    }
+
+    private func parts(_ coat: SnowBed) -> Parts {
+        if let keptParts, keptParts.coat == coat { return keptParts.parts }
+        let parts = parted(floor, heights(coat))
+        keptParts = (coat, parts)
+        return parts
+    }
+
+    func cheekHeights(_ bed: SnowBed) -> [CGFloat] {
+        bed.heights.indices.map { i in
+            let depth = bed.heights[i] * cheek.hold[i]
+            return max(0, depth + Self.relief[i] * min(1, depth / 4))
+        }
+    }
+
+    // What a flake comes down on: how high up that is now, and the column it belongs to.
+    struct Spot {
+        var y: CGFloat
+        var column: CGFloat
+        var cheek = false
+    }
+
+    // The top of the snow, or of the cat, at x, wherever the head is.
+    func place(_ x: CGFloat, _ snow: Snow.Shown, _ moved: Carried) -> Spot? {
+        let parts = parts(snow.coat), i = Int((x - Self.left) / Self.step)
+        var best: Spot?
+        func meet(_ y: CGFloat, _ column: CGFloat, cheek: Bool = false) {
+            if y < best?.y ?? .infinity { best = Spot(y: y, column: column, cheek: cheek) }
+        }
+        if floor.indices.contains(i), let y = onHead[i] ? body[i] : floor[i] { meet(y - parts.back[i], x) }
+        if moved.head.isIdentity {
+            if floor.indices.contains(i), onHead[i], let y = floor[i] { meet(y - parts.head[i], x) }
+        } else {
+            for i in floor.indices where onHead[i] {
+                guard let y = floor[i] else { continue }
+                let fit = moved.headFit?[i] ?? .zero, p = CGPoint(x: Self.x(i) + fit.dx, y: y + fit.dy - parts.head[i]).applying(moved.head)
+                if abs(p.x - x) <= Self.step { meet(p.y, Self.x(i)) }
+            }
+        }
+        if moved.shows > 0 {
+            let heights = cheekHeights(snow.cheek)
+            for i in cheek.floor.indices where cheek.hold[i] > 0 {
+                guard let y = cheek.floor[i] else { continue }
+                let fit = moved.cheekFit?[i] ?? .zero, p = CGPoint(x: Self.x(i) + fit.dx, y: y + fit.dy - heights[i]).applying(moved.cheek)
+                if abs(p.x - x) <= Self.step { meet(p.y, Self.x(i), cheek: true) }
+            }
+        }
+        return best
+    }
+
     func surface(_ x: CGFloat, _ coat: SnowBed) -> CGFloat? {
         let i = Int((x - Self.left) / Self.step)
         guard floor.indices.contains(i), let y = floor[i] else { return nil }
         return y - heights(coat)[i]
+    }
+
+    func isHead(_ x: CGFloat) -> Bool {
+        let i = Int((x - Self.left) / Self.step)
+        return onHead.indices.contains(i) && onHead[i]
     }
 
     // The snow lying on the cat at x: its top and the fur under it.
@@ -529,6 +999,36 @@ final class SnowPile {
         let i = Int((x - Self.left) / Self.step)
         guard floor.indices.contains(i), let y = floor[i] else { return nil }
         return (y - heights(coat)[i], y)
+    }
+
+    // The same of the cheek, in its own columns.
+    func lyingOnCheek(_ x: CGFloat, _ bed: SnowBed) -> (top: CGFloat, floor: CGFloat)? {
+        let i = Int((x - Self.left) / Self.step)
+        guard cheek.hold.indices.contains(i), cheek.hold[i] > 0, let y = cheek.floor[i] else { return nil }
+        return (y - cheekHeights(bed)[i], y)
+    }
+
+    func drawCheek(_ bed: SnowBed, _ moved: Carried, by left: (Int) -> CGFloat = { _ in 1 }, _ draw: ([CGFloat?], [CGFloat]) -> Void) {
+        guard !bed.isEmpty, moved.shows > 0 else { return }
+        let heights = cheekHeights(bed)
+        draw(cheek.floor, heights.indices.map { heights[$0] * moved.shows * left($0) })
+    }
+
+    // The cheek's snow in short stretches from the bottom up, where each now is and how deep; nil where there is next to none.
+    func cheekBits(_ bed: SnowBed, _ moved: Carried) -> [(at: CGPoint, depth: CGFloat)?] {
+        let heights = cheekHeights(bed), on = cheek.hold.indices.filter { cheek.hold[$0] > 0 }
+        return stride(from: 0, to: on.count, by: 7).map { start -> (at: CGPoint, depth: CGFloat)? in
+            let stretch = on[start..<min(start + 7, on.count)]
+            var all: CGFloat = 0, x: CGFloat = 0, y: CGFloat = 0
+            for i in stretch {
+                let middle = (cheek.floor[i] ?? 0) - heights[i] / 2
+                all += heights[i]
+                x += heights[i] * Self.x(i)
+                y += heights[i] * middle
+            }
+            let depth = all / CGFloat(stretch.count)
+            return depth > 0.35 ? (CGPoint(x: x / all, y: y / all).applying(moved.cheek), depth) : nil
+        }
     }
 
     struct Clump { var x, y, vx, vy, r, at: CGFloat }
@@ -577,18 +1077,24 @@ struct SnowScene: Equatable {
     var crumbs: [Snow.Crumb]
     // How far left of the cat the ledge's snow reaches, in cat units.
     var reach: CGFloat
-    // Snow on the cat itself moves with its head, so the cat keeps still under it; what lies beside it is no matter.
-    var onCat: Bool { !snow.coat.isEmpty || shed != nil }
-
+    var burdens: Bool
+    // The cat's own perch, when the ledge is that.
+    var shelf: SnowShelf?
     // The highest a shaken clump flies above the cat's box.
     static let rise: CGFloat = 46
 
-    init?(_ snow: Snow, room: CGFloat) {
+    init?(_ snow: Snow, room: CGFloat, shelf: SnowShelf? = nil) {
         self.snow = snow.shown
+        self.shelf = shelf
+        burdens = snow.burdens
         shed = snow.shed
         crumbs = snow.crumbs
         reach = min(max(room, 0), -Snowfall.left)
-        if snow.shown.coat.isEmpty && snow.shown.ledge.isEmpty && shed == nil && crumbs.isEmpty { return nil }
+        if snow.shown.coat.isEmpty && snow.shown.ledge.isEmpty && snow.shown.cheek.isEmpty && shed == nil && crumbs.isEmpty { return nil }
+    }
+
+    static func == (a: SnowScene, b: SnowScene) -> Bool {
+        a.snow == b.snow && a.shed == b.shed && a.crumbs == b.crumbs && a.reach == b.reach && a.burdens == b.burdens && a.shelf === b.shelf
     }
 }
 
@@ -599,7 +1105,9 @@ enum SnowRenderer {
     }
     // Snow along a line of points: how high it lies at each and how far it reaches down over what bears it. Rim and
     // shade go by the depth at that very spot, so that nothing changes but where snow has come down.
-    private static func paint(_ g: CGContext, _ snow: [(x: CGFloat, floor: CGFloat, height: CGFloat, over: CGFloat)], rimBelow: Bool) {
+    private typealias Spot = (x: CGFloat, floor: CGFloat, height: CGFloat, over: CGFloat)
+
+    private static func paint(_ g: CGContext, _ snow: [Spot], rimBelow: Bool) {
         func band(_ color: CGColor, up: (CGFloat, CGFloat) -> CGFloat, down: (CGFloat) -> CGFloat) {
             let path = CGMutablePath()
             path.addLines(between: snow.map { CGPoint(x: $0.x, y: $0.floor - up($0.height, $0.over)) }
@@ -618,18 +1126,67 @@ enum SnowRenderer {
         }
     }
 
-    // The window's top edge, behind the cat and whoever walks there.
-    static func drawLedge(in g: CGContext, _ scene: SnowScene) {
-        let ledge = scene.snow.ledge
-        guard !ledge.isEmpty else { return }
-        paint(g, ledge.heights.indices.map { (ledge.x($0), CGFloat(CatGeometry.cornerY), ledge.heights[$0], 0) }, rimBelow: false)
+    // Stretches of snow that go together.
+    private struct Heap {
+        var runs: [[Spot]]
+        var move = CGAffineTransform.identity
+        var rimBelow = true
+
+        // What it covers, rims and all.
+        var area: CGRect {
+            runs.joined().reduce(CGRect.null) { all, s in
+                all.union(CGRect(x: s.x, y: s.floor - s.height, width: 0, height: s.height + s.over))
+            }.insetBy(dx: -2, dy: -2).applying(move)
+        }
     }
 
-    private static func drawCoat(_ g: CGContext, _ floor: [CGFloat?], _ heights: [CGFloat]) {
-        var run: [Int] = []
+    private static func paint(_ g: CGContext, _ heaps: [Heap]) {
+        for heap in heaps {
+            g.saveGState()
+            g.concatenate(heap.move)
+            heap.runs.forEach { paint(g, $0, rimBelow: heap.rimBelow) }
+            g.restoreGState()
+        }
+    }
+
+    // From a kept picture where there are `layers`: between two landings the cat is redrawn many times, its snow is not.
+    private static func draw(_ part: CatRenderer.Layers.Part, in g: CGContext, _ layers: CatRenderer.Layers?, key: @autoclosure () -> CatRenderer.Layers.Key,
+                             moved: CGAffineTransform = .identity, _ heaps: () -> [Heap]) {
+        guard let layers else { return paint(g, heaps()) }
+        layers.draw(part, in: g, key: key(), headroom: 0, moved: moved, area: {
+            let all = heaps().reduce(CGRect.null) { $0.union($1.area) }
+            return all.isNull ? CGRect(x: 0, y: 0, width: 1, height: 1) : all
+        }()) { paint($0, heaps()) }
+    }
+
+    // The window's top edge, behind the cat and whoever walks there.
+    static func drawLedge(in g: CGContext, _ scene: SnowScene, layers: CatRenderer.Layers? = nil) {
+        let ledge = scene.snow.ledge
+        guard !ledge.isEmpty else { return }
+        draw(.snowOnLedge, in: g, layers, key: .init(values: ledge.heights, shelf: scene.shelf)) {
+            [Heap(runs: ledgeRuns(ledge, scene.shelf), rimBelow: false)]
+        }
+    }
+
+    private static func ledgeRuns(_ ledge: SnowBed, _ shelf: SnowShelf?) -> [[Spot]] {
+        guard let shelf else { return [ledge.heights.indices.map { (ledge.x($0), CGFloat(CatGeometry.cornerY), ledge.heights[$0], 0) }] }
+        let on = ledge.heights.indices.filter { shelf.top(ledge.x($0)) != nil }
+        return Set(on.map { shelf.piece(ledge.x($0)) }).map { piece in
+            on.filter { shelf.piece(ledge.x($0)) == piece }.map { i in
+                let x = ledge.x(i)
+                return (x, shelf.top(x)!, min(ledge.heights[i], Snow.ledgeFull * 1.4 * shelf.hold(x)), 0)
+            }
+        }
+    }
+
+    private static func coatRuns(_ floor: [CGFloat?], _ heights: [CGFloat], _ fit: [CGVector]? = nil) -> [[Spot]] {
+        var runs: [[Spot]] = [], run: [Int] = []
         func flush() {
             if run.count > 4 {
-                paint(g, run.map { (SnowPile.x($0), floor[$0]!, heights[$0], SnowPile.over($0, heights[$0])) }, rimBelow: true)
+                runs.append(run.map { i in
+                    let fit = fit?[i] ?? .zero
+                    return (SnowPile.x(i) + fit.dx, floor[i]! + fit.dy, heights[i], SnowPile.over(i, heights[i]))
+                })
             }
             run = []
         }
@@ -639,36 +1196,48 @@ enum SnowRenderer {
             run.append(i)
         }
         flush()
+        return runs
     }
 
     // The cat with whatever lies on it. While the coat comes off, the head carries its own share as it lifts and shakes.
     static func drawCat(in g: CGContext, pose: Pose, spec: SkinSpec, headroom: CGFloat, layers: CatRenderer.Layers?,
                         _ snow: (scene: SnowScene, pile: SnowPile)?) {
-        guard let (scene, pile) = snow, !scene.snow.coat.isEmpty || scene.shed != nil else {
+        guard let (scene, pile) = snow, !scene.snow.coat.isEmpty || !scene.snow.cheek.isEmpty || scene.shed != nil else {
             CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: headroom, layers: layers)
             return
         }
+        func onHead(_ floor: [CGFloat?], _ heights: [CGFloat], _ cheek: SnowBed, _ moved: SnowPile.Carried,
+                    by left: (Int) -> CGFloat = { _ in 1 }) -> [Heap] {
+            var heaps = [Heap(runs: coatRuns(floor, heights, moved.headFit), move: moved.head)]
+            pile.drawCheek(cheek, moved, by: left) { heaps.append(Heap(runs: coatRuns($0, $1, moved.cheekFit), move: moved.cheek)) }
+            return heaps
+        }
         guard let shed = scene.shed else {
-            let (floor, heights) = pile.flicked(pile.heights(scene.snow.coat), pose.earTwitch)
-            CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: headroom, layers: layers, overBody: { _ in },
-                             overHead: { drawCoat($0, floor, heights) })
+            let coat = scene.snow.coat, cheek = scene.snow.cheek
+            lazy var flicked = pile.flicked(pile.heights(coat), pose.earTwitch)
+            lazy var parts = pile.parted(flicked.floor, flicked.heights)
+            let moved = layers == nil ? pile.carried(pose, headroom) : pile.carried(steady: CatRenderer.steady(pose), headroom)
+            let sway = layers == nil ? .identity : CatRenderer.headSway(pose, headroom: headroom, spec: spec)
+            CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: headroom, layers: layers, overBody: { g in
+                draw(.snowOnBack, in: g, layers, key: .init(values: coat.heights + [pose.earTwitch])) {
+                    [Heap(runs: coatRuns(parts.ground, parts.back))]
+                }
+            }, overHead: { g in
+                draw(.snowOnHead, in: g, layers, key: .init(values: coat.heights + cheek.heights + [pose.earTwitch] + moved.values), moved: sway) {
+                    onHead(flicked.floor, parts.head, cheek, moved)
+                }
+            })
             return
         }
-        let whole = pile.heights(shed.coat)
-        let left = whole.indices.map { i in
-            whole[i] * (shed.shakes ? 1 - ease((shed.age - pile.letGo[i]) / 0.13)
-                                    : 1 - ease(shed.age / shed.seconds * 1.3 - 0.3 * SnowPile.hash(i / 14)))
+        let left = { (i: Int) in
+            shed.shakes ? 1 - ease((shed.age - pile.letGo[i]) / 0.13)
+                        : 1 - ease(shed.age / shed.seconds * 1.3 - 0.3 * SnowPile.hash(i / 14))
         }
+        let whole = pile.heights(shed.coat).enumerated().map { $1 * left($0) }, moved = pile.carried(pose, headroom)
         CatRenderer.draw(in: g, pose: pose, spec: spec, headroom: headroom, layers: layers, overBody: { g in
-            drawCoat(g, pile.floor, left.indices.map { pile.onHead[$0] ? 0 : left[$0] })
+            paint(g, [Heap(runs: coatRuns(pile.floor, whole.indices.map { pile.onHead[$0] ? 0 : whole[$0] }))])
         }, overHead: { g in
-            let now = CatRenderer.stockHead(pose, lift: 0, longhair: pile.longhair)
-            g.saveGState()
-            g.translateBy(x: now.center.x, y: now.center.y)
-            g.rotate(by: (now.angle - pile.rest.angle) * .pi / 180)
-            g.translateBy(x: -pile.rest.center.x, y: -pile.rest.center.y)
-            drawCoat(g, pile.floor, left.indices.map { pile.onHead[$0] ? left[$0] : 0 })
-            g.restoreGState()
+            paint(g, onHead(pile.floor, whole.indices.map { pile.onHead[$0] ? whole[$0] : 0 }, shed.cheek, moved, by: left))
         })
         for (n, c) in pile.clumps(shed.coat).enumerated() where shed.shakes || n % 5 == 0 {
             let t = shed.age - c.at
@@ -731,7 +1300,7 @@ struct SnowSky {
 
     // `perSecond` is for a window's whole width; a narrower fall gets its share. `surface` says how high up a flake at x
     // comes down, and on what.
-    mutating func advance(now: TimeInterval, perSecond: CGFloat, top: CGFloat, fall: Snowfall = .window,
+    mutating func advance(now: TimeInterval, perSecond: CGFloat, top: CGFloat, fall: Snowfall = .window, inFront passing: CGFloat = Flake.inFront,
                           surface: (CGFloat) -> (y: CGFloat, ground: Flake.Ground)) -> [Flake] {
         let dt = min(max(CGFloat(now - (last ?? now)), 0), 0.3)
         last = now
@@ -741,7 +1310,7 @@ struct SnowSky {
             due -= 1
             var x = pick(fall.left...Snowfall.right)
             while pick(0...1) > fall.density(x) { x = pick(fall.left...Snowfall.right) }
-            let size = pick(0...1), inFront = pick(0...1) < Flake.inFront, sway = pick(2...6), phase = pick(0...2 * .pi)
+            let size = pick(0...1), inFront = pick(0...1) < passing, sway = pick(2...6), phase = pick(0...2 * .pi)
             var (y, ground) = surface(x)
             if inFront && ground == .cat { (y, ground) = (CGFloat(CatGeometry.cornerY), .nothing) }
             let radius = 0.9 + 1.5 * size * size
@@ -761,4 +1330,10 @@ struct SnowSky {
     }
 
     mutating func clear() { air = [] }
+
+    // For `by` seconds nobody saw it, and it stood still.
+    mutating func shift(by: TimeInterval) {
+        for i in air.indices { air[i].born += by }
+        last = last.map { $0 + by }
+    }
 }

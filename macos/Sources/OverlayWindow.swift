@@ -35,7 +35,7 @@ final class CatView: NSView {
         if layers?.pixelScale != pixelScale || layers?.offset != offset || layers?.colorSpace != colorSpace {
             layers = CatRenderer.Layers(pixelScale: pixelScale, offset: offset, colorSpace: colorSpace)
         }
-        if let snow { SnowRenderer.drawLedge(in: g, snow.scene) }
+        if let snow { SnowRenderer.drawLedge(in: g, snow.scene, layers: layers) }
         if let guest { CrabRenderer.draw(in: g, distance: guest.distance, walk: guest.walk, blink: guest.blink,
                                               alpha: guest.alpha, bubbleAge: guest.bubbleAge, bubblePop: guest.bubblePop) }
         if let cardboard { CardboardRenderer.drawBack(in: g, cardboard) }

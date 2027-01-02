@@ -4,8 +4,13 @@ import AppKit
 // moves. It can be taken anywhere on the perch and dragged, and the cat goes with it.
 final class ShelfWindow: NSPanel {
     var spec: ShelfSpec? {
-        didSet { board.needsDisplay = true }
+        didSet {
+            board.needsDisplay = true
+            snow = spec.map(SnowShelf.init)
+        }
     }
+    // Where snow lies on it.
+    private(set) var snow: SnowShelf?
     // The corner the cat lies over, in top-left coordinates, as the hand moves it.
     var onDrag: ((CGPoint) -> Void)?
     private(set) var dragging = false
