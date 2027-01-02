@@ -541,6 +541,8 @@ final class SnowPile {
     private let cheek: (floor: [CGFloat?], hold: [CGFloat])
     private let spec: SkinSpec
     private let hold: [CGFloat]
+    // What is worn goes on past the coat's right end.
+    private let overruns: Bool
     // The same at the very spot: none on the back of an ear.
     private let level: [CGFloat]
     private let facesBack: [Bool]
@@ -581,6 +583,7 @@ final class SnowPile {
             hold[i] = 1 - ease((slope - 0.55) / (Self.x(i) > 130 ? 1.75 : 1))
         }
         level = hold
+        overruns = (hold.lastIndex { $0 > 0.5 } ?? 0) + 11 >= Self.count
         if let first = hold.firstIndex(where: { $0 > 0 }), let last = hold.lastIndex(where: { $0 > 0.5 }) {
             for i in hold.indices {
                 hold[i] *= ease(CGFloat(i - first) * Self.step / 10) * ease(CGFloat(last + 11 - i) / 28)
@@ -717,6 +720,7 @@ final class SnowPile {
         for i in heights.indices where heights[i] > 0 { heights[i] = max(0, heights[i] + Self.relief[i] * min(1, heights[i] / 4)) }
         for i in 1..<Self.count { settle(i, against: i - 1) }
         for i in (0..<Self.count - 1).reversed() { settle(i, against: i + 1) }
+        if overruns { for i in heights.indices.suffix(28) { heights[i] *= ease(CGFloat(Self.count - 1 - i) / 28) } }
         kept = (coat, heights)
         return heights
     }

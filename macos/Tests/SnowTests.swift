@@ -803,6 +803,18 @@ func farReachingSnowTests() {
     }
 }
 
+// What lies on the back and reaches past the coat's right end, as an instrument does: the snow thins out there too.
+func snowEndTests() {
+    let json = ##"""
+    {"format": "meltycat-skin", "formatVersion": 1, "name": "Zither", "body": "shorthair", "marks": [],
+     "palette": {"coat": "#303040", "iris": "#CFF54F", "pupil": "#19191D", "eyelid": "#9AAB4F", "whisker": "#9FA2A5F0", "crease": "#838A8CD7", "mouth": "#702A36"},
+     "accessories": [{"part": "body", "space": "body", "color": "#303040", "path": "M 90 24 L 200 4 L 200 24 L 90 50 Z"}]}
+    """##
+    let heights = SnowPile(try! SkinSpec.parse(Data(json.utf8))).heights(evenCoat(10))
+    check(heights[heights.count - 40] > 5, "past the corner the snow lies on what reaches there")
+    check(heights.last! < 0.5, "at its right end the snow has thinned out, \(heights.last!)")
+}
+
 // A small heap, as at the foot of an antler, moves as one; fitted spot by spot it would be bent into a hook.
 func smallHeapSnowTests() {
     let antlers = ##"""

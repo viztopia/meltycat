@@ -206,6 +206,8 @@ struct Pile {
     }
 
     Profile base{}, hold{}, release{}, texture{}, contact{};
+    // What is worn goes on past the coat's right end.
+    bool overruns=false;
     std::array<Profile,2> ear{};
     std::array<bool,N> head{};
     std::array<int,N> part{};
@@ -346,6 +348,7 @@ struct Pile {
             double tuft=Ease(.46+noise(6.3,610)+.48*noise(2.7,720));
             contact[i]=std::clamp(.5+2.85*tuft+.95*noise(1.8,880),.15,3.8);
         }
+        overruns=last+11>=N;
         for (int i=0;i<N;++i) hold[i]*=Ease((i-first)/20.)*Ease((last+11-i)/28.);
         hold=Blur(hold,[](int){return 4.;},true);
 
@@ -453,6 +456,7 @@ struct Pile {
         };
         for (int i=1;i<N;++i) settle(i,i-1);
         for (int i=N-2;i>=0;--i) settle(i,i+1);
+        if (overruns) for (int i=N-28;i<N;++i) h[i]*=Ease((N-1-i)/28.);
         return h;
     }
 };

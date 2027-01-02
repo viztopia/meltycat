@@ -49,7 +49,8 @@ With reduce motion on there is no snow; the setting is kept. Switching it off cl
   before a back wall it is the board's top. A level of less than 12 bears none. It holds `1 − ease(slope − 0.55)`, and is
   rounded off over 8 at an edge, 4 against what rises beside it.
 - The cat's heap lies on its own sleeping outline, whatever it wears. Hollows fill, steep fur holds little, no snow
-  stands steeper than 2 : 1. Past the corner it follows the rump to 22 below the ledge.
+  stands steeper than 2 : 1. Past the corner it follows the rump to 22 below the ledge. Where
+  something worn goes on past 170, the heap thins out to nothing over its last 14.
 - Its upper edge is uneven and its lower edge comes down over the fur in patches. Both patterns belong to the place, so
   nothing moves unless snow lands there. With `noise(span, seed)` between −0.5 and 0.5, interpolated by `ease`:
   - upper: `3.4·noise(8.7, 100) + 2.4·noise(3.3, 200) + 1.2·noise(1.45, 400)`, times `min(1, h / 4)`, before the

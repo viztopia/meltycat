@@ -289,6 +289,18 @@ void CheckSnowAtBobble(const SkinLibrary& skins) {
     const auto capped=snow::Pile(uni).Heights(coat);
     assert(*std::max_element(capped.begin(),capped.end())<13);
     puts("PASS snow stays below the bobble on the back");
+
+    const auto zither=cat::ParseSkin(R"({
+        "format":"meltycat-skin","formatVersion":1,"name":"Zither","body":"shorthair",
+        "palette":{"coat":"#303040","iris":"#CFF54F","pupil":"#19191D","eyelid":"#9AAB4F",
+                   "whisker":"#9FA2A5","crease":"#838A8C","mouth":"#702A36"},
+        "marks":[],"accessories":[{"part":"body","space":"body","color":"#303040",
+            "path":"M 90 24 L 200 4 L 200 24 L 90 50 Z"}]
+    })",error);
+    assert(zither);
+    const auto along=snow::Pile(*zither).Heights(coat);
+    assert(along[snow::N-40]>5 && along[snow::N-1]<.5);
+    puts("PASS snow thins out where what is worn goes on past its right end");
 }
 
 void CheckSnowAtNeck(const Skin& skin) {
